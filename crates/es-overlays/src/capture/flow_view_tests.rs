@@ -1,5 +1,38 @@
 use super::*;
 
+struct NoOutputs;
+
+impl es_app::platform_ui::OutputSource for NoOutputs {
+    fn outputs(&self) -> Vec<es_model::platform::OutputInfo> {
+        Vec::new()
+    }
+    fn pointer_output(&self) -> Option<OutputId> {
+        None
+    }
+    fn focused_output(&self) -> Option<OutputId> {
+        None
+    }
+    fn pointer_global(&self) -> Option<es_geom::Point> {
+        None
+    }
+}
+
+#[gpui::test]
+fn a_selection_that_cannot_open_returns_its_error_instead_of_reentering_the_app(
+    cx: &mut gpui::TestAppContext,
+) {
+    let surfaces = Rc::new(LayerShellSurfaces::new(Arc::new(NoOutputs), None));
+    let registry = es_backend::registry::Registry::EMPTY;
+    let backend = Arc::new(Backend::detect_with(&es_backend::Probe::default(), &registry));
+    let flow = LayerShellSelectionFlow::new(surfaces, backend);
+    let (tx, _rx) = async_channel::unbounded();
+    let listening = Listening::start(&flow.picking, tx.clone());
+    let opened = cx
+        .to_async()
+        .update(|cx| flow.open(Vec::new(), tx, listening, cx).map(|_| ()));
+    assert!(matches!(opened, Err(Error::NotFound(_))), "{opened:?}");
+}
+
 #[test]
 fn a_scroll_capture_starts_on_a_region_and_the_window_start_is_the_alternate() {
     assert_eq!(view_for(SelectMode::Scroll), Some(View::Scroll));

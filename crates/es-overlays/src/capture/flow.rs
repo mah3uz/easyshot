@@ -318,29 +318,30 @@ impl LayerShellSelectionFlow {
         listening: Listening<(usize, Pick)>,
         cx: &mut App,
     ) -> Result<Open> {
-        let mut open = Open {
-            overlays: Vec::new(),
-            subscriptions: Vec::new(),
-            tx,
-            listening,
-            showing: self.showing.clone(),
-            cx: cx.to_async(),
-        };
         let pointer = self.surfaces.source().pointer_output();
         let mut frames: Vec<(OutputId, Frame)> = frames
             .into_iter()
             .filter_map(|f| Some((f.output.clone()?, f)))
             .collect();
         frames.sort_by_key(|(id, _)| Some(id) != pointer.as_ref());
+        let mut overlays = Vec::new();
         for (output, frame) in frames {
-            let info = self.surfaces.output_info(&output)?;
-            let handle = self.surfaces.open_surface(
-                SurfaceRole::Overlay,
-                &output,
-                info.logical.size(),
-                cx,
-            )?;
-            open.overlays.push(Overlay {
+            let opened = self.surfaces.output_info(&output).and_then(|info| {
+                let size = info.logical.size();
+                let handle =
+                    self.surfaces
+                        .open_surface(SurfaceRole::Overlay, &output, size, cx)?;
+                Ok((info, handle))
+            });
+            let (info, handle) = match opened {
+                Ok(opened) => opened,
+                Err(e) => {
+                    // Not through `Open`'s drop, which would re-enter the update this runs in.
+                    overlays.iter().for_each(|o: &Overlay| o.handle.close(cx));
+                    return Err(e);
+                }
+            };
+            overlays.push(Overlay {
                 output,
                 logical: info.logical,
                 frame: Arc::new(frame),
@@ -348,10 +349,17 @@ impl LayerShellSelectionFlow {
                 content: None,
             });
         }
-        if open.overlays.is_empty() {
+        if overlays.is_empty() {
             return Err(Error::NotFound("any output to select on".into()));
         }
-        Ok(open)
+        Ok(Open {
+            overlays,
+            subscriptions: Vec::new(),
+            tx,
+            listening,
+            showing: self.showing.clone(),
+            cx: cx.to_async(),
+        })
     }
 }
 
