@@ -16,6 +16,7 @@ mod look;
 mod notices;
 mod pickers;
 mod preview_window;
+mod quit;
 mod recorder;
 mod recording;
 mod recovery;
@@ -238,20 +239,20 @@ pub fn run(_args: DaemonArgs) -> Result<()> {
     );
     size_rayon_pool();
     let (failed_tx, failed_rx) = std::sync::mpsc::channel::<String>();
+    let asked = quit::Asked::default();
+    let global = asked.clone();
     gpui_platform::application()
         .with_assets(es_ui::assets::Assets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx: &mut App| {
+            cx.set_global(global);
             if let Err(e) = start(&paths, config, &backend, test_output, cx) {
                 tracing::error!(error = %format!("{e:#}"), "daemon start failed");
                 let _ = failed_tx.send(format!("{e:#}"));
                 cx.quit();
             }
         });
-    match failed_rx.try_recv() {
-        Ok(reason) => bail!(reason),
-        Err(_) => Ok(()),
-    }
+    quit::outcome(&asked, failed_rx.try_recv().ok())
 }
 
 fn start(

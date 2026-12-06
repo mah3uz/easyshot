@@ -226,7 +226,7 @@ impl Wiring {
                     return;
                 }
             }
-            cx.update(|cx| cx.quit());
+            cx.update(super::quit::quit);
         })
         .detach();
     }

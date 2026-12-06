@@ -4,6 +4,7 @@
 
 ### Bug fixes
 - Recording an area that ends less than a pixel from the screen edge no longer crashes easyshot.
+- When the compositor drops easyshot's connection, easyshot exits with an error so its service restarts it, instead of filling its log.
 
 ## 0.3.0 - 2026-11-14T18:32:24+06:00
 
