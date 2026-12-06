@@ -2,6 +2,8 @@ mod client;
 mod clipboard;
 mod cursor;
 mod display;
+#[cfg(test)]
+mod fatal_error_tests;
 mod popup;
 mod serial;
 mod window;

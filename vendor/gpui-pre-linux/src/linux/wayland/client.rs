@@ -1309,9 +1309,17 @@ impl WaylandConnection {
             .log_err();
 
         client.register_source(
-            handle.insert_source(WaylandSource::new(conn, event_queue), {
+            handle.insert_source(WaylandSource::new(conn.clone(), event_queue), {
                 let mut client = pointer;
-                move |_, queue, _| queue.dispatch_pending(&mut client)
+                move |_, queue, _| {
+                    let dispatched = queue.dispatch_pending(&mut client)?;
+                    // `dispatch_pending` drops the connection's fatal error, which left the loop
+                    // spinning on the dead connection instead of ending.
+                    match conn.backend().last_error() {
+                        Some(error) => Err(wayland_client::DispatchError::Backend(error)),
+                        None => Ok(dispatched),
+                    }
+                }
             }),
             "failed to register Wayland connection source",
         )?;
