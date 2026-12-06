@@ -23,7 +23,10 @@ fn a_selection_that_cannot_open_returns_its_error_instead_of_reentering_the_app(
 ) {
     let surfaces = Rc::new(LayerShellSurfaces::new(Arc::new(NoOutputs), None));
     let registry = es_backend::registry::Registry::EMPTY;
-    let backend = Arc::new(Backend::detect_with(&es_backend::Probe::default(), &registry));
+    let backend = Arc::new(Backend::detect_with(
+        &es_backend::Probe::default(),
+        &registry,
+    ));
     let flow = LayerShellSelectionFlow::new(surfaces, backend);
     let (tx, _rx) = async_channel::unbounded();
     let listening = Listening::start(&flow.picking, tx.clone());

@@ -328,9 +328,9 @@ impl LayerShellSelectionFlow {
         for (output, frame) in frames {
             let opened = self.surfaces.output_info(&output).and_then(|info| {
                 let size = info.logical.size();
-                let handle =
-                    self.surfaces
-                        .open_surface(SurfaceRole::Overlay, &output, size, cx)?;
+                let handle = self
+                    .surfaces
+                    .open_surface(SurfaceRole::Overlay, &output, size, cx)?;
                 Ok((info, handle))
             });
             let (info, handle) = match opened {
