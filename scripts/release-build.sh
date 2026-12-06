@@ -52,7 +52,14 @@ pack "easyshot-$ver" | zstd -19 -T0 -q > "$dist/$vendored"
 
 echo "==> SHA256SUMS"
 (cd "$dist" && sha256sum "$name.tar.gz" "$vendored" > SHA256SUMS)
-minisign -S -s "$key" -m "$dist/SHA256SUMS" -x "$dist/SHA256SUMS.minisig"
+hi='' lo=''
+[[ -t 2 ]] && hi=$'\e[1;33m' lo=$'\e[0m'
+for try in 1 2 3; do
+  printf '\n%s>>> Signing the release: enter the password of the minisign key %s (try %d of 3)%s\n' \
+    "$hi" "$key" "$try" "$lo" >&2
+  minisign -S -s "$key" -m "$dist/SHA256SUMS" -x "$dist/SHA256SUMS.minisig" && break
+  ((try < 3)) || fail "signing failed three times"
+done
 # The one-line installer checks the signature against this key, so a release signed with any other fails for everyone.
 minisign -Vq -p packaging/release.pub -m "$dist/SHA256SUMS" -x "$dist/SHA256SUMS.minisig" ||
   fail "SHA256SUMS.minisig does not verify against packaging/release.pub; $key is not the release key"
