@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Bug fixes
+- Recording an area that ends less than a pixel from the screen edge no longer crashes easyshot.
+
 ## 0.3.0 - 2026-11-14T18:32:24+06:00
 
 ### New

@@ -162,7 +162,7 @@ pub fn remembered(
     }
 }
 
-/// Four strips covering the output outside the area; empty ones are dropped.
+/// Four strips covering the output outside the area; ones under a pixel thick are dropped.
 pub fn highlight_strips(area: Rect, output: Rect) -> Vec<Rect> {
     let a = area.intersect(output);
     if a.width() <= 0.0 || a.height() <= 0.0 {
@@ -175,6 +175,7 @@ pub fn highlight_strips(area: Rect, output: Rect) -> Vec<Rect> {
         Rect::new(a.x1, a.y0, output.x1, a.y1),
     ]
     .into_iter()
-    .filter(|r| r.width() > 0.0 && r.height() > 0.0)
+    // A layer surface is sized in whole pixels, and a zero size is a protocol error.
+    .filter(|r| r.width() >= 1.0 && r.height() >= 1.0)
     .collect()
 }

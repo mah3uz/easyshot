@@ -154,6 +154,17 @@ fn the_highlight_dims_everything_but_the_area() {
     );
 }
 
+// A layer surface is sized in whole pixels; a strip that rounds to 0 is a protocol error
+// that takes down the daemon's Wayland connection.
+#[test]
+fn a_highlight_strip_thinner_than_a_pixel_is_not_opened() {
+    let out = Rect::new(0., 0., 1280., 720.);
+    let area = Rect::new(0.4, 50., 1279.7, 719.5);
+    let strips = highlight_strips(area, out);
+    assert_eq!(strips.len(), 1, "{strips:?}");
+    assert!(strips.iter().all(|r| r.width() >= 1. && r.height() >= 1.));
+}
+
 // Timer menu: 248 high, 8 above the 64-high bar; 4 padding and a 24-high header above the rows.
 
 #[test]

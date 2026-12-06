@@ -126,6 +126,15 @@ impl LayerShellSurfaces {
         let allowed = layer::check_test_output(self.test_output.as_ref(), output);
         debug_assert!(allowed.is_ok(), "{allowed:?}");
         allowed?;
+        // A size that truncates to 0 is a protocol error, which closes the whole Wayland connection.
+        if !(size.width >= 1.0 && size.height >= 1.0) {
+            return Err(Error::Protocol(format!(
+                "cannot open {}: size {}x{} is under a pixel",
+                layer::namespace(role),
+                size.width,
+                size.height
+            )));
+        }
         let info = self.output_info(output)?;
         let displays = cx.displays();
         let display =
