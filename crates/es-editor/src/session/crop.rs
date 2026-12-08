@@ -174,7 +174,11 @@ impl CropModel {
             )
         };
         let (a, b) = (at(r.x, r.y), at(r.x + r.width, r.y + r.height));
-        self.edit(cropped, |shapes| result.map.apply_to(shapes), cx);
+        self.edit(
+            cropped,
+            |snapshot| result.map.apply_to(&mut snapshot.shapes),
+            cx,
+        );
         cx.emit(CropEvent::Applied(Rect::new(a.x, a.y, b.x, b.y)));
         true
     }
@@ -189,7 +193,11 @@ impl CropModel {
             (d.base().clone(), d.image_size())
         };
         let turned = transform_of(op).apply(&base);
-        self.edit(turned, |shapes| op.apply_to(size, shapes), cx);
+        self.edit(
+            turned,
+            |snapshot| op.apply_to(size, &mut snapshot.shapes),
+            cx,
+        );
         true
     }
 
@@ -264,15 +272,86 @@ impl CropModel {
         true
     }
 
-    fn edit(
+    pub(crate) fn remove_base(&mut self, cx: &mut Context<Self>) {
+        let (w, h) = self.doc.read(cx).base().dimensions();
+        self.edit(RgbaImage::new(w, h), |_| {}, cx);
+    }
+
+    pub(crate) fn move_base(&mut self, area: Rect, delta: kurbo::Vec2, cx: &mut Context<Self>) {
+        let base = self.doc.read(cx).base().clone();
+        let stride = base.width() as usize * 4;
+        let width = area.width() as usize * 4;
+        let source_x = area.x0 as usize * 4;
+        let target_x = (area.x0 + delta.x) as usize * 4;
+        let source_y = area.y0 as usize;
+        let target_y = (area.y0 + delta.y) as usize;
+        let mut moved = RgbaImage::new(base.width(), base.height());
+        let source = base.as_raw().chunks_exact(stride).skip(source_y);
+        let bytes: &mut [u8] = moved.as_mut();
+        let target = bytes.chunks_exact_mut(stride).skip(target_y);
+        for (from, to) in source.zip(target).take(area.height() as usize) {
+            to[target_x..target_x + width].copy_from_slice(&from[source_x..source_x + width]);
+        }
+        self.edit(
+            moved,
+            |snapshot| {
+                for shape in &mut snapshot.shapes {
+                    if shape.is_redaction() || shape.is_highlighter() || shape.is_highlight() {
+                        shape.x += delta.x;
+                        shape.y += delta.y;
+                    }
+                }
+            },
+            cx,
+        );
+    }
+
+    pub(crate) fn add_on_expanded_canvas(
         &mut self,
-        base: RgbaImage,
-        remap: impl FnOnce(&mut [es_model::AnnoShape]),
+        size: (u32, u32),
+        offset: Point,
+        shapes: Vec<es_model::AnnoShape>,
         cx: &mut Context<Self>,
     ) {
+        use es_model::Tool;
+        use image::GenericImage;
+
+        let base = self.doc.read(cx).base().clone();
+        let mut expanded = RgbaImage::new(size.0, size.1);
+        if expanded
+            .copy_from(&*base, offset.x as u32, offset.y as u32)
+            .is_err()
+        {
+            return;
+        }
+        let ids: Vec<_> = shapes.iter().map(|s| s.id).collect();
+        self.edit(
+            expanded,
+            |snapshot| {
+                for shape in &mut snapshot.shapes {
+                    shape.x += offset.x;
+                    shape.y += offset.y;
+                }
+                snapshot.shapes.extend(shapes);
+            },
+            cx,
+        );
+        self.doc.update(cx, |d, cx| {
+            d.apply(cx, |e| {
+                if e.tool() == Tool::Select {
+                    es_anno::Changes::default()
+                } else {
+                    e.select_tool(Tool::Select)
+                }
+            });
+            d.apply(cx, |e| e.select(ids));
+        });
+    }
+
+    fn edit(&mut self, base: RgbaImage, remap: impl FnOnce(&mut Snapshot), cx: &mut Context<Self>) {
         self.doc.update(cx, |d, cx| d.apply(cx, |e| e.stop_text()));
         let mut shapes = self.doc.read(cx).editor().doc().snapshot();
-        remap(&mut shapes.shapes);
+        remap(&mut shapes);
         let mut step = self.restore(
             ImageStep {
                 base: Arc::new(base),
@@ -289,6 +368,7 @@ impl CropModel {
 
     /// Installs `step` and returns what it replaced.
     fn restore(&mut self, step: ImageStep, cx: &mut Context<Self>) -> ImageStep {
+        let resized = self.doc.read(cx).base().dimensions() != step.base.dimensions();
         let back = self.doc.update(cx, |d, cx| {
             let mut out = (Snapshot::default(), EditHistory::default());
             d.apply(cx, |e| {
@@ -304,7 +384,9 @@ impl CropModel {
                 history: out.1,
             }
         });
-        self.viewport.update(cx, |v, cx| v.image_changed(cx));
+        if resized {
+            self.viewport.update(cx, |v, cx| v.image_changed(cx));
+        }
         cx.notify();
         back
     }

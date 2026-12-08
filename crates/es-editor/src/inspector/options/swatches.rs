@@ -1,5 +1,5 @@
 use es_anno::{Editor, StylePatch};
-use es_model::{Swatch, Tool};
+use es_model::{ShapeKind, Swatch, Tool};
 use es_ui::components::{SwatchPick, SwatchStrip};
 use gpui::{Hsla, IntoElement, Rgba, SharedString, Styled, WeakEntity};
 
@@ -25,9 +25,14 @@ impl Facets {
     pub fn of(editor: &Editor) -> Option<Self> {
         let selected = editor.selected_ids();
         let shapes = editor.doc().shapes();
-        let first = selected
-            .iter()
-            .find_map(|id| shapes.iter().find(|s| s.id == *id));
+        let first = selected.iter().find_map(|id| {
+            shapes
+                .iter()
+                .find(|s| s.id == *id && !matches!(s.kind, ShapeKind::Image(_)))
+        });
+        if !selected.is_empty() && first.is_none() {
+            return None;
+        }
         let inspected = first.map_or(editor.tool(), |s| s.tool());
         let lone_text = selected.len() == 1 && inspected == Tool::Text;
         let f = Self {

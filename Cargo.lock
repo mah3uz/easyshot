@@ -2163,6 +2163,7 @@ dependencies = [
 name = "es-model"
 version = "0.3.1"
 dependencies = [
+ "base64 0.23.1",
  "bitflags 2.13.2",
  "es-geom",
  "serde",

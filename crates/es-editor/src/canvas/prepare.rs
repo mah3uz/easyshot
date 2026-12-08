@@ -26,6 +26,7 @@ pub struct Prepared {
     pub shapes: Vec<Painted>,
     /// Text shadows, each painted just before the shape path at its index.
     pub shadows: Vec<(usize, Bounds<Pixels>, Arc<RenderImage>)>,
+    pub rasters: Vec<(usize, Bounds<Pixels>, Arc<RenderImage>)>,
     pub retired: Vec<Arc<RenderImage>>,
 }
 
@@ -59,6 +60,7 @@ impl EditorCanvas {
             self.viewport
                 .update(cx, |v, cx| v.set_container(container, f64::from(sf), cx));
         }
+        self.advance_wheel_pan(window, cx);
         let display = self.shown(*self.viewport.read(cx).math(), window, cx);
         let math = display.math;
         let vp = math.viewport();
@@ -117,16 +119,20 @@ impl EditorCanvas {
             (container.height - vp.origin.y) / vp.scale,
         );
         let radii = math.layout.image_radii.map(|r| px((r * vp.scale) as f32));
+        let shift = self
+            .base_drag
+            .as_ref()
+            .map_or(kurbo::Vec2::ZERO, |drag| drag.preview());
         let mut tiles_out = Vec::new();
         if let Some(tiles) = self.tiles.as_mut() {
             let (w, h) = (shown.width(), shown.height());
             let sx = f64::from(base.width()) / f64::from(w.max(1));
             let sy = f64::from(base.height()) / f64::from(h.max(1));
             let in_view = Rect::new(
-                page_visible.x0 / sx,
-                page_visible.y0 / sy,
-                page_visible.x1 / sx,
-                page_visible.y1 / sy,
+                (page_visible.x0 - shift.x) / sx,
+                (page_visible.y0 - shift.y) / sy,
+                (page_visible.x1 - shift.x) / sx,
+                (page_visible.y1 - shift.y) / sy,
             );
             for i in tiles::visible(tiles.rects(), in_view) {
                 let t = tiles.rects()[i];
@@ -135,10 +141,10 @@ impl EditorCanvas {
                 };
                 let r = t.page_rect();
                 let screen = Rect::new(
-                    vp.origin.x + r.x0 * sx * vp.scale,
-                    vp.origin.y + r.y0 * sy * vp.scale,
-                    vp.origin.x + r.x1 * sx * vp.scale,
-                    vp.origin.y + r.y1 * sy * vp.scale,
+                    vp.origin.x + (r.x0 * sx + shift.x) * vp.scale,
+                    vp.origin.y + (r.y0 * sy + shift.y) * vp.scale,
+                    vp.origin.x + (r.x1 * sx + shift.x) * vp.scale,
+                    vp.origin.y + (r.y1 * sy + shift.y) * vp.scale,
                 );
                 let (left, top) = (t.x == 0, t.y == 0);
                 let (right, bottom) = (t.x + t.w == w, t.y + t.h == h);
@@ -187,11 +193,19 @@ impl EditorCanvas {
         let mut holes = Vec::new();
         let mut shapes_out = Vec::new();
         let mut shadows = Vec::new();
+        let mut rasters = Vec::new();
         for shape in document.shapes() {
             let Some(revision) = document.revision(shape.id) else {
                 continue;
             };
             if Some(shape.id) == live {
+                continue;
+            }
+            if let es_model::ShapeKind::Image(image) = &shape.kind {
+                if let Some((page, image)) = self.rasters.preview(shape, image, &mut retired) {
+                    let screen = text_shadow::on_screen(&vp, page);
+                    rasters.push((shapes_out.len(), window_rect(bounds.origin, screen), image));
+                }
                 continue;
             }
             if shape.is_redaction() {
@@ -240,6 +254,8 @@ impl EditorCanvas {
         if self.shapes.len() > document.shapes().len() {
             self.shapes.retain(|id, _| document.shape(*id).is_some());
         }
+        self.rasters
+            .retain(|id| document.shape(id).is_some(), &mut retired);
         self.text_shadows
             .retain(|id| document.shape(id).is_some(), &mut retired);
 
@@ -277,6 +293,7 @@ impl EditorCanvas {
             spotlight: keep(spotlight),
             shapes: keep(shapes_out),
             shadows: if flat { shadows } else { Vec::new() },
+            rasters: if flat { rasters } else { Vec::new() },
             retired,
         }
     }

@@ -1,3 +1,4 @@
+mod base_drag;
 mod chrome;
 pub mod crop_overlay;
 pub mod effects;
@@ -9,7 +10,9 @@ mod live;
 mod motion;
 pub mod paths;
 mod prepare;
+mod raster;
 pub mod redaction;
+mod remove_image;
 mod text_edit;
 pub mod text_shadow;
 pub mod tiles;
@@ -85,9 +88,15 @@ pub struct EditorCanvas {
     doc: Entity<DocModel>,
     viewport: Entity<ViewportModel>,
     crop: Entity<CropModel>,
+    base_drag: Option<base_drag::BaseDrag>,
+    base_selected: bool,
+    image_remove_pressed: Option<remove_image::Target>,
+    base_bounds: Option<(u64, es_geom::Rect)>,
+    wheel_pan: Option<motion::WheelPan>,
     background: BackgroundSettings,
     focus: FocusHandle,
     shapes: HashMap<AnnoShapeId, ShapeEntry>,
+    rasters: raster::Cache,
     spotlight: Option<SpotEntry>,
     grid: Option<(GridKey, Arc<RenderImage>)>,
     tiles: Option<BaseTiles>,
@@ -118,6 +127,19 @@ pub struct EditorCanvas {
 }
 
 impl EditorCanvas {
+    pub(crate) fn image_import_point(
+        &self,
+        mouse: gpui::Point<Pixels>,
+        cx: &App,
+    ) -> es_geom::Point {
+        let local = mouse - self.bounds.origin;
+        self.viewport
+            .read(cx)
+            .math()
+            .viewport()
+            .screen_to_page(es_geom::Point::new(f64::from(local.x), f64::from(local.y)))
+    }
+
     pub fn new(session: &EditorSession, cx: &mut Context<Self>) -> Self {
         let background = session.doc.read(cx).background().clone();
         let subscriptions = vec![
@@ -145,9 +167,15 @@ impl EditorCanvas {
             doc: session.doc.clone(),
             viewport: session.viewport.clone(),
             crop: session.crop.clone(),
+            base_drag: None,
+            base_selected: false,
+            image_remove_pressed: None,
+            base_bounds: None,
+            wheel_pan: None,
             background,
             focus: cx.focus_handle(),
             shapes: HashMap::new(),
+            rasters: raster::Cache::default(),
             spotlight: None,
             grid: None,
             tiles: None,
@@ -245,16 +273,35 @@ impl EditorCanvas {
         let (dx, dy) = (f64::from(d.x), f64::from(d.y));
         let at = self.local(e.position);
         let wheel = matches!(e.delta, ScrollDelta::Lines(_));
-        if wheel || e.modifiers.control || e.modifiers.alt {
+        if e.modifiers.shift {
+            // Wayland already turns a shifted vertical wheel into a horizontal event.
+            let amount = if dx != 0.0 { dx } else { dy };
+            let (x, y) = if e.modifiers.alt {
+                (0.0, amount)
+            } else {
+                (amount, 0.0)
+            };
+            if wheel {
+                self.smooth_wheel_pan(x, y, cx);
+            } else {
+                self.wheel_pan = None;
+                self.viewport.update(cx, |v, cx| v.pan_by(x, y, cx));
+            }
+        } else if (wheel && dy != 0.0) || e.modifiers.control || e.modifiers.alt {
+            self.wheel_pan = None;
             let factor = (1.0 + dy * WHEEL_ZOOM_RATE).clamp(0.5, 2.0);
             self.viewport.update(cx, |v, cx| v.zoom_at(factor, at, cx));
+        } else if wheel {
+            self.smooth_wheel_pan(dx, dy, cx);
         } else {
+            self.wheel_pan = None;
             self.viewport.update(cx, |v, cx| v.pan_by(dx, dy, cx));
         }
         cx.stop_propagation();
     }
 
     fn on_pinch(&mut self, e: &PinchEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.wheel_pan = None;
         let factor = (1.0 + f64::from(e.delta)).clamp(0.5, 2.0);
         let at = self.local(e.position);
         self.viewport.update(cx, |v, cx| v.zoom_at(factor, at, cx));
@@ -264,6 +311,7 @@ impl EditorCanvas {
     fn start_pan(&mut self, e: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let on_shape = e.button == MouseButton::Left && self.shape_at(e.position, cx);
         if e.button == MouseButton::Middle || (self.space_held && !on_shape) {
+            self.wheel_pan = None;
             self.pan_from = Some(e.position);
             cx.stop_propagation();
             cx.notify();

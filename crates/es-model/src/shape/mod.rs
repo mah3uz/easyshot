@@ -40,6 +40,36 @@ pub enum ShapeKind {
     Highlight(HighlightProps),
     Highlighter(HighlighterProps),
     Numbered(NumberedProps),
+    Image(ImageProps),
+}
+
+/// A raster imported into the page, with its own editable size.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImageProps {
+    pub w: f64,
+    pub h: f64,
+    #[serde(with = "image_data")]
+    pub png: std::sync::Arc<Vec<u8>>,
+}
+
+mod image_data {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use serde::{Deserialize, Deserializer, Serializer};
+    use std::sync::Arc;
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&STANDARD.encode(bytes))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Arc<Vec<u8>>, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        STANDARD
+            .decode(text)
+            .map(Arc::new)
+            .map_err(serde::de::Error::custom)
+    }
 }
 
 impl Default for ShapeKind {
@@ -116,6 +146,7 @@ impl AnnoShape {
             ShapeKind::Highlight(_) => Tool::Highlight,
             ShapeKind::Highlighter(_) => Tool::Highlighter,
             ShapeKind::Numbered(_) => Tool::NumberedCircle,
+            ShapeKind::Image(_) => Tool::Select,
         }
     }
 
@@ -127,7 +158,7 @@ impl AnnoShape {
             ShapeKind::Text(p) => Some(&p.swatch),
             ShapeKind::Numbered(p) => Some(&p.swatch),
             ShapeKind::Highlighter(p) => Some(&p.swatch),
-            ShapeKind::Redaction(_) | ShapeKind::Highlight(_) => None,
+            ShapeKind::Redaction(_) | ShapeKind::Highlight(_) | ShapeKind::Image(_) => None,
         }
     }
 
@@ -150,7 +181,8 @@ impl AnnoShape {
             ShapeKind::Text(_)
             | ShapeKind::Redaction(_)
             | ShapeKind::Highlight(_)
-            | ShapeKind::Numbered(_) => true,
+            | ShapeKind::Numbered(_)
+            | ShapeKind::Image(_) => true,
         }
     }
 
