@@ -50,7 +50,16 @@ impl EventEmitter<DocEvent> for DocModel {}
 impl DocModel {
     pub fn new(opened: Opened, text: Arc<BundledText>, preset: &StylePreset) -> Self {
         let background = opened.document.background.clone();
-        let editor = Editor::new(opened.document, Box::new(SharedText(text.clone())), preset);
+        let mut editor = Editor::new(opened.document, Box::new(SharedText(text.clone())), preset);
+        if editor
+            .doc()
+            .shapes()
+            .iter()
+            .any(|s| matches!(s.kind, es_model::ShapeKind::Image(_)))
+        {
+            let area = es_render::image_ops::opaque_bounds(&opened.base);
+            editor.set_collage_stroke_edge(area.width().max(area.height()));
+        }
         Self {
             editor,
             text,

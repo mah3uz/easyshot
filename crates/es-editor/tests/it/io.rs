@@ -411,3 +411,282 @@ fn share_asks_only_once_wired_and_sends_the_image_as_export_renders_it() {
         "kept in the app's own folders"
     );
 }
+
+#[test]
+fn pasted_and_dropped_images_copy_and_export_with_the_original() {
+    use gpui::{
+        ClipboardItem, ExternalPaths, FileDropEvent, Image, ImageFormat, PlatformInput, point, px,
+    };
+    use image::{Rgba, RgbaImage};
+    use std::io::Cursor;
+
+    let mut f = launch();
+    let doc = f.session_doc();
+    let palette = [[255, 25, 35, 255], [30, 245, 55, 255], [35, 70, 250, 255]];
+    let raster = |color| RgbaImage::from_pixel(200, 200, Rgba(color));
+    let mut bytes = Cursor::new(Vec::new());
+    raster(palette[0])
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    let clipboard =
+        ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, bytes.into_inner()));
+    f.app.cx.update(|cx| cx.write_to_clipboard(clipboard));
+    f.key("ctrl-v");
+    f.app.until("the clipboard image", |cx| {
+        doc.read(cx).editor().doc().shapes().len() == 3
+    });
+    assert!(doc.read_with(&f.app.cx, |d, _| d.base().height()) > 640);
+    assert!(doc.read_with(&f.app.cx, |d, _| d.base().width()) > 2400);
+    let options = f
+        .editor
+        .read_with(&f.app.cx, |w, _| w.tool_options().unwrap());
+    assert!(!options.read_with(&f.app.cx, |o, cx| o.shows_page(cx)));
+    f.key("ctrl-z");
+    assert_eq!(doc.read_with(&f.app.cx, |d, _| d.base().height()), 640);
+    f.key("ctrl-shift-z");
+    assert_eq!(
+        doc.read_with(&f.app.cx, |d, _| d.editor().doc().shapes().len()),
+        3
+    );
+
+    f.wait(Duration::from_millis(500));
+    let (canvas, viewport) = f.editor.read_with(&f.app.cx, |w, _| {
+        (
+            w.canvas().unwrap().clone(),
+            w.session().unwrap().viewport.clone(),
+        )
+    });
+    let origin = canvas.read_with(&f.app.cx, |c, _| c.bounds().origin);
+    let view = viewport.read_with(&f.app.cx, |v, _| v.viewport());
+    let to_screen = |p| {
+        let p = view.page_to_screen(p);
+        origin + point(px(p.x as f32), px(p.y as f32))
+    };
+    let image_center = |f: &crate::shell::Fixture| {
+        doc.read_with(&f.app.cx, |d, _| {
+            let shape = &d.editor().doc().shapes()[2];
+            let es_model::ShapeKind::Image(p) = &shape.kind else {
+                panic!("expected imported image")
+            };
+            es_geom::Point::new(shape.x + p.w / 2.0, shape.y + p.h / 2.0)
+        })
+    };
+    let handle = f.app.window.into();
+    for x in [450.0, 2700.0] {
+        let start = to_screen(image_center(&f));
+        let end = to_screen(es_geom::Point::new(x, 800.0));
+        for event in [
+            PlatformInput::MouseDown(gpui::MouseDownEvent {
+                button: gpui::MouseButton::Left,
+                position: start,
+                modifiers: Default::default(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                pressed_button: Some(gpui::MouseButton::Left),
+                position: end,
+                modifiers: Default::default(),
+            }),
+            PlatformInput::MouseUp(gpui::MouseUpEvent {
+                button: gpui::MouseButton::Left,
+                position: end,
+                modifiers: Default::default(),
+                click_count: 1,
+            }),
+        ] {
+            f.app
+                .cx
+                .update_window(handle, |_, window, cx| window.dispatch_event(event, cx))
+                .unwrap();
+            f.app.settle();
+        }
+        assert!((image_center(&f).x - x).abs() < 3.0);
+    }
+
+    let start = to_screen(es_geom::Point::new(1430.0, 850.0));
+    let end = to_screen(es_geom::Point::new(1530.0, 800.0));
+    for event in [
+        PlatformInput::MouseDown(gpui::MouseDownEvent {
+            button: gpui::MouseButton::Left,
+            position: start,
+            modifiers: Default::default(),
+            click_count: 1,
+            first_mouse: false,
+        }),
+        PlatformInput::MouseMove(gpui::MouseMoveEvent {
+            pressed_button: Some(gpui::MouseButton::Left),
+            position: end,
+            modifiers: Default::default(),
+        }),
+        PlatformInput::MouseUp(gpui::MouseUpEvent {
+            button: gpui::MouseButton::Left,
+            position: end,
+            modifiers: Default::default(),
+            click_count: 1,
+        }),
+    ] {
+        f.app
+            .cx
+            .update_window(handle, |_, window, cx| window.dispatch_event(event, cx))
+            .unwrap();
+        f.app.settle();
+    }
+    assert_eq!(
+        doc.read_with(&f.app.cx, |d, _| d.base().get_pixel(1060, 430).0),
+        crate::canvas_support::base(1200, 640).get_pixel(0, 0).0,
+    );
+    assert_eq!(
+        viewport.read_with(&f.app.cx, |v, _| v.viewport()).scale,
+        view.scale
+    );
+    f.key("ctrl-z");
+    assert_eq!(
+        doc.read_with(&f.app.cx, |d, _| d.base().get_pixel(1060, 430).0[3]),
+        0
+    );
+    f.key("ctrl-shift-z");
+
+    let at = point(px(400.), px(300.));
+    let mut paths = ExternalPaths::default();
+    for (index, color) in palette[1..].iter().enumerate() {
+        let path = f.dir.path().join(format!("drop-{index}.png"));
+        raster(*color).save(&path).unwrap();
+        paths.0.push(path);
+    }
+    let handle = f.app.window.into();
+    for event in [
+        FileDropEvent::Entered {
+            position: at,
+            paths,
+        },
+        FileDropEvent::Pending { position: at },
+        FileDropEvent::Submit { position: at },
+    ] {
+        f.app
+            .cx
+            .update_window(handle, |_, window, cx| {
+                window.dispatch_event(PlatformInput::FileDrop(event), cx);
+            })
+            .unwrap();
+        f.app.settle();
+    }
+    f.app.until("both dropped images", |cx| {
+        doc.read(cx).editor().doc().shapes().len() == 5
+    });
+
+    doc.update(&mut f.app.cx, |d, cx| {
+        let id = d.editor().doc().shapes()[0].id;
+        d.apply(cx, |e| e.select([id]));
+        d.apply(cx, |e| {
+            e.apply_style(
+                es_anno::StylePatch::StrokeWidth(2.0),
+                es_anno::GestureId(901),
+            )
+        });
+        let width = d.editor().doc().shape(id).unwrap().stroke_width();
+        assert!((width - 2.0 * 1200.0 / 900.0).abs() < 1e-9);
+    });
+
+    let preview = f.app.cx.capture_screenshot(f.app.window.into()).unwrap();
+    for color in palette {
+        assert!(preview.pixels().any(|pixel| pixel.0 == color));
+    }
+
+    // Connect the two dropped images across their gap with an ordinary editor line.
+    let centers = doc.read_with(&f.app.cx, |d, _| {
+        d.editor()
+            .doc()
+            .shapes()
+            .iter()
+            .filter_map(|shape| {
+                let es_model::ShapeKind::Image(props) = &shape.kind else {
+                    return None;
+                };
+                Some((
+                    (shape.x + props.w / 2.0) as u32,
+                    (shape.y + props.h / 2.0) as u32,
+                ))
+            })
+            .collect::<Vec<_>>()
+    });
+    let (start, end) = (centers[1], centers[2]);
+    let line = es_model::AnnoShape::new(
+        f64::from(start.0),
+        f64::from(start.1),
+        es_model::ShapeKind::Arrow(es_model::ArrowProps {
+            end: es_geom::PVec::new(
+                f64::from(end.0) - f64::from(start.0),
+                f64::from(end.1) - f64::from(start.1),
+            ),
+            swatch: crate::canvas_support::swatch(1.0, 1.0, 1.0),
+            arrowhead_end: es_model::Arrowhead::None,
+            ..Default::default()
+        }),
+    );
+    doc.update(&mut f.app.cx, |d, cx| {
+        d.apply(cx, |e| e.add_shapes(vec![line]))
+    });
+
+    f.request(Job::Copy);
+    let target = f.dir.path().join("combined.png");
+    *f.chooser.answer.borrow_mut() = Some(target.clone());
+    f.request(Job::Export);
+    let exported = image::open(target).unwrap().to_rgba8();
+    let clipboard = f.sink.items.borrow();
+    let [ClipItem::Png(png)] = clipboard[0].as_slice() else {
+        panic!("Copy should contain one flattened PNG");
+    };
+    assert_eq!(image::load_from_memory(png).unwrap().to_rgba8(), exported);
+    assert_eq!(
+        exported.get_pixel(1060, 430),
+        crate::canvas_support::base(1200, 640).get_pixel(0, 0)
+    );
+    let midpoint = ((start.0 + end.0) / 2, (start.1 + end.1) / 2);
+    assert_eq!(exported.get_pixel(midpoint.0, midpoint.1).0, [255; 4]);
+    for ((x, y), expected) in centers.into_iter().zip(palette) {
+        assert_eq!(exported.get_pixel(x, y + 20).0, expected);
+    }
+    drop(clipboard);
+
+    f.request(Job::Save);
+    let reopened = es_store::reopen(&f.paths.library_dir().join("capture.png"));
+    let saved = reopened.document.unwrap();
+    assert_eq!(saved.shapes.len(), 6);
+    assert_eq!(
+        saved
+            .shapes
+            .iter()
+            .filter(|s| matches!(s.kind, es_model::ShapeKind::Image(_)))
+            .count(),
+        3
+    );
+    let source = image::open(reopened.source).unwrap();
+    assert_eq!((source.width(), source.height()), exported.dimensions());
+
+    let id = doc.read_with(&f.app.cx, |d, _| d.editor().doc().shapes()[2].id);
+    doc.update(&mut f.app.cx, |d, cx| d.apply(cx, |e| e.select([id])));
+    f.app.settle();
+    let viewport = viewport.read_with(&f.app.cx, |v, _| v.viewport());
+    let origin = canvas.read_with(&f.app.cx, |c, _| c.bounds().origin);
+    let to_screen = |p| {
+        let p = viewport.page_to_screen(p);
+        origin + point(px(p.x as f32), px(p.y as f32))
+    };
+    let area = doc.read_with(&f.app.cx, |d, _| d.editor().doc().page_bounds(id).unwrap());
+    f.click_at(to_screen(es_geom::Point::new(area.max_x(), area.min_y())) + point(px(13.), px(9.)));
+    assert!(doc.read_with(&f.app.cx, |d, _| d.editor().doc().shape(id).is_none()));
+    f.key("ctrl-z");
+    assert!(doc.read_with(&f.app.cx, |d, _| d.editor().doc().shape(id).is_some()));
+    f.click_at(to_screen(es_geom::Point::new(1430., 850.)));
+    f.click_at(to_screen(es_geom::Point::new(2260., 430.)) + point(px(13.), px(9.)));
+    assert_eq!(
+        doc.read_with(&f.app.cx, |d, _| d.base().get_pixel(1060, 430).0[3]),
+        0
+    );
+    f.key("ctrl-z");
+    assert_eq!(
+        doc.read_with(&f.app.cx, |d, _| d.base().get_pixel(1060, 430).0[3]),
+        255
+    );
+}

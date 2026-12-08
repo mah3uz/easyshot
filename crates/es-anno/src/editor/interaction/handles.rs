@@ -123,6 +123,10 @@ fn scaled(shape: &AnnoShape, k: &Scale, measure: impl Fn(&TextProps) -> Size) ->
             (p.w, p.h) = ((p.w * sx).abs().max(MIN_BOX), (p.h * sy).abs().max(MIN_BOX));
             Some((p.w, p.h))
         }
+        ShapeKind::Image(p) => {
+            (p.w, p.h) = ((p.w * sx).abs().max(MIN_BOX), (p.h * sy).abs().max(MIN_BOX));
+            Some((p.w, p.h))
+        }
         ShapeKind::Redaction(p) => {
             (p.w, p.h) = ((p.w * sx).abs().max(MIN_BOX), (p.h * sy).abs().max(MIN_BOX));
             Some((p.w, p.h))

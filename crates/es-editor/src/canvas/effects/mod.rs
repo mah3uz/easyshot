@@ -375,6 +375,13 @@ impl EditorCanvas {
         cx: &mut Context<Self>,
     ) -> Option<(Bounds<Pixels>, Arc<RenderImage>)> {
         self.effects.showing = None;
+        if self
+            .base_drag
+            .as_ref()
+            .is_some_and(|drag| drag.preview() != kurbo::Vec2::ZERO)
+        {
+            return None;
+        }
         if !active(&self.background) {
             self.effects.clear(retired);
             return None;

@@ -47,6 +47,7 @@ fn kind(item: &DrawItem) -> &'static str {
         DrawItem::Highlighter { .. } => "highlighter",
         DrawItem::Text { .. } => "text",
         DrawItem::Group { .. } => "group",
+        DrawItem::Image(_) => "image",
     }
 }
 

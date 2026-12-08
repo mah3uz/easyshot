@@ -15,6 +15,7 @@ pub enum RedactionKind {
 
 #[derive(Debug, Clone)]
 pub enum DrawItem {
+    Image(es_model::shape::ImageProps),
     Fill {
         path: BezPath,
         color: Rgba,

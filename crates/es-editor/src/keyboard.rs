@@ -327,6 +327,9 @@ impl EditorWindow {
                 doc.update(cx, |d, cx| d.apply(cx, |e| e.delete_selected()));
             }
             Command::Deselect => {
+                if let Some(canvas) = self.canvas().cloned() {
+                    canvas.update(cx, |c, cx| c.clear_image_selection(cx));
+                }
                 if self.is_cropping(cx) {
                     self.with_crop(cx, |c, cx| c.cancel(cx));
                 } else if doc.read(cx).editor().selected_ids().is_empty() {
@@ -351,10 +354,10 @@ impl EditorWindow {
                 doc.update(cx, |d, cx| d.apply(cx, |e| e.duplicate_selected()));
             }
             Command::CopyShapes => {
-                doc.update(cx, |d, cx| d.apply(cx, |e| e.copy_shapes()));
+                self.copy_shapes(cx);
             }
             Command::PasteShapes => {
-                doc.update(cx, |d, cx| d.apply(cx, |e| e.paste_shapes(None)));
+                self.paste_images(cx);
             }
             Command::Forward => {
                 doc.update(cx, |d, cx| d.apply(cx, |e| e.bring_forward()));
