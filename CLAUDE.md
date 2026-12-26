@@ -95,5 +95,5 @@ refuses to start in it without `EASYSHOT_TEST_OUTPUT`. Details in `CONTRIBUTING.
 
 Rust is pinned to 1.98.1 in `rust-toolchain.toml`; `rust-version` is the same. GPUI comes
 from `gpui-pre`, `gpui-pre-platform` and `gpui-component`, pinned with `=`. `just
-gpui-guard` runs `cargo tree -d` and fails on a second gpui or zbus copy. There is no
+gpui-guard` runs `cargo tree -d` and fails on a second gpui, zbus or wgpu copy. There is no
 cargo-deny, cargo-machete or cargo-msrv; licence and advisory checks arrive with packaging.

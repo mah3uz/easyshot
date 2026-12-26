@@ -130,6 +130,7 @@ Layer 1  pure compute
   es-render    tiny-skia DrawList painter, effects, beautify composer, image ops, export → es-geom, es-model, es-anno, es-text
   es-scroll    scroll stitching on plain BGRA frames                                     → es-geom
   es-ocr       tesseract runner, QR (rxing), smart-redaction rules                       → es-geom
+  es-studio    video editing without IO: the source moment each output frame shows, edits → es-geom, es-model
 Layer 2  IO and system mechanisms — no GPUI
   es-store     the only writer of every file: atomic writes, config (toml_edit), state,
                history index, deck staging, presets, sidecar, retention, naming,
@@ -140,6 +141,8 @@ Layer 2  IO and system mechanisms — no GPUI
   es-desktop   freedesktop over D-Bus: Command service/client, tray, notifications,
                portals, trash, autostart, sound (feature)                                → es-protocol
   es-record    recorder providers, the window recorder (GStreamer), audio devices, input streams, project folder, clip export        → es-store, es-model, es-protocol, es-geom
+  es-compose   draws one frame of an edited video from a FramePlan, with wgpu            → es-geom, es-model, es-text, es-render
+  es-media     decoding, exact seeking and facts about a video file (GStreamer)          → es-model
   es-backend   capability traits, Caps, the provider registry, compositor modules,
                test-mode decorators, doctor report                                       → es-wayland, es-desktop, es-record, es-protocol, es-geom, es-model
 Layer 3  GPUI
@@ -153,6 +156,8 @@ Layer 3  GPUI
   easyshot     bin: clap → cli::run (no GPUI) | daemon::run                              → all of layer 3
   es-testkit   dev-only: shared headless-window test helper; never a normal dependency  → gpui, es-geom
 ```
+
+The app does not use es-studio, es-compose or es-media.
 
 Layer-3 crates may depend on any layer 0–2 crate; the arrows list only the layer-3 edges.
 
@@ -169,7 +174,7 @@ Enforcement:
   if an atomic file write (`.persist(`, `tempfile_in(`, `.easyshot-tmp-`) or pretty JSON
   output (`serde_json::to_vec_pretty`, `serde_json::to_writer`) appears outside
   `crates/es-store/src/` (test folders exempt).
-- `just gpui-guard` fails if a second gpui or zbus copy appears (`cargo tree -d`).
+- `just gpui-guard` fails if a second gpui, zbus or wgpu copy appears (`cargo tree -d`).
 
 Cargo features cover only what changes system dependencies or must never ship: `hyprland`,
 `wlroots`, `niri` (default on); `player`, `sound`, `evdev-input`; `test-hooks` (never in release builds);

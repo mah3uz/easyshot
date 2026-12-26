@@ -2085,6 +2085,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "es-compose"
+version = "0.4.0"
+dependencies = [
+ "es-geom",
+ "es-model",
+ "es-render",
+ "es-text",
+ "thiserror 2.0.21",
+ "tracing",
+ "wgpu",
+]
+
+[[package]]
 name = "es-desktop"
 version = "0.4.0"
 dependencies = [
@@ -2158,6 +2171,18 @@ dependencies = [
  "serde_json",
  "smallvec",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "es-media"
+version = "0.4.0"
+dependencies = [
+ "es-model",
+ "gstreamer",
+ "gstreamer-app",
+ "gstreamer-video",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
@@ -2367,6 +2392,15 @@ dependencies = [
  "toml_edit 0.25.17+spec-1.1.0",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "es-studio"
+version = "0.4.0"
+dependencies = [
+ "es-geom",
+ "es-model",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

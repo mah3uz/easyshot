@@ -20,11 +20,14 @@ es-anno = { path = "crates/es-anno" }
 es-render = { path = "crates/es-render" }
 es-scroll = { path = "crates/es-scroll" }
 es-ocr = { path = "crates/es-ocr" }
+es-studio = { path = "crates/es-studio" }
 es-store = { path = "crates/es-store" }
 es-share = { path = "crates/es-share" }
 es-wayland = { path = "crates/es-wayland" }
 es-desktop = { path = "crates/es-desktop" }
 es-record = { path = "crates/es-record" }
+es-compose = { path = "crates/es-compose" }
+es-media = { path = "crates/es-media" }
 es-backend = { path = "crates/es-backend" }
 es-ui = { path = "crates/es-ui" }
 es-app = { path = "crates/es-app" }
@@ -67,6 +70,8 @@ ashpd = { version = "0.13", default-features = false, features = ["async-io", "f
 oo7 = { version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
 async-io = "2"
 ksni = { version = "0.3.7", default-features = false, features = ["async-io"] }
+# The same version as gpui-pre-wgpu, so that one copy is built.
+wgpu = { version = "=30.0.1", default-features = false, features = ["std", "gles", "vulkan", "wgsl"] }
 notify-rust = "4.18"
 trash = "5.2"
 rodio = "0.23"
