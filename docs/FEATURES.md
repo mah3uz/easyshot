@@ -219,6 +219,7 @@ More in the manual: [The editor](MANUAL.md#the-editor) and [Editor keys](MANUAL.
 - Selects several gallery items with Ctrl+click, Shift+click, checkboxes, a dragged box, Shift+arrows or Ctrl+A.
 - Copies, saves to a folder, shows in the file manager or deletes everything selected at once.
 - Moves deleted items to the Trash with Undo, asks once before deleting several, and has Delete All for what the view shows.
+- Shows its messages, such as Undo after a delete, in the window's bottom right corner.
 - Drags gallery items out into other apps as files.
 - Previews an item with Space, and goes through the others with the arrow keys.
 - Renames a screenshot in the gallery with F2.

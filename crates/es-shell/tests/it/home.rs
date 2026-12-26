@@ -329,3 +329,27 @@ fn switching_tabs_slides_the_content_by_tab_order_dark() {
 fn switching_tabs_slides_the_content_by_tab_order_light() {
     tab_slide(ThemeMode::Light, "light");
 }
+
+#[test]
+fn a_gallery_message_shows_on_the_desktop_while_settings_covers_the_gallery() {
+    use es_app::toast::{IconName, MemorySink, Toast, install_toasts};
+    use es_shell::gallery::Gallery;
+    let mut rig = rig(ThemeMode::Dark, Tab::Settings);
+    let home = rig.home.clone();
+    let desktop = MemorySink::new();
+    let sink = desktop.clone();
+    rig.app.cx.update(|cx| {
+        let notifier = Arc::new(es_desktop::RecordingNotifier::new(true));
+        install_toasts(sink, notifier, cx);
+        let gallery = home.read(cx).gallery().clone();
+        let saved = || Toast::new("toast-file-saved", IconName::Check);
+        Gallery::tell(&gallery.downgrade(), saved(), cx);
+        assert_eq!(desktop.shown().len(), 1);
+        assert!(gallery.read(cx).toast(cx).is_none());
+
+        home.update(cx, |h, cx| h.show(Tab::Gallery, cx));
+        Gallery::tell(&gallery.downgrade(), saved(), cx);
+        assert_eq!(desktop.shown().len(), 1);
+        assert!(gallery.read(cx).toast(cx).is_some());
+    });
+}

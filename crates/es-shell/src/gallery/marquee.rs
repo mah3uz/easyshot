@@ -1,3 +1,4 @@
+use super::selection::Selection;
 use super::view::Gallery;
 use es_ui::tokens::Tokens;
 use gpui::{
@@ -94,7 +95,7 @@ impl Gallery {
             self.focus.focus(window, cx);
         }
         if !marquee.moved && !marquee.on_item && !modifiers.control && !modifiers.shift {
-            self.selection.clear();
+            self.selection = Selection::default();
         }
         marquee.moved
     }

@@ -137,6 +137,8 @@ impl HomeWindow {
             self.tab_motion = Clocked::start(TAB_SLIDE, cx).map(|c| (c, self.tab));
         }
         self.tab = tab;
+        self.gallery
+            .update(cx, |g, _| g.set_on_screen(tab == Tab::Gallery));
         cx.notify();
     }
 

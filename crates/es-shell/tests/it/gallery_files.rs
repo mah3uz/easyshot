@@ -2,10 +2,11 @@
 
 use crate::gallery_support::shares::{record, shared_rig};
 use crate::gallery_support::*;
-use es_app::toast::{MemorySink, install_toasts};
+use es_app::toast::{MemorySink, Toast, ToastRequest, install_toasts};
 use es_desktop::RecordingNotifier;
 use es_model::ShareSource;
 use es_shell::gallery::{Category, GalleryEvent, MediaKind, Section, SortOrder, Step, ViewMode};
+use es_ui::motion::TOAST_IN;
 use es_ui::tokens::ThemeMode;
 use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point};
 use gpui::{point, px};
@@ -25,13 +26,24 @@ fn small() -> Rig {
     rig
 }
 
-fn toasts(rig: &mut Rig) -> Arc<MemorySink> {
+/// Where a message goes when the gallery cannot show it.
+fn desktop(rig: &mut Rig) -> Arc<MemorySink> {
     let sink = MemorySink::new();
     let shown = sink.clone();
     rig.app
         .cx
         .update(|cx| install_toasts(shown, Arc::new(RecordingNotifier::new(true)), cx));
     sink
+}
+
+fn toast(rig: &mut Rig) -> Option<ToastRequest> {
+    let gallery = rig.gallery.clone();
+    rig.app.cx.update(|cx| gallery.read(cx).toast(cx))
+}
+
+fn undo(rig: &mut Rig) {
+    let undo = toast(rig).unwrap().undo.unwrap().1;
+    rig.app.cx.update(|cx| undo.run(cx));
 }
 
 fn events(rig: &mut Rig) -> Rc<RefCell<Vec<GalleryEvent>>> {
@@ -140,6 +152,12 @@ fn a_box_dragged_from_the_margin_picks_what_it_covers_and_a_click_there_clears()
     down(&mut rig, margin, Modifiers::default());
     up(&mut rig, margin, Modifiers::default());
     assert!(picked(&mut rig).is_empty());
+    rig.press("right");
+    assert_eq!(
+        picked(&mut rig),
+        [0],
+        "the keyboard starts over, so no item keeps its ring"
+    );
 }
 
 #[test]
@@ -206,7 +224,7 @@ fn a_search_lets_go_of_what_it_hides_so_delete_cannot_reach_it() {
 #[test]
 fn deleting_one_needs_no_question_and_undo_brings_all_its_files_back() {
     let mut rig = small();
-    let sink = toasts(&mut rig);
+    let sink = desktop(&mut rig);
     let item = rig.read(|g| {
         let item = g.shown().iter().find(|i| i.name == name_of(0));
         item.cloned().unwrap()
@@ -223,8 +241,11 @@ fn deleting_one_needs_no_question_and_undo_brings_all_its_files_back() {
         "a second Delete must not take the next item"
     );
 
-    let undo = sink.shown().last().unwrap().undo.clone().unwrap().1;
-    rig.app.cx.update(|cx| undo.run(cx));
+    assert!(
+        sink.shown().is_empty(),
+        "the message is in the gallery only"
+    );
+    undo(&mut rig);
     let gallery = rig.gallery.clone();
     rig.app.until("the capture is back", |cx| {
         gallery.read(cx).shown().iter().any(|i| i.id == item.id)
@@ -235,7 +256,7 @@ fn deleting_one_needs_no_question_and_undo_brings_all_its_files_back() {
 #[test]
 fn deleting_several_asks_once_and_gives_one_undo_for_all() {
     let mut rig = small();
-    let sink = toasts(&mut rig);
+    let sink = desktop(&mut rig);
     let ids: Vec<Uuid> = rig.read(|g| g.shown()[..4].iter().map(|i| i.id).collect());
     let all = rig.read(|g| g.shown().len());
     for key in [
@@ -251,12 +272,10 @@ fn deleting_several_asks_once_and_gives_one_undo_for_all() {
     assert_eq!(rig.read(|g| g.shown().len()), all);
     rig.press("enter");
     rig.wait_until_gone(&ids);
-    let shown = sink.shown();
-    assert_eq!(shown.len(), 1);
-    assert_eq!(shown[0].title, "Moved 4 items to the Trash");
-
-    let undo = shown[0].undo.clone().unwrap().1;
-    rig.app.cx.update(|cx| undo.run(cx));
+    assert!(sink.shown().is_empty());
+    let title = toast(&mut rig).unwrap().title;
+    assert_eq!(title, "Moved 4 items to the Trash");
+    undo(&mut rig);
     let gallery = rig.gallery.clone();
     rig.app.until("every capture is back", |cx| {
         gallery.read(cx).shown().len() == all
@@ -383,6 +402,34 @@ fn the_view_and_the_order_are_remembered() {
     assert_eq!(again.read(|g| g.view_mode()), ViewMode::List);
     let sizes: Vec<u64> = again.read(|g| g.shown().iter().map(|i| i.bytes).collect());
     assert!(sizes[0] > 0 && sizes.is_sorted_by(|a, b| a >= b));
+}
+
+#[test]
+fn a_message_covers_no_clicks_beside_it_and_goes_to_the_desktop_once_the_gallery_closed() {
+    let mut rig = small();
+    let sink = desktop(&mut rig);
+    let gallery = rig.gallery.downgrade();
+    let say = |rig: &mut Rig| {
+        let copied = Toast::new("toast-copied", es_app::toast::IconName::Copy);
+        rig.app
+            .cx
+            .update(|cx| es_shell::gallery::Gallery::tell(&gallery, copied, cx));
+        rig.draw();
+    };
+    say(&mut rig);
+    assert!(toast(&mut rig).is_some());
+    rig.app.cx.advance_clock(TOAST_IN.duration);
+    rig.draw();
+    rig.picture("gallery-toast");
+    click(&mut rig, 6, Modifiers::default());
+    assert_eq!(picked(&mut rig), [6]);
+
+    let gone = gpui::WeakEntity::new_invalid();
+    rig.app.cx.update(|cx| {
+        let copied = Toast::new("toast-copied", es_app::toast::IconName::Copy);
+        es_shell::gallery::Gallery::tell(&gone, copied, cx)
+    });
+    assert_eq!(sink.shown().len(), 1);
 }
 
 fn add_capture(library: &Path) -> PathBuf {

@@ -492,6 +492,7 @@ total size. The gallery updates on its own when files are added to or removed fr
   the items you want; hold it at the top or bottom edge to scroll. Hold Ctrl or Shift to keep
   what is already selected.
 - Ctrl+A selects everything shown, and Escape or a click on an empty spot clears the selection.
+  After Escape an outline marks where the arrow keys go on from; a click leaves none.
 - A search or another category lets go of the items it hides.
 
 With two or more items selected, the toolbar shows how many and their size, with buttons for
@@ -532,6 +533,10 @@ Undo. For several items it asks once, with the number and total size, and one Un
 all back. **Delete All…**, in the toolbar's More menu, takes everything the view shows: with a
 search or a category on, only what that shows. If an item cannot be moved, it stays, still
 selected, and a banner says why; the others go. Links you shared stay online.
+
+This message, and those about copying and saving, show in the bottom right corner of the
+gallery. If you closed the window or went to Settings before one came, it shows at the top of
+the screen.
 
 ### Opening
 

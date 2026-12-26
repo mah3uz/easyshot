@@ -9,6 +9,7 @@ use super::thumbs::{self, Thumbs};
 use crate::settings::ClipboardSink;
 use crate::strings::fl;
 use es_app::history::History;
+use es_app::platform_ui::ToastHost;
 use es_app::settings_model::SettingsModel;
 use es_app::share::{ShareDeleted, Shares, SharesChanged};
 use es_store::Paths;
@@ -62,6 +63,9 @@ pub struct Gallery {
     pub(super) selection: Selection,
     pub(super) layout: Layout,
     pub(super) preview: Option<Preview>,
+    pub(super) toast: Option<Entity<ToastHost>>,
+    /// False while the Home window shows its other tab.
+    pub(super) on_screen: bool,
     pub(super) marquee: Option<Marquee>,
     /// Where the items are drawn, without the list's column titles.
     pub(super) area: Rc<Cell<Bounds<Pixels>>>,
@@ -142,6 +146,8 @@ impl Gallery {
             selection: Selection::default(),
             layout: Layout::new(&[], spec),
             preview: None,
+            toast: None,
+            on_screen: true,
             marquee: None,
             area: Rc::default(),
             thumbs: Thumbs::default(),

@@ -317,7 +317,8 @@ impl Render for Gallery {
                             .min_h_0()
                             .child(content)
                             .when(self.view == ViewMode::Icons, |d| d.child(wheel))
-                            .children(preview),
+                            .children(preview)
+                            .children(self.toast_layer()),
                     )
                     .child(self.status(&t)),
             )

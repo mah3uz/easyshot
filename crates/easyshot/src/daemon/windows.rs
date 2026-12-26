@@ -1,5 +1,5 @@
 use super::bar::{BarSources, new_bar, start_recording};
-use super::coming_soon::Feature;
+use super::gallery_files;
 use es_app::dispatcher::{HomeTab, RouteDispatcher};
 use es_app::errors::{Error, Result};
 use es_app::events::Origin;
@@ -303,22 +303,8 @@ fn open_home(w: &Rc<Wiring>, cx: &mut App) -> Result<Rc<dyn WindowHandle>> {
         })
         .detach();
         let on_gallery = w.clone();
-        cx.subscribe(&gallery, move |_, event: &GalleryEvent, cx| match event {
-            GalleryEvent::Open(file) if es_store::media::is_video(file) => {
-                on_gallery.dispatch(Route::Open(file.clone()), cx)
-            }
-            GalleryEvent::Open(file) => cx.open_with_system(file),
-            GalleryEvent::Edit(file) => {
-                if let Err(e) = on_gallery.open_editor_for(file, cx) {
-                    tracing::warn!(error = %e, "edit from the gallery");
-                }
-            }
-            GalleryEvent::OpenStudio => super::coming_soon::coming_soon(Feature::VideoStudio, cx),
-            GalleryEvent::OpenUrl(url) => cx.open_url(url),
-            GalleryEvent::CopyFiles(files) => super::gallery_files::copy(&on_gallery, files, cx),
-            GalleryEvent::SaveCopies(files) => {
-                super::gallery_files::save_copies(&on_gallery, files, cx)
-            }
+        cx.subscribe(&gallery, move |gallery, event: &GalleryEvent, cx| {
+            gallery_files::on_event(&on_gallery, &gallery, event, cx)
         })
         .detach();
     }

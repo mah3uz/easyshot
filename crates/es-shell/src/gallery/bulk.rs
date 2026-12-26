@@ -4,9 +4,9 @@ use super::shared::ShareAction;
 use super::view::{Gallery, GalleryEvent};
 use crate::strings::fl;
 use es_app::history::History;
-use es_app::toast::{IconName, Toast, show_toast};
+use es_app::toast::{IconName, Toast};
 use es_model::HistoryEntry;
-use gpui::{App, AppContext, Context, Entity, Window};
+use gpui::{App, AppContext, Context, Entity, WeakEntity, Window};
 use gpui_component::{WindowExt, button::ButtonVariant};
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -44,6 +44,7 @@ fn move_out(files: &dyn GalleryFiles, doomed: Doomed) -> Result<Doomed, (Uuid, S
 /// What Undo needs to bring a batch back.
 #[derive(Clone)]
 struct Batch {
+    gallery: WeakEntity<Gallery>,
     history: Entity<History>,
     files: Arc<dyn GalleryFiles>,
     paths: Vec<PathBuf>,
@@ -60,14 +61,13 @@ impl Batch {
             Toast::new("toast-deleted-many", IconName::Delete).arg("count", self.count.to_string())
         };
         let used = Rc::new(Cell::new(false));
-        show_toast(
-            toast.undoable(move |cx| {
-                if !used.replace(true) {
-                    self.clone().restore(cx);
-                }
-            }),
-            cx,
-        );
+        let gallery = self.gallery.clone();
+        let toast = toast.undoable(move |cx| {
+            if !used.replace(true) {
+                self.clone().restore(cx);
+            }
+        });
+        Gallery::tell(&gallery, toast, cx);
     }
 
     fn restore(self, cx: &mut App) {
@@ -78,7 +78,8 @@ impl Batch {
             cx.update(|cx| {
                 if let Err(error) = result {
                     tracing::warn!(%error, "undo delete");
-                    show_toast(
+                    Gallery::tell(
+                        &self.gallery,
                         Toast::error(if self.count == 1 {
                             "toast-undo-failed"
                         } else {
@@ -199,6 +200,7 @@ impl Gallery {
                         }
                     });
                     Batch {
+                        gallery: this.clone(),
                         history,
                         files,
                         count: gone.len(),

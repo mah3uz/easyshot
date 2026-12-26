@@ -1,5 +1,5 @@
 use super::*;
-use es_app::toast::{MemorySink, install_toasts};
+use es_app::toast::{MemorySink, install_toasts, show_toast};
 use gpui::TestAppContext;
 use std::cell::RefCell;
 use std::fs;
@@ -18,7 +18,7 @@ fn titles(sink: &MemorySink) -> Vec<String> {
 
 fn save(picked: Option<&Path>, files: Vec<(PathBuf, String)>, cx: &mut TestAppContext) {
     let picked = Task::ready(picked.map(Path::to_path_buf));
-    cx.update(|cx| save_to(picked, files, cx));
+    cx.update(|cx| save_to(picked, files, Rc::new(show_toast), cx));
     cx.run_until_parked();
 }
 
@@ -85,7 +85,7 @@ fn only_a_single_png_is_also_offered_as_an_image(cx: &mut TestAppContext) {
     let png = source(dir.path(), "a.png", b"png");
     let clipboard = Rc::new(Clipboard::default());
     for files in [vec![png.clone()], vec![png.clone(), png.clone()]] {
-        cx.update(|cx| copy_to(clipboard.clone(), files, cx));
+        cx.update(|cx| copy_to(clipboard.clone(), files, Rc::new(show_toast), cx));
         cx.run_until_parked();
     }
     let copies = clipboard.0.borrow();

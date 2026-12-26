@@ -8,8 +8,8 @@ use es_ui::components::{Toast, ToastClock, ToastStyle as CardStyle};
 use es_ui::icons::IconName;
 use es_ui::motion::TOAST_OUT;
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Pixels, Render,
-    Styled as _, Window, div, px,
+    App, AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, Render, Styled as _, Window, div, px,
 };
 use gpui_component::IconNamed as _;
 use std::cell::{Cell, RefCell};
@@ -18,10 +18,11 @@ use std::rc::Rc;
 const SURFACE: Size = Size::new(420., 132.);
 const TOP_GAP: Pixels = px(12.);
 
-/// The card on its surface, and its countdown.
+/// The card, on its own surface or inside a window, and its countdown.
 pub struct ToastHost {
     toast: ToastRequest,
     leaving: bool,
+    inside: bool,
     region: Rc<Cell<Option<Bounds<Pixels>>>>,
     clock: Option<ToastClock>,
     close: Rc<dyn Fn(&mut App)>,
@@ -34,11 +35,34 @@ impl ToastHost {
         close: impl Fn(&mut App) + 'static,
         cx: &mut App,
     ) -> Entity<Self> {
+        Self::build(toast, false, close, cx)
+    }
+
+    /// A card for a window to place among its own content.
+    pub fn inside(
+        toast: ToastRequest,
+        close: impl Fn(&mut App) + 'static,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        Self::build(toast, true, close, cx)
+    }
+
+    pub fn request(&self) -> &ToastRequest {
+        &self.toast
+    }
+
+    fn build(
+        toast: ToastRequest,
+        inside: bool,
+        close: impl Fn(&mut App) + 'static,
+        cx: &mut App,
+    ) -> Entity<Self> {
         cx.new(|cx| {
             let clock = Self::clock(&toast, cx);
             ToastHost {
                 toast,
                 leaving: false,
+                inside,
                 region: Rc::default(),
                 clock,
                 close: Rc::new(close),
@@ -133,6 +157,10 @@ impl Render for ToastHost {
                 cx.defer(move |cx| close(cx));
             });
         }
+        if self.inside {
+            return div().occlude().child(card);
+        }
+        // Only the card takes the pointer; the rest of the surface lets it through.
         let region = self.region.clone();
         div().size_full().flex().justify_center().pt(TOP_GAP).child(
             div()

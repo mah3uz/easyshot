@@ -1,9 +1,12 @@
+use super::coming_soon::Feature;
 use super::windows::Wiring;
 use es_app::history::Bin;
 use es_app::platform_ui::ClipboardSink;
-use es_app::toast::{IconName, Toast, show_toast};
+use es_app::toast::{IconName, Toast};
 use es_model::platform::ClipItem;
-use gpui::{App, Task};
+use es_protocol::Route;
+use es_shell::gallery::{Gallery, GalleryEvent};
+use gpui::{App, Entity, Task};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -13,15 +16,41 @@ pub fn bin() -> Bin {
     Arc::new(|file| es_desktop::move_to_trash(file).map_err(|e| e.to_string()))
 }
 
-pub fn copy(w: &Wiring, files: &[PathBuf], cx: &mut App) {
-    copy_to(w.clipboard.clone(), files.to_vec(), cx);
+/// Says how it went, in the gallery while it is open.
+type Say = Rc<dyn Fn(Toast, &mut App)>;
+
+fn say_in(gallery: &Entity<Gallery>) -> Say {
+    let gallery = gallery.downgrade();
+    Rc::new(move |toast, cx| Gallery::tell(&gallery, toast, cx))
 }
 
-pub fn save_copies(w: &Wiring, files: &[(PathBuf, String)], cx: &mut App) {
-    save_to((w.folder)(cx), files.to_vec(), cx);
+pub fn on_event(w: &Rc<Wiring>, gallery: &Entity<Gallery>, event: &GalleryEvent, cx: &mut App) {
+    match event {
+        GalleryEvent::Open(file) if es_store::media::is_video(file) => {
+            w.dispatch(Route::Open(file.clone()), cx)
+        }
+        GalleryEvent::Open(file) => cx.open_with_system(file),
+        GalleryEvent::Edit(file) => {
+            if let Err(e) = w.open_editor_for(file, cx) {
+                tracing::warn!(error = %e, "edit from the gallery");
+            }
+        }
+        GalleryEvent::OpenStudio => super::coming_soon::coming_soon(Feature::VideoStudio, cx),
+        GalleryEvent::OpenUrl(url) => cx.open_url(url),
+        GalleryEvent::CopyFiles(files) => copy(w, gallery, files, cx),
+        GalleryEvent::SaveCopies(files) => save_copies(w, gallery, files, cx),
+    }
 }
 
-fn copy_to(clipboard: Rc<dyn ClipboardSink>, files: Vec<PathBuf>, cx: &mut App) {
+fn copy(w: &Wiring, gallery: &Entity<Gallery>, files: &[PathBuf], cx: &mut App) {
+    copy_to(w.clipboard.clone(), files.to_vec(), say_in(gallery), cx);
+}
+
+fn save_copies(w: &Wiring, gallery: &Entity<Gallery>, files: &[(PathBuf, String)], cx: &mut App) {
+    save_to((w.folder)(cx), files.to_vec(), say_in(gallery), cx);
+}
+
+fn copy_to(clipboard: Rc<dyn ClipboardSink>, files: Vec<PathBuf>, say: Say, cx: &mut App) {
     if files.is_empty() {
         return;
     }
@@ -49,28 +78,28 @@ fn copy_to(clipboard: Rc<dyn ClipboardSink>, files: Vec<PathBuf>, cx: &mut App) 
                 Ok(png) => items.insert(0, ClipItem::Png(png.into())),
                 Err(e) => {
                     tracing::warn!(error = %e, "copy from the gallery");
-                    cx.update(|cx| show_toast(Toast::error("toast-copy-failed"), cx));
+                    cx.update(|cx| say(Toast::error("toast-copy-failed"), cx));
                     return;
                 }
             }
         }
         let copied = cx.update(|cx| clipboard.copy(items, cx)).await;
         cx.update(|cx| match copied {
-            Ok(()) if count == 1 => show_toast(Toast::new("toast-copied", IconName::Copy), cx),
-            Ok(()) => show_toast(
+            Ok(()) if count == 1 => say(Toast::new("toast-copied", IconName::Copy), cx),
+            Ok(()) => say(
                 Toast::new("toast-copied-files", IconName::Copy).arg("count", count.to_string()),
                 cx,
             ),
             Err(e) => {
                 tracing::warn!(error = %e, "copy from the gallery");
-                show_toast(Toast::error("toast-copy-failed"), cx);
+                say(Toast::error("toast-copy-failed"), cx);
             }
         });
     })
     .detach();
 }
 
-fn save_to(picked: Task<Option<PathBuf>>, files: Vec<(PathBuf, String)>, cx: &mut App) {
+fn save_to(picked: Task<Option<PathBuf>>, files: Vec<(PathBuf, String)>, say: Say, cx: &mut App) {
     if files.is_empty() {
         return;
     }
@@ -100,7 +129,7 @@ fn save_to(picked: Task<Option<PathBuf>>, files: Vec<(PathBuf, String)>, cx: &mu
             (1, _) => Toast::error("toast-file-save-failed"),
             _ => Toast::error("toast-files-save-failed").arg("count", failed.to_string()),
         };
-        cx.update(|cx| show_toast(toast, cx));
+        cx.update(|cx| say(toast, cx));
     })
     .detach();
 }

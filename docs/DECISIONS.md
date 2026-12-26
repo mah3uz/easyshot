@@ -404,5 +404,7 @@ choice, which hides the duration and cannot warn about a clip that is too long.
     never takes the next item. Captures over the history limit go to the Trash too. A search
     or category drops hidden items from the selection, so an action never reaches an item out
     of sight. Rename changes the name shown and not the file, which other files and links
-    refer to. Rejected: a question before every delete; folders, tags and favourites, which
-    the desktop's file manager and Save to Folder cover.
+    refer to. Its messages show in the window's bottom right corner, near the work they are
+    about, and on the desktop only when the gallery is out of sight. Rejected: a question
+    before every delete; folders, tags and favourites, which the desktop's file manager and
+    Save to Folder cover.
