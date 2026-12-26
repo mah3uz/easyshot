@@ -16,13 +16,11 @@
 - Deleting one item in the gallery no longer asks: it goes to the Trash and you can undo it. Several ask once, with one Undo for all.
 - The gallery groups items by day and month, shows sizes and dimensions, sorts by size and remembers its view and order.
 - The gallery updates by itself when files in its folders change.
-- The gallery's own messages, such as Undo after a delete, show in its bottom right corner instead of at the top of the screen.
 - Enter in the gallery does what a double-click does, and Space previews instead of opening.
 - Captures over the history limit move to the Trash instead of being erased.
 
 ### Bug fixes
 
-- Escape or a click on an empty spot in the gallery leaves no outline on the item that was selected.
 - A name that wraps in the gallery's icon view no longer leaves a gap before its extension, and breaks between its parts, not inside a number.
 
 ## 0.3.1 - 2026-12-06T22:19:39+06:00

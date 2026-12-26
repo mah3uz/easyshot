@@ -44,11 +44,14 @@ design that has not been run on that compositor. Rows name the compositor and da
 | Window recording through easyshot's window recorder on the maintainer's desktop: a covered window, a window on another workspace, a resize letterboxed into the first size, system sound and microphone in step with the picture, the window closing (file kept, notice), the pointer | Hyprland (live) | 2026-11-11 |
 | Scrolling capture of a long web page in Chromium on the maintainer's desktop: manual wheel scrolling and Auto Scroll, region and window modes, the right-edge scrollbar cut off the saved image, the pointer parked on the capture bar between Auto Scroll steps (build 2893cf1) | Hyprland (live) | 2026-11-11 |
 | Sharing a capture from its deck card to easyshot Free, end to end against the deployed share service (`share.easyshot.site`, bucket `easyshot-shares`, media on `m.easyshot.site`; a Cloudflare Worker with the Durable Object ledger): the link copied, the page opened | Hyprland (live) | 2026-11-12 |
+| The gallery's date groups, wrapped names and previews of a library of 109 items; a delete to the Trash and its message with Undo, then still shown at the top of the screen (build 4f538b5) | Hyprland (live) | 2026-12-26 |
 
 Not run live: sharing to your own bucket against a real S3 or R2 bucket; the Secret Service
 keyring path for bucket keys; sharing from the editor, the trim viewer and the CLI; the
-gallery's share actions; Copy on a recording card; the share page's full-size view outside
-headless Chromium (Firefox and Safari have not been checked).
+gallery's share actions; in the gallery, pressing Undo, messages inside the window, dragging
+items into another app, pasting copied files and Save to Folder; Copy on a recording card;
+the share page's full-size view outside headless Chromium (Firefox and Safari have not been
+checked).
 
 Not run: the niri module on niri (it is tested only against recorded replies and fake
 sockets), any other compositor, the packages installed from the AUR; rotated outputs; 10-bit
@@ -352,17 +355,21 @@ as a missing wallpaper. `es_store::wallpapers::read` reads only a regular file o
   `pipeline.rs` only executes the steps.
 - `SettingsModel::update` emits `SettingsChanged(SectionMask)`; a 300 ms debounced writer
   goes through `es-store`.
-- The `Shares` entity (in `Services`) is the share engine. `start` refuses with `NoConsent`
-  until `share.consented` is set; otherwise it runs the upload on its own std thread, where
-  the target is built (the free service, or the user's bucket with keys from the Secret
-  Service keyring, falling back to `es-store`'s key file), and sends the target's events
-  over a channel to the GPUI thread. There they are emitted as `ShareJobEvent`: `Reserved`
-  (the link is copied), `Progress`, then `Done` once the record is saved to
-  `easyshot.shares` and the capture's history entry carries the link, or `Failed` with a
-  closed `ShareFailure` the app words itself. `cancel` emits `Cancelled` at once and only
-  sets the thread's flag; nothing more is emitted for that job, and an upload that finishes
-  anyway is deleted. `delete` runs on a thread and forgets the record when the share is
-  deleted or already gone. Expired free records are dropped at load and hourly.
+- The gallery watches the library and video folders (`es_store::watch`) and rescans the
+  history when they change. Its messages go through `Gallery::tell`: a `ToastHost` inside the
+  window while the gallery is on screen, else the toast router's desktop surface.
+- The `Shares` entity (in `Services`) is the share engine. `start` runs the upload on its
+  own std thread, where the target is built (the free service, or the user's bucket with
+  keys from the Secret Service keyring, falling back to `es-store`'s key file), and sends
+  the target's events over a channel to the GPUI thread. There they are emitted as
+  `ShareJobEvent`: `Reserved` (the link is copied), `Progress`, then `Done` once the record
+  is saved to `easyshot.shares` and the capture's history entry carries the link, or
+  `Failed` with a closed `ShareFailure` the app words itself. `cancel` emits `Cancelled` at
+  once and only sets the thread's flag; nothing more is emitted for that job, and an upload
+  that finishes anyway is deleted. `delete` runs on a thread and forgets the record when the
+  share is deleted or already gone; at most four run at once and the rest wait in `Shares`,
+  so a bulk delete goes on after the gallery closes. Expired free records are dropped at
+  load and hourly.
 - The editor is an `EditorSession` of small entities (doc, viewport, look, crop, io). The
   toolbar, inspector and footer observe only their own entities, so a stroke never rebuilds
   the inspector.

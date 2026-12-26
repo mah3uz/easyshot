@@ -4,14 +4,13 @@ Screenshot, annotation and screen-recording app for Linux/Wayland: built with
 Rust. Rust · GPUI · Hyprland, sway and niri first.
 
 Status: the app runs end to end. The daemon (`easyshot daemon`) connects the capture
-overlays, deck, editor, settings, gallery, tray, recording and CLI. v0.2.0 is released with link
-sharing, to easyshot Free or your own bucket. It has had five live rounds on the
-maintainer's Hyprland desktop, from 2026-11-02 to 2026-11-11, and a live check of sharing on
-2026-11-12;
-`docs/ARCHITECTURE.md` "What has been run where" lists what each verified. The rest is tested
-in headless GPUI windows, on a headless Hyprland output and in headless sway 1.12. The niri
-platform tests start niri nested on the Hyprland test output, but every test skips there, so
-the niri module has not run on niri.
+overlays, deck, editor, settings, gallery, tray, recording and CLI. v0.3.1 is the latest
+release; link sharing goes to easyshot Free or your own bucket. It has had five live rounds
+on the maintainer's Hyprland desktop, from 2026-11-02 to 2026-11-11, and a live check of
+sharing on 2026-11-12; `docs/ARCHITECTURE.md` "What has been run where" lists what each
+verified. The rest is tested in headless GPUI windows, on a headless Hyprland output and in
+headless sway 1.12. The niri platform tests start niri nested on the Hyprland test output,
+but every test skips there, so the niri module has not run on niri.
 
 ## Read first
 
@@ -48,7 +47,7 @@ and nowhere else.
 These documents say what the system is and does today. A capability it lacks is stated as a
 plain limit, never as something to come.
 
-`just` lists the tasks once the justfile exists.
+`just` lists the tasks.
 
 ## Invariants
 
