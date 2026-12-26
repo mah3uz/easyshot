@@ -408,3 +408,21 @@ choice, which hides the duration and cannot warn about a clip that is too long.
     about, and on the desktop only when the gallery is out of sight. Rejected: a question
     before every delete; folders, tags and favourites, which the desktop's file manager and
     Save to Folder cover.
+41. **Every recording can show or hide the cursor** (maintainer's decision, 2026-12-26): one
+    toggle for area, screen and window recordings, on by default. A video recorded without the
+    cursor has none anywhere it is played, trimmed or shared. Rejected: a switch only for
+    videos meant for editing, because hiding the cursor is useful in any recording; and always
+    leaving it out, because a plain recording would then lose it.
+42. **Video editing has one document, one write path and one compositor** (maintainer's
+    decisions, 2026-11-10 and 2026-11-12): each change, from a drag, a key or an agent, is a
+    typed operation on the edit document, so undo and agents need no second path. Preview,
+    export and an agent's frame come from the same compositor, and annotations are painted by
+    the image editor's renderer. Zooms, masks, captions and annotations are placed in the
+    source video's time, so a cut never moves them. Time is counted in 1/90000 s inside and
+    shown in seconds. Sped-up sound keeps its pitch. Rejected: a second drawing path for the
+    preview, which would drift from the export; reverse playback and audio scrubbing.
+43. **Video editing stays on this machine and records no typed text** (maintainer's decisions,
+    2026-11-10): speech is transcribed locally. Window titles are saved with a recording and a
+    setting turns them off. An agent may edit a project it was given without asking; listing
+    or opening the library needs agent access. Camera background removal is left out, because
+    the usable model's licence does not fit.
