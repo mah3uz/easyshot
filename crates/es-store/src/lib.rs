@@ -24,6 +24,7 @@ pub mod retention;
 pub mod shares;
 pub mod skills;
 pub mod state;
+pub mod streams;
 pub mod temp;
 pub mod thumbs;
 pub mod wallpapers;

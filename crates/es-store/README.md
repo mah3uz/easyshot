@@ -1,6 +1,6 @@
 # es-store
 
-The only writer of every file: atomic writes, config IO, state, history index, decks, presets, retention, and a recording folder's `capture.json`, `input.json` and `project.json`.
+The only writer of every file: atomic writes, config IO, state, history index, decks, presets, retention, and a recording folder's `capture.json`, `input.json`, `project.json` and data streams (`.jsonl`).
 
 May depend on: es-model.
 

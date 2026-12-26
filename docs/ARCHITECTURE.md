@@ -293,6 +293,7 @@ es-record calls). Videos, posters and exports are written by GStreamer and ffmpe
 | Deck staging | `$XDG_DATA_HOME/easyshot/deck/<uuid>/` |
 | Recordings | `$XDG_DATA_HOME/easyshot/recordings/<name>.easyshotrec/` (`screen.mkv`, `poster.jpg`, `input.json`, `project.json`, then `capture.json` last, when the recording is finished) |
 | Video edit document, format `easyshot.edit`; no part of the app reads or writes it | `edit.json` in the recording's folder |
+| Recording data streams, formats `easyshot.pointer`, `.clicks`, `.keys`, `.focus` and `.markers` (`es_store::streams`, which can also make the first three from `input.json`); no part of the app reads or writes them | `pointer.jsonl`, `clicks.jsonl`, `keys.jsonl`, `focus.jsonl`, `markers.jsonl` in the recording's folder |
 | Recovery journal | `$XDG_STATE_HOME/easyshot/recovery/<session>.json`, edited base `<session>.base-<uuid>.png` |
 | State | `$XDG_STATE_HOME/easyshot/state.json` |
 | Logs, crash reports | `$XDG_STATE_HOME/easyshot/{log,crash}/` |
@@ -303,11 +304,14 @@ es-record calls). Videos, posters and exports are written by GStreamer and ffmpe
 Format rules:
 
 - Every JSON file is `{ "format": "easyshot.<kind>", "version": N, ... }`.
+- A `.jsonl` stream has that object as its first line and one record on each later line. It
+  is appended to, not replaced: a last line cut off by a crash is left out when reading and
+  removed before the next append; any other line that does not read is an error.
 - `es-model` has `migrate(kind, version, value)`, with a fixture for every shipped version
-  under `tests/fixtures/formats/<kind>/v<N>.json`, tested forever.
+  under `tests/fixtures/formats/<kind>/v<N>.json` (`.jsonl` for a stream), tested forever.
 - A file with a newer version opens read-only, is never written, and shows "Created by a
   newer easyshot".
-- Every write is temp file, fsync, rename.
+- Every write but an append to a stream is temp file, fsync, rename.
 - If `config.toml` fails to parse, keep running on the last good config, never overwrite
   it, and notify with line and column. Unknown keys are logged and kept.
 - The config file is watched; edits are reloaded, validated and applied live.

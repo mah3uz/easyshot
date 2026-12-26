@@ -401,7 +401,17 @@ fn state_v2_reads_each_kind_of_target() {
 #[test]
 fn every_format_kind_has_a_v1_fixture_with_its_own_name() {
     for kind in FormatKind::ALL {
-        let header: Header = serde_json::from_str(&fixture(dir_of(kind), "v1.json")).unwrap();
+        let header: Header = match kind {
+            FormatKind::Pointer
+            | FormatKind::Clicks
+            | FormatKind::Keys
+            | FormatKind::Focus
+            | FormatKind::Markers => {
+                let text = fixture(dir_of(kind), "v1.jsonl");
+                serde_json::from_str(text.lines().next().unwrap()).unwrap()
+            }
+            _ => serde_json::from_str(&fixture(dir_of(kind), "v1.json")).unwrap(),
+        };
         assert_eq!(header.format, kind.name());
         assert_eq!(header.version, 1);
     }

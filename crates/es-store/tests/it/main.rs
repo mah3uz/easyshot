@@ -10,4 +10,5 @@ mod media;
 mod naming;
 mod recording;
 mod shares;
+mod streams;
 mod temp;

@@ -11,7 +11,7 @@ pub struct JsonFile<T> {
     newer: Option<u32>,
 }
 
-fn parse_err(e: &serde_json::Error) -> Error {
+pub(crate) fn parse_err(e: &serde_json::Error) -> Error {
     Error::Parse {
         line: e.line(),
         col: e.column(),

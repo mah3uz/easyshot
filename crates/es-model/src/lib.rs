@@ -11,6 +11,7 @@ pub mod shape;
 pub mod share;
 pub mod skill;
 pub mod state;
+pub mod streams;
 pub mod studio;
 pub mod style;
 pub mod swatch;
@@ -44,6 +45,10 @@ pub use share::{
 };
 pub use skill::{SkillInstall, SkillInstalls};
 pub use state::{LastRegion, LastTarget, Recovery, State};
+pub use streams::{
+    BadRecord, ClickRecord, FocusRecord, KeyName, KeyRecord, MarkerRecord, Modifier, PointerLevel,
+    PointerRecord, StreamRecord,
+};
 pub use style::StylePreset;
 pub use swatch::Swatch;
 pub use video::{PixelBuf, PixelFormat, VideoFrame};

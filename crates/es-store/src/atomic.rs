@@ -1,8 +1,9 @@
 use crate::error::{Error, Result, io};
 use std::fs::{DirBuilder, File};
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
+use tempfile::NamedTempFile;
 
 pub fn ensure_private_dir(dir: &Path) -> Result<()> {
     DirBuilder::new()
@@ -23,9 +24,13 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     replace_atomic(path, bytes)
 }
 
+fn sync_dir(dir: &Path) -> Result<()> {
+    File::open(dir).and_then(|d| d.sync_all()).map_err(io(dir))
+}
+
 /// The temp file lives in the target's directory so the rename never crosses a filesystem.
 /// Fails when that directory is gone instead of making it again.
-pub(crate) fn replace_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+fn temp_with(path: &Path, bytes: &[u8]) -> Result<NamedTempFile> {
     let dir = parent(path);
     let mut tmp = tempfile::Builder::new()
         .prefix(".easyshot-tmp-")
@@ -33,8 +38,21 @@ pub(crate) fn replace_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         .map_err(io(dir))?;
     tmp.write_all(bytes).map_err(io(path))?;
     tmp.as_file().sync_all().map_err(io(path))?;
+    Ok(tmp)
+}
+
+pub(crate) fn replace_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = temp_with(path, bytes)?;
     tmp.persist(path).map_err(|e| io(path)(e.error))?;
-    File::open(dir).and_then(|d| d.sync_all()).map_err(io(dir))
+    sync_dir(parent(path))
+}
+
+pub(crate) fn create_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = temp_with(path, bytes)?;
+    match tmp.persist_noclobber(path) {
+        Err(e) if e.error.kind() != ErrorKind::AlreadyExists => Err(io(path)(e.error)),
+        _ => sync_dir(parent(path)),
+    }
 }
 
 pub(crate) fn json_bytes<T: serde::Serialize>(value: &T) -> Result<Vec<u8>> {
@@ -49,4 +67,19 @@ pub(crate) fn json_bytes<T: serde::Serialize>(value: &T) -> Result<Vec<u8>> {
 
 pub fn write_json_atomic<T: serde::Serialize>(path: &Path, value: &T) -> Result<()> {
     write_atomic(path, &json_bytes(value)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_made_by_someone_else_in_the_meantime_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.jsonl");
+        create_atomic(&path, b"first").unwrap();
+        create_atomic(&path, b"second").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 }

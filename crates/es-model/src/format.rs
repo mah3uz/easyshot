@@ -21,7 +21,7 @@ impl<T> Envelope<T> {
 }
 
 /// The two fields every file starts with, readable even when the body is from a newer version.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Header {
     pub format: String,
     pub version: u32,
@@ -45,10 +45,24 @@ pub enum FormatKind {
     BucketKeys,
     SkillInstalls,
     Edit,
+    Pointer,
+    Clicks,
+    Keys,
+    Focus,
+    Markers,
+}
+
+impl Header {
+    pub fn new(kind: FormatKind) -> Self {
+        Self {
+            format: kind.name().into(),
+            version: kind.version(),
+        }
+    }
 }
 
 impl FormatKind {
-    pub const ALL: [FormatKind; 16] = [
+    pub const ALL: [FormatKind; 21] = [
         FormatKind::Style,
         FormatKind::BgPresets,
         FormatKind::Document,
@@ -65,6 +79,11 @@ impl FormatKind {
         FormatKind::BucketKeys,
         FormatKind::SkillInstalls,
         FormatKind::Edit,
+        FormatKind::Pointer,
+        FormatKind::Clicks,
+        FormatKind::Keys,
+        FormatKind::Focus,
+        FormatKind::Markers,
     ];
 
     pub fn from_name(name: &str) -> Option<FormatKind> {
@@ -99,6 +118,11 @@ impl FormatKind {
             FormatKind::BucketKeys => "easyshot.bucket-keys",
             FormatKind::SkillInstalls => "easyshot.skill-installs",
             FormatKind::Edit => "easyshot.edit",
+            FormatKind::Pointer => "easyshot.pointer",
+            FormatKind::Clicks => "easyshot.clicks",
+            FormatKind::Keys => "easyshot.keys",
+            FormatKind::Focus => "easyshot.focus",
+            FormatKind::Markers => "easyshot.markers",
         }
     }
 }

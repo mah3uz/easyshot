@@ -1,0 +1,18 @@
+{
+  "format": "easyshot.input",
+  "version": 1,
+  "travel": [],
+  "presses": [
+    {"time": 0.3004, "button": 0, "phase": "down"},
+    {"time": 0.4, "x": 0.25, "y": 1.0, "button": 0, "phase": "up"}
+  ],
+  "keystrokes": [
+    {"time": 1.23, "modifiers": ["⌃"], "key": "C"},
+    {"time": 1.5, "modifiers": ["⌃", "⌥", "⇧", "⌘"], "key": "Left"},
+    {"time": 2.0, "modifiers": [], "key": "Enter"},
+    {"time": 2.5, "modifiers": ["⌃"], "key": "Ж"},
+    {"time": 3.0, "modifiers": ["⌘"], "key": "XF86AudioMute"},
+    {"time": 3.5, "modifiers": ["⌃"], "key": "Space"}
+  ],
+  "is_sanitized": false
+}

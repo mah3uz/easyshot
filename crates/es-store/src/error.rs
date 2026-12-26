@@ -25,6 +25,8 @@ pub enum Error {
     Watch(String),
     #[error(transparent)]
     Model(#[from] es_model::Error),
+    #[error(transparent)]
+    Record(#[from] es_model::BadRecord),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
