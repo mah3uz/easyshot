@@ -19,6 +19,10 @@
 - Enter in the gallery does what a double-click does, and Space previews instead of opening.
 - Captures over the history limit move to the Trash instead of being erased.
 
+### Bug fixes
+
+- A name that wraps in the gallery's icon view no longer leaves a gap before its extension, and breaks between its parts, not inside a number.
+
 ## 0.3.1 - 2026-12-06T22:19:39+06:00
 
 ### Bug fixes

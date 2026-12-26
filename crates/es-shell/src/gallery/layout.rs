@@ -163,13 +163,18 @@ impl Layout {
         first.start..items.next_back().map_or(first.end, |last| last.end)
     }
 
+    /// The width of one icon-view cell.
+    pub fn cell_width(&self) -> f32 {
+        let inner = self.spec.width - 2. * GRID_PADDING;
+        let gaps = (self.columns - 1) as f32 * GRID_SPACING_X;
+        (inner - gaps) / self.columns as f32
+    }
+
     fn cell(&self, row: usize, column: usize) -> Bounds<Pixels> {
         let top = px(self.tops[row]);
         match self.spec.view {
             ViewMode::Icons => {
-                let inner = self.spec.width - 2. * GRID_PADDING;
-                let gaps = (self.columns - 1) as f32 * GRID_SPACING_X;
-                let width = (inner - gaps) / self.columns as f32;
+                let width = self.cell_width();
                 let left = GRID_PADDING + column as f32 * (width + GRID_SPACING_X);
                 let height = model::row_height(self.spec.size) - GRID_SPACING_Y;
                 Bounds::new(point(px(left), top), size(px(width), px(height)))

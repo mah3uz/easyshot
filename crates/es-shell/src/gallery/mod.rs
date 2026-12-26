@@ -14,6 +14,7 @@ mod selection;
 pub mod shared;
 mod size;
 pub mod thumbs;
+mod title;
 mod toolbar;
 mod view;
 

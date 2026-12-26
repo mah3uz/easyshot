@@ -3,6 +3,7 @@ use super::menu::item_menu;
 use super::model::{self, ART_PAD, Item, MediaKind, Section, TITLE_HEIGHT};
 use super::shared;
 use super::thumbs::Thumb;
+use super::title::{TEXT, title};
 use super::view::Gallery;
 use crate::strings::fl;
 use es_ui::components::{EditorButton, Tip};
@@ -31,6 +32,7 @@ use uuid::Uuid;
 const MARK_TEXT_MIN: f32 = 96.;
 
 const CHECKBOX: f32 = 18.;
+const TITLE_PAD: f32 = 4.;
 
 /// A borderless icon button that opens a menu; the menu keeps its open state through `Selectable`.
 #[derive(IntoElement)]
@@ -390,28 +392,23 @@ fn cell(
                     div()
                         .id(SharedString::from(format!("title-{id}")))
                         .max_w_full()
-                        .px(px(4.))
+                        .px(px(TITLE_PAD))
                         .rounded(px(4.))
-                        .flex()
-                        .items_end()
-                        .text_size(px(13.))
+                        .text_size(px(TEXT))
                         .line_height(px(17.))
                         .text_center()
-                        .text_color(if on { t.on_accent } else { t.text })
                         .when(on, |d| d.bg(t.accent))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .line_clamp(2)
-                                .text_ellipsis()
-                                .child(item.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_color(if on { t.on_accent } else { t.text_secondary })
-                                .child(item.extension_suffix()),
-                        ),
+                        .child(title(
+                            &item.name,
+                            &item.extension_suffix(),
+                            if on {
+                                (t.on_accent, t.on_accent)
+                            } else {
+                                (t.text, t.text_secondary)
+                            },
+                            gallery.layout.cell_width() - 2. * TITLE_PAD - 1.,
+                            window,
+                        )),
                     &view,
                     id,
                 )),
