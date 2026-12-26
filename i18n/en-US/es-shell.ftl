@@ -492,10 +492,16 @@ gallery-sort-help = Sort media
 gallery-refresh-help = Refresh media
 gallery-sort-name = Name
 gallery-sort-kind = Kind
+gallery-sort-name-reversed = Name, Z to A
+gallery-sort-kind-reversed = Kind, Videos First
+gallery-sort-largest = Largest First
+gallery-sort-smallest = Smallest First
 gallery-sort-newest = Newest First
 gallery-sort-oldest = Oldest First
 gallery-column-name = Name
 gallery-column-date = Date Created
+gallery-column-size = Size
+gallery-column-dimensions = Dimensions
 gallery-column-kind = Kind
 gallery-kind-screenshot = Screenshot
 gallery-kind-video = Video
@@ -504,6 +510,32 @@ gallery-status-count =
         [one] { $count } item
        *[other] { $count } items
     }
+gallery-status-selected = { $count } selected
+gallery-bytes-kb = { $size } KB
+gallery-bytes-mb = { $size } MB
+gallery-bytes-gb = { $size } GB
+gallery-group-today = Today
+gallery-group-yesterday = Yesterday
+gallery-group-week = Past Week
+gallery-group-month-pattern = MMMM yyyy
+gallery-select-a11y = Select { $title }
+gallery-more-help = More actions
+gallery-more-select-all = Select All
+gallery-more-delete-all = Delete All…
+gallery-more-remove-expired = Remove Expired Links…
+gallery-bulk-copy = Copy
+gallery-bulk-copy-links = Copy Links
+gallery-bulk-delete = Delete
+gallery-bulk-clear = Clear selection
+gallery-bulk-menu-copy = Copy { $count } Items
+gallery-bulk-menu-trash = Move { $count } Items to Trash…
+gallery-bulk-menu-delete-cloud = Delete { $count } Cloud Shares…
+gallery-preview-a11y = Preview of { $title }
+gallery-preview-close = Close preview
+gallery-clear-search = Clear Search
+gallery-rename-title = Rename screenshot
+gallery-rename-message = The gallery shows this name. The file on disk keeps its own.
+gallery-rename-confirm = Rename
 gallery-item-help = { $title } — Double-click to open. Right-click for actions.
 gallery-item-help-unavailable = { $title } — Local source unavailable for editing.
 gallery-share-expires-days = Expires in { $days ->
@@ -528,21 +560,51 @@ gallery-share-a11y = Cloud share: { $state }
 gallery-menu-open = Open
 gallery-menu-edit = Edit
 gallery-menu-open-studio = Open in Studio
+gallery-menu-rename = Rename…
+gallery-menu-copy = Copy
+gallery-menu-save = Save to Folder…
 gallery-menu-reveal = Show in Folder
 gallery-menu-copy-link = Copy Link
 gallery-menu-link-copied = Link Copied
 gallery-menu-open-link = Open Link
 gallery-menu-copy-file-link = Copy File Link
-gallery-menu-trash = Move to Trash…
+gallery-menu-trash = Move to Trash
 gallery-menu-delete-cloud = Delete Cloud Share…
 gallery-menu-remove-expired = Remove Expired Link
 gallery-menu-a11y = Actions for { $title }
-gallery-trash-alert-title = Move this capture to Trash?
-gallery-trash-alert-message = “{ $title }” and its local source and edit files will move to Trash. Close its editor first. Existing cloud shares stay online.
+gallery-trash-many-title = Move { $count } items to Trash?
+gallery-trash-all-title = Move everything in the library to Trash?
+gallery-trash-all-screenshots-title = Move all screenshots to Trash?
+gallery-trash-all-videos-title = Move all videos to Trash?
+gallery-trash-found-title = Move everything found for “{ $query }” to Trash?
+gallery-trash-many-message =
+    { $count ->
+        [one] { $count } item, { $size }, and its edit files will move to Trash. Existing cloud shares stay online.
+       *[other] { $count } items, { $size }, and their edit files will move to Trash. Existing cloud shares stay online.
+    }
+gallery-error-trash =
+    { $count ->
+        [one] Couldn’t move { $count } item to the Trash. { $error }
+       *[other] Couldn’t move { $count } items to the Trash. { $error }
+    }
 gallery-trash-confirm = Move to Trash
 gallery-delete-cloud-alert-title = Delete this cloud share?
 gallery-delete-cloud-alert-message = The shared copy of “{ $title }” will be permanently deleted and its link will stop working. Local files stay on your computer.
 gallery-delete-cloud-confirm = Delete Cloud Share
+gallery-delete-cloud-many-title =
+    { $count ->
+        [one] Delete { $count } cloud share?
+       *[other] Delete { $count } cloud shares?
+    }
+gallery-delete-cloud-many-message = The shared copies will be permanently deleted and their links will stop working. Expired links are removed from the list. Local files stay on your computer.
+gallery-delete-cloud-many-confirm = Delete Cloud Shares
+gallery-remove-expired-title =
+    { $count ->
+        [one] Remove { $count } expired link?
+       *[other] Remove { $count } expired links?
+    }
+gallery-remove-expired-message = They no longer open for anyone. Local files stay on your computer.
+gallery-remove-expired-confirm = Remove Links
 gallery-deleting = Deleting…
 gallery-banner-error = { $error } Refresh to review remaining items; local files already moved can be restored from Trash.
 gallery-error-missing = This file was moved or deleted. Refresh the gallery.

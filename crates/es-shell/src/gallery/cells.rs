@@ -1,36 +1,36 @@
+use super::layout::{Group, HEADER_HEIGHT};
 use super::menu::item_menu;
-use super::model::{self, ART_PAD, Item, MediaKind, Section, SortOrder, TITLE_HEIGHT};
+use super::model::{self, ART_PAD, Item, MediaKind, Section, TITLE_HEIGHT};
 use super::shared;
 use super::thumbs::Thumb;
 use super::view::Gallery;
 use crate::strings::fl;
-use es_ui::components::Tip;
+use es_ui::components::{EditorButton, Tip};
 use es_ui::{
-    a11y::{Accessible, Role},
+    a11y::{Accessible, Role, Toggled},
     icons::IconName,
     theme::tokens,
     tokens::Tokens,
 };
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, ElementId, InteractiveElement, Interactivity,
-    IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, StyledImage, WeakEntity, Window, div,
-    hsla, img, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, ExternalDragPayload,
+    FileDragPaths, InteractiveElement, Interactivity, IntoElement, ObjectFit, ParentElement,
+    Render, RenderOnce, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement,
+    Styled, StyledImage, WeakEntity, Window, div, hsla, img, prelude::FluentBuilder, px,
+    transparent_black,
 };
 use gpui_component::{
     Icon, Selectable,
     menu::{ContextMenuExt, DropdownMenu},
 };
-use time::OffsetDateTime;
+use std::ops::Range;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// Below this preview size the cloud mark is the glyph alone.
 const MARK_TEXT_MIN: f32 = 96.;
 
-const LIST_ROW: f32 = 30.;
-const LIST_ART: f32 = 24.;
-const DATE_COLUMN: f32 = 140.;
-const KIND_COLUMN: f32 = 96.;
+const CHECKBOX: f32 = 18.;
 
 /// A borderless icon button that opens a menu; the menu keeps its open state through `Selectable`.
 #[derive(IntoElement)]
@@ -104,7 +104,121 @@ pub fn kind_title(kind: MediaKind) -> String {
     }
 }
 
-fn click(
+/// What a drag carries; the files are read when it leaves the window.
+struct DraggedItems {
+    view: WeakEntity<Gallery>,
+    id: Uuid,
+}
+
+struct DragCount(usize);
+
+impl Render for DragCount {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = tokens(cx);
+        div()
+            .px(px(10.))
+            .py(px(5.))
+            .rounded_full()
+            .bg(t.accent)
+            .text_color(t.on_accent)
+            .text_size(px(12.))
+            .child(fl!("gallery-status-count", count = self.0))
+    }
+}
+
+/// Lets `element` be dragged out as files: all that is selected when the item is, else the item alone.
+pub(super) fn draggable(
+    element: Stateful<Div>,
+    view: &WeakEntity<Gallery>,
+    id: Uuid,
+) -> Stateful<Div> {
+    let dragged = DraggedItems {
+        view: view.clone(),
+        id,
+    };
+    element
+        .on_drag(dragged, |dragged, _, _, cx| {
+            let count = dragged
+                .view
+                .update(cx, |this, cx| this.begin_drag(dragged.id, cx))
+                .unwrap_or_default();
+            cx.new(|_| DragCount(count))
+        })
+        .external_drag_payload(|dragged: &DraggedItems, _, cx| {
+            let files = dragged.view.upgrade()?.read(cx).dragged_files();
+            (!files.is_empty()).then(|| {
+                let entries = files.into_iter().map(|file| (file, false));
+                ExternalDragPayload::Files(FileDragPaths::new(entries))
+            })
+        })
+}
+
+/// Shown over the item under the pointer, and over every item once something is selected.
+pub(super) fn checkbox(
+    t: &Tokens,
+    id: String,
+    label: String,
+    state: Toggled,
+    shown_by: Option<SharedString>,
+) -> Stateful<Div> {
+    let on = state != Toggled::False;
+    div()
+        .id(SharedString::from(id))
+        .accessible(Role::CheckBox, label)
+        .aria_toggled(state)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(CHECKBOX))
+        .rounded(px(5.))
+        .border_1()
+        .border_color(if on { t.on_accent } else { t.text_secondary })
+        .bg(if on { t.accent } else { t.window })
+        .text_color(t.on_accent)
+        .when(on, |d| {
+            let icon = match state {
+                Toggled::Mixed => IconName::Minus,
+                _ => IconName::Check,
+            };
+            d.child(Icon::new(icon).size(px(12.)))
+        })
+        .when_some(shown_by, |d, group| {
+            d.invisible().group_hover(group, |s| s.visible())
+        })
+}
+
+pub(super) fn item_checkbox(
+    gallery: &Gallery,
+    t: &Tokens,
+    item: &Item,
+    group: &SharedString,
+    cx: &mut Context<Gallery>,
+) -> Stateful<Div> {
+    let id = item.id;
+    let state = match gallery.selection.contains(id) {
+        true => Toggled::True,
+        false => Toggled::False,
+    };
+    checkbox(
+        t,
+        format!("check-{id}"),
+        fl!("gallery-select-a11y", title = item.name.clone()),
+        state,
+        gallery.selection.is_empty().then(|| group.clone()),
+    )
+    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+        cx.stop_propagation();
+        this.focus.focus(window, cx);
+        if event.modifiers().shift {
+            this.select_to(id, true, cx);
+        } else {
+            this.toggle(id, cx);
+        }
+    }))
+}
+
+pub(super) fn click(
     view: &WeakEntity<Gallery>,
     id: Uuid,
     event: &ClickEvent,
@@ -112,15 +226,28 @@ fn click(
     cx: &mut App,
 ) {
     let _ = view.update(cx, |this, cx| {
-        this.select(Some(id), cx);
         this.focus.focus(window, cx);
-        if event.click_count() >= 2 {
-            this.activate(id, cx);
+        let keys = event.modifiers();
+        if keys.shift {
+            this.select_to(id, keys.control, cx);
+        } else if keys.control {
+            this.toggle(id, cx);
+        } else {
+            this.select(Some(id), cx);
+            if event.click_count() >= 2 {
+                this.activate(id, cx);
+            }
         }
     });
 }
 
-fn art(t: &Tokens, item: &Item, thumb: Option<&Thumb>, size: f32, busy: bool) -> AnyElement {
+pub(super) fn art(
+    t: &Tokens,
+    item: &Item,
+    thumb: Option<&Thumb>,
+    size: f32,
+    busy: bool,
+) -> AnyElement {
     let grid = size >= model::SIZE_MIN as f32;
     let badge = if grid {
         (size * 0.16).clamp(18., 28.)
@@ -191,10 +318,19 @@ fn art(t: &Tokens, item: &Item, thumb: Option<&Thumb>, size: f32, busy: bool) ->
         .into_any_element()
 }
 
-fn cell(gallery: &Gallery, item: &Item, size: f32, cx: &mut Context<Gallery>) -> AnyElement {
+fn cell(
+    gallery: &Gallery,
+    item: &Item,
+    size: f32,
+    window: &Window,
+    cx: &mut Context<Gallery>,
+) -> AnyElement {
     let t = tokens(cx).clone();
     let id = item.id;
-    let on = gallery.selected == Some(id);
+    let on = gallery.selection.contains(id);
+    let ring = gallery.shows_cursor(id, window);
+    let group = SharedString::from(format!("cell-{id}"));
+    let checkbox = item_checkbox(gallery, &t, item, &group, cx);
     let view = cx.entity().downgrade();
     let menu_view = view.clone();
     let button_view = view.clone();
@@ -204,6 +340,7 @@ fn cell(gallery: &Gallery, item: &Item, size: f32, cx: &mut Context<Gallery>) ->
         fl!("gallery-item-help-unavailable", title = item.name.clone())
     };
     let busy = gallery.is_deleting(id);
+    let going = gallery.trashing.contains(&id);
     let actions = MenuButton::new(
         SharedString::from(format!("actions-{id}")),
         IconName::CircleEllipsis,
@@ -212,7 +349,8 @@ fn cell(gallery: &Gallery, item: &Item, size: f32, cx: &mut Context<Gallery>) ->
     .size(px(20.))
     .dropdown_menu(move |menu, _, cx| item_menu(menu, &button_view, id, cx));
     div()
-        .id(SharedString::from(format!("cell-{id}")))
+        .id(group.clone())
+        .group(group)
         .accessible(Role::GridCell, item.name.clone())
         .aria_selected(on)
         .flex()
@@ -222,26 +360,36 @@ fn cell(gallery: &Gallery, item: &Item, size: f32, cx: &mut Context<Gallery>) ->
         .flex_1()
         .min_w_0()
         .overflow_hidden()
+        .when(going, |d| d.opacity(0.4))
         .tip(help)
-        .child(
+        .child(draggable(
             div()
+                .id(SharedString::from(format!("art-{id}")))
                 .relative()
                 .p(px(ART_PAD))
                 .rounded(px(8.))
+                .border(t.metrics.focus_ring)
+                .border_color(if ring { t.accent } else { transparent_black() })
+                .m(-t.metrics.focus_ring)
                 .when(on, |d| d.bg(t.hover_fill))
+                .when(!on, |d| d.hover(|s| s.bg(t.bordered_fill)))
                 .child(art(&t, item, gallery.thumbs.get(&item.file), size, busy))
-                .when(on, |d| {
+                .child(div().absolute().top_0().left_0().child(checkbox))
+                .when(on && gallery.selection.len() == 1, |d| {
                     d.child(div().absolute().top(px(3.)).right(px(3.)).child(actions))
                 }),
-        )
+            &view,
+            id,
+        ))
         .child(
             div()
                 .h(px(TITLE_HEIGHT))
                 .w_full()
                 .flex()
                 .justify_center()
-                .child(
+                .child(draggable(
                     div()
+                        .id(SharedString::from(format!("title-{id}")))
                         .max_w_full()
                         .px(px(4.))
                         .rounded(px(4.))
@@ -265,28 +413,30 @@ fn cell(gallery: &Gallery, item: &Item, size: f32, cx: &mut Context<Gallery>) ->
                                 .text_color(if on { t.on_accent } else { t.text_secondary })
                                 .child(item.extension_suffix()),
                         ),
-                ),
+                    &view,
+                    id,
+                )),
         )
         .on_click(move |event, window, cx| click(&view, id, event, window, cx))
-        .context_menu(move |menu, _, cx| item_menu(menu, &menu_view, id, cx))
+        .context_menu(move |menu, _, cx| {
+            let _ = menu_view.update(cx, |this, cx| this.pick_for_menu(id, cx));
+            item_menu(menu, &menu_view, id, cx)
+        })
         .into_any_element()
 }
 
 pub fn grid_row(
     gallery: &Gallery,
-    row: usize,
-    _window: &mut Window,
+    items: Range<usize>,
+    window: &Window,
     cx: &mut Context<Gallery>,
 ) -> AnyElement {
-    let columns = gallery.columns;
     let size = gallery.item_size(cx);
-    let start = row * columns;
-    let end = (start + columns).min(gallery.shown.len());
-    let cells: Vec<AnyElement> = gallery.shown[start..end]
+    let spacers = gallery.layout.columns.saturating_sub(items.len());
+    let cells: Vec<AnyElement> = gallery.shown[items]
         .iter()
-        .map(|item| cell(gallery, item, size as f32, cx))
+        .map(|item| cell(gallery, item, size as f32, window, cx))
         .collect();
-    let spacers = columns - (end - start);
     div()
         .flex()
         .items_start()
@@ -298,181 +448,45 @@ pub fn grid_row(
         .into_any_element()
 }
 
-fn sort_header(
-    gallery: &Gallery,
-    t: &Tokens,
-    id: &'static str,
-    label: String,
-    next: SortOrder,
-    cx: &mut Context<Gallery>,
-) -> Stateful<Div> {
-    let on = match next {
-        SortOrder::NewestFirst | SortOrder::OldestFirst => {
-            matches!(
-                gallery.sort,
-                SortOrder::NewestFirst | SortOrder::OldestFirst
-            )
-        }
-        order => gallery.sort == order,
-    };
-    let next = if next == SortOrder::NewestFirst && gallery.sort == SortOrder::NewestFirst {
-        SortOrder::OldestFirst
-    } else {
-        next
-    };
-    div()
-        .id(id)
-        .accessible(Role::ColumnHeader, label.clone())
-        .px(px(6.))
-        .truncate()
-        .when(on, |d| d.text_color(t.text))
-        .hover(|s| s.text_color(t.text))
-        .child(label)
-        .on_click(cx.listener(move |this, _, _, cx| this.set_sort(next, cx)))
-}
-
-pub fn list_header(gallery: &Gallery, t: &Tokens, cx: &mut Context<Gallery>) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(px(8.))
-        .h(px(28.))
-        .mx(px(8.))
-        .pl(px(LIST_ART + 14.))
-        .border_b_1()
-        .border_color(t.border)
-        .text_size(px(11.))
-        .font_weight(gpui::FontWeight::MEDIUM)
-        .text_color(t.text_secondary)
-        .child(
-            sort_header(
-                gallery,
-                t,
-                "column-name",
-                fl!("gallery-column-name"),
-                SortOrder::Name,
-                cx,
-            )
-            .flex_1()
-            .min_w(px(160.)),
-        )
-        .child(
-            sort_header(
-                gallery,
-                t,
-                "column-date",
-                fl!("gallery-column-date"),
-                SortOrder::NewestFirst,
-                cx,
-            )
-            .w(px(DATE_COLUMN)),
-        )
-        .child(
-            sort_header(
-                gallery,
-                t,
-                "column-kind",
-                fl!("gallery-column-kind"),
-                SortOrder::Kind,
-                cx,
-            )
-            .w(px(KIND_COLUMN)),
-        )
-}
-
-pub fn list_row(
-    gallery: &Gallery,
-    index: usize,
-    _window: &mut Window,
-    cx: &mut Context<Gallery>,
-) -> AnyElement {
-    let t = tokens(cx).clone();
-    let Some(item) = gallery.shown.get(index) else {
-        return div().into_any_element();
-    };
-    let id = item.id;
-    let on = gallery.selected == Some(id);
-    let view = cx.entity().downgrade();
-    let menu_view = view.clone();
-    let kind = item.kind;
-    let date = es_store::datefmt::format(item.created_at, &fl!("gallery-date-pattern"));
-    let full = es_store::datefmt::format(item.created_at, &fl!("gallery-date-full-pattern"));
-    let (text, secondary) = if on {
-        (t.on_accent, t.on_accent)
-    } else {
-        (t.text, t.text_secondary)
-    };
-    div()
-        .id(SharedString::from(format!("row-{id}")))
-        .accessible(Role::Row, item.name.clone())
-        .aria_selected(on)
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .w_full()
-        .h(px(LIST_ROW))
-        .px(px(6.))
-        .rounded(px(5.))
-        .text_size(px(13.))
-        .when(on, |d| d.bg(t.accent))
-        .when(!on && index % 2 == 1, |d| d.bg(t.bordered_fill))
-        .child(art(
-            &t,
-            item,
-            gallery.thumbs.get(&item.file),
-            LIST_ART,
-            false,
-        ))
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(160.))
-                .px(px(6.))
-                .flex()
-                .text_color(text)
-                .child(div().min_w_0().truncate().child(item.name.clone()))
-                .child(
-                    div()
-                        .flex_none()
-                        .text_color(secondary)
-                        .child(item.extension_suffix()),
+fn group_title(group: Group) -> String {
+    match group {
+        Group::Today => fl!("gallery-group-today"),
+        Group::Yesterday => fl!("gallery-group-yesterday"),
+        Group::PastWeek => fl!("gallery-group-week"),
+        Group::Month(year, month) => Date::from_calendar_date(year, month, 15)
+            .map(|day| {
+                es_store::datefmt::format(
+                    day.midnight().assume_utc(),
+                    &fl!("gallery-group-month-pattern"),
                 )
-                .when_some(item.share.as_ref(), |d, record| {
-                    d.child(shared::list_mark(
-                        record,
-                        secondary,
-                        OffsetDateTime::now_utc(),
-                    ))
-                }),
-        )
-        .child(
-            div()
-                .id(SharedString::from(format!("date-{id}")))
-                .w(px(DATE_COLUMN))
-                .px(px(6.))
-                .truncate()
-                .text_color(secondary)
-                .tip(full)
-                .child(date),
-        )
-        .child(
-            div()
-                .w(px(KIND_COLUMN))
-                .px(px(6.))
-                .truncate()
-                .text_color(secondary)
-                .child(match item.duration_secs {
-                    Some(secs) => format!("{} · {}", kind_title(kind), model::duration_text(secs)),
-                    None => kind_title(kind),
-                }),
-        )
-        .on_click(move |event, window, cx| click(&view, id, event, window, cx))
-        .context_menu(move |menu, _, cx| item_menu(menu, &menu_view, id, cx))
+            })
+            .unwrap_or_default(),
+    }
+}
+
+pub fn group_header(t: &Tokens, group: Group) -> AnyElement {
+    let title = group_title(group);
+    div()
+        .id(SharedString::from(format!("group-{group:?}")))
+        .accessible(Role::Heading, title.clone())
+        .flex()
+        .items_center()
+        .w_full()
+        .h(px(HEADER_HEIGHT))
+        .px(px(6.))
+        .text_size(px(12.))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(t.text_secondary)
+        .child(title)
         .into_any_element()
 }
 
-pub fn empty_state(t: &Tokens, no_search: bool, section: Section) -> impl IntoElement {
+pub fn empty_state(
+    t: &Tokens,
+    no_search: bool,
+    section: Section,
+    cx: &mut Context<Gallery>,
+) -> impl IntoElement {
     let (title, body, icon) = match (no_search, section) {
         (true, Section::Local) => (
             fl!("gallery-empty-local-title"),
@@ -512,4 +526,16 @@ pub fn empty_state(t: &Tokens, no_search: bool, section: Section) -> impl IntoEl
                 .text_color(t.text_secondary)
                 .child(body),
         )
+        .when(!no_search, |d| {
+            d.child(
+                div().pt(px(8.)).child(
+                    EditorButton::new("clear-search")
+                        .label(fl!("gallery-clear-search"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.set_query("", window, cx);
+                            this.focus.focus(window, cx);
+                        })),
+                ),
+            )
+        })
 }

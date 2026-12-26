@@ -58,9 +58,11 @@ toast-copied-color = { $hex } copied to clipboard
 toast-copied-text = Text copied to clipboard
 toast-undo = Undo
 toast-deleted = Moved to the Trash
+toast-deleted-many = Moved { $count } items to the Trash
 toast-discarded = Capture deleted
 toast-delete-failed = Couldn’t delete the capture
 toast-undo-failed = Couldn’t restore the capture
+toast-undo-failed-many = Couldn’t restore every item
 toast-undo-failed-message = It is still in the Trash.
 toast-preview-failed = Can’t preview that capture
 

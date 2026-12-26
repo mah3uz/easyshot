@@ -1,3 +1,5 @@
+use crate::strings::fl;
+pub use es_model::config::{GallerySort as SortOrder, GalleryView as ViewMode};
 use es_model::{HistoryEntry, ShareRecord};
 use es_store::Paths;
 use es_store::media::{self, MediaFile};
@@ -38,31 +40,6 @@ pub enum MediaKind {
     Video,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SortOrder {
-    Name,
-    Kind,
-    #[default]
-    NewestFirst,
-    OldestFirst,
-}
-
-impl SortOrder {
-    pub const ALL: [SortOrder; 4] = [
-        SortOrder::Name,
-        SortOrder::Kind,
-        SortOrder::NewestFirst,
-        SortOrder::OldestFirst,
-    ];
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ViewMode {
-    #[default]
-    Icons,
-    List,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
     pub id: Uuid,
@@ -71,6 +48,8 @@ pub struct Item {
     pub created_at: OffsetDateTime,
     pub kind: MediaKind,
     pub duration_secs: Option<f64>,
+    pub bytes: u64,
+    pub pixel_size: Option<(u32, u32)>,
     /// What moves to the Trash with the item: the recording folder of an unsaved video.
     pub project: Option<PathBuf>,
     pub share: Option<ShareRecord>,
@@ -86,13 +65,29 @@ impl Item {
             .map(|e| format!(".{}", e.to_string_lossy()))
             .unwrap_or_default()
     }
+
+    pub fn file_name(&self) -> String {
+        format!("{}{}", self.name, self.extension_suffix())
+    }
+
+    pub fn dimensions(&self) -> Option<String> {
+        self.pixel_size.map(|(w, h)| format!("{w} × {h}"))
+    }
 }
 
 impl From<MediaFile> for Item {
     fn from(m: MediaFile) -> Self {
+        let extension = m
+            .file
+            .extension()
+            .map(|e| format!(".{}", e.to_string_lossy()));
+        let name = extension
+            .filter(|_| m.kind == media::MediaKind::Video && m.project.is_none())
+            .and_then(|e| m.name.strip_suffix(&e).map(str::to_owned))
+            .unwrap_or(m.name);
         Self {
             id: m.id,
-            name: m.name,
+            name,
             file: m.file,
             created_at: m.created_at,
             kind: match m.kind {
@@ -100,6 +95,8 @@ impl From<MediaFile> for Item {
                 media::MediaKind::Video => MediaKind::Video,
             },
             duration_secs: m.duration_secs,
+            bytes: m.bytes,
+            pixel_size: m.pixel_size,
             project: m.project,
             share: None,
             local: true,
@@ -126,11 +123,30 @@ pub fn duration_text(secs: f64) -> String {
     }
 }
 
+pub fn bytes_text(bytes: u64) -> String {
+    const STEP: f64 = 1000.;
+    let kb = bytes as f64 / STEP;
+    let short = |v: f64| {
+        if v < 10. {
+            format!("{v:.1}")
+        } else {
+            format!("{v:.0}")
+        }
+    };
+    if kb < STEP {
+        fl!("gallery-bytes-kb", size = format!("{:.0}", kb.ceil()))
+    } else if kb < STEP * STEP {
+        fl!("gallery-bytes-mb", size = short(kb / STEP))
+    } else {
+        fl!("gallery-bytes-gb", size = short(kb / STEP / STEP))
+    }
+}
+
 pub fn count(items: &[Item], category: Category) -> usize {
     items.iter().filter(|i| category.admits(i.kind)).count()
 }
 
-/// Search matches the name, ignoring case; ties in name or kind fall back to newest first.
+/// Search matches the name, ignoring case; ties fall back to newest first.
 pub fn visible(items: &[Item], category: Category, query: &str, sort: SortOrder) -> Vec<Item> {
     let needle = query.trim().to_lowercase();
     let mut shown: Vec<Item> = items
@@ -140,50 +156,21 @@ pub fn visible(items: &[Item], category: Category, query: &str, sort: SortOrder)
         .cloned()
         .collect();
     let newest = |a: &Item, b: &Item| b.created_at.cmp(&a.created_at);
-    match sort {
-        SortOrder::Name => shown.sort_by(|a, b| {
-            a.name
-                .to_lowercase()
-                .cmp(&b.name.to_lowercase())
-                .then_with(|| newest(a, b))
-        }),
-        SortOrder::Kind => shown.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| newest(a, b))),
-        SortOrder::NewestFirst => shown.sort_by(newest),
-        SortOrder::OldestFirst => shown.sort_by_key(|i| i.created_at),
-    }
+    let name = |a: &Item, b: &Item| a.name.to_lowercase().cmp(&b.name.to_lowercase());
+    shown.sort_by(|a, b| {
+        match sort {
+            SortOrder::Name => name(a, b),
+            SortOrder::NameReversed => name(b, a),
+            SortOrder::Kind => a.kind.cmp(&b.kind),
+            SortOrder::KindReversed => b.kind.cmp(&a.kind),
+            SortOrder::NewestFirst => newest(a, b),
+            SortOrder::OldestFirst => newest(b, a),
+            SortOrder::LargestFirst => b.bytes.cmp(&a.bytes),
+            SortOrder::SmallestFirst => a.bytes.cmp(&b.bytes),
+        }
+        .then_with(|| newest(a, b))
+    });
     shown
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Step {
-    Left,
-    Right,
-    Up,
-    Down,
-    First,
-    Last,
-}
-
-/// The index selected after a key press; with nothing selected any step picks the first item.
-pub fn step(selected: Option<usize>, step: Step, columns: usize, len: usize) -> Option<usize> {
-    if len == 0 {
-        return None;
-    }
-    let columns = columns.max(1);
-    let last = len - 1;
-    let Some(at) = selected.map(|s| s.min(last)) else {
-        return Some(if step == Step::Last { last } else { 0 });
-    };
-    Some(match step {
-        Step::Left => at.saturating_sub(1),
-        Step::Right => (at + 1).min(last),
-        Step::Up => at.checked_sub(columns).unwrap_or(at),
-        Step::Down if at + columns <= last => at + columns,
-        Step::Down if at / columns < last / columns => last,
-        Step::Down => at,
-        Step::First => 0,
-        Step::Last => last,
-    })
 }
 
 pub const GRID_PADDING: f32 = 24.;
@@ -237,16 +224,6 @@ pub fn columns_for(content_width: f32, size: u32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn down_from_a_short_last_row_stays_and_down_into_it_lands_on_the_last_item() {
-        assert_eq!(step(Some(1), Step::Down, 4, 6), Some(5));
-        assert_eq!(step(Some(5), Step::Down, 4, 6), Some(5));
-        assert_eq!(step(Some(2), Step::Down, 4, 10), Some(6));
-        assert_eq!(step(Some(1), Step::Up, 4, 10), Some(1));
-        assert_eq!(step(None, Step::Up, 4, 10), Some(0));
-        assert_eq!(step(None, Step::Down, 4, 0), None);
-    }
 
     #[test]
     fn a_column_needs_its_cell_width_and_a_gap() {

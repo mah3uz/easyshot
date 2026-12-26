@@ -98,10 +98,32 @@ pub fn load(
     let thumb = made
         .inspect_err(|e| tracing::debug!(error = %e, "no thumbnail"))
         .ok()?;
-    let mut rgba = es_store::decode::open_image(&thumb).ok()?.into_rgba8();
+    Some(render_image(es_store::decode::open_image(&thumb).ok()?))
+}
+
+/// The longest side a preview is decoded to.
+const FULL: u32 = 2048;
+
+/// Runs off the main thread: the picture itself, or a video's first frame.
+pub fn full(files: &dyn GalleryFiles, kind: MediaKind, file: &Path) -> Option<Arc<RenderImage>> {
+    let image = match kind {
+        MediaKind::Screenshot => es_store::decode::open_image(file),
+        MediaKind::Video => es_store::decode::image_from_memory(&files.video_frame(file, FULL)?),
+    }
+    .inspect_err(|e| tracing::debug!(error = %e, "no preview"))
+    .ok()?;
+    Some(render_image(if image.width().max(image.height()) > FULL {
+        image.thumbnail(FULL, FULL)
+    } else {
+        image
+    }))
+}
+
+fn render_image(image: image::DynamicImage) -> Arc<RenderImage> {
+    let mut rgba = image.into_rgba8();
     // GPUI images are BGRA.
     for px in rgba.pixels_mut() {
         px.0.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new([image::Frame::new(rgba)])))
+    Arc::new(RenderImage::new([image::Frame::new(rgba)]))
 }

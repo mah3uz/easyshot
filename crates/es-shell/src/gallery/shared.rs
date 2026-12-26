@@ -1,3 +1,4 @@
+use super::bulk::Ask;
 use super::cells::kind_title;
 use super::model::{Item, MediaKind, Section};
 use super::view::{Gallery, GalleryEvent};
@@ -13,7 +14,7 @@ use gpui::{
     AnyElement, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString,
     Styled, Window, div, hsla, prelude::FluentBuilder, px,
 };
-use gpui_component::{Icon, WindowExt, button::ButtonVariant};
+use gpui_component::Icon;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -118,6 +119,8 @@ pub fn cloud(records: &[ShareRecord], local: &[Item], history: &[HistoryEntry]) 
                 created_at: record.created_at,
                 kind,
                 duration_secs,
+                bytes: found.map_or(0, |i| i.bytes),
+                pixel_size: found.and_then(|i| i.pixel_size),
                 project: None,
                 share: Some(record.clone()),
             }
@@ -191,7 +194,7 @@ impl Gallery {
         }
     }
 
-    fn copy(&self, text: String, cx: &mut Context<Self>) {
+    pub(super) fn copy(&self, text: String, cx: &mut Context<Self>) {
         if let Some(clipboard) = &self.clipboard {
             clipboard.copy(text, cx);
         }
@@ -209,25 +212,15 @@ impl Gallery {
 
     fn confirm_delete_share(&self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         let Some(item) = self.item(id) else { return };
-        let title = item.name.clone();
-        let this = cx.entity().downgrade();
-        window.open_alert_dialog(cx, move |dialog, _, _| {
-            let this = this.clone();
-            dialog
-                .title(fl!("gallery-delete-cloud-alert-title"))
-                .description(fl!(
-                    "gallery-delete-cloud-alert-message",
-                    title = title.clone()
-                ))
-                .ok_text(fl!("gallery-delete-cloud-confirm"))
-                .ok_variant(ButtonVariant::Danger)
-                .cancel_text(fl!("gallery-cancel"))
-                .show_cancel(true)
-                .on_ok(move |_, _, cx| {
-                    let _ = this.update(cx, |this, cx| this.delete_share(id, cx));
-                    true
-                })
-        });
+        let ask = Ask {
+            title: fl!("gallery-delete-cloud-alert-title"),
+            body: fl!(
+                "gallery-delete-cloud-alert-message",
+                title = item.name.clone()
+            ),
+            confirm: fl!("gallery-delete-cloud-confirm"),
+        };
+        self.confirm(ask, move |this, cx| this.delete_share(id, cx), window, cx);
     }
 
     /// Deletes the link where it is stored; the local file stays.
@@ -246,6 +239,7 @@ impl Gallery {
         if !self.deleting.remove(&event.record.id) {
             return;
         }
+        self.send_deletes(cx);
         if let Err(failure) = &event.result {
             self.error = Some(fl!(
                 "gallery-error-delete-share",
@@ -287,9 +281,9 @@ pub fn mark(
             fl!("gallery-share-a11y", state = label(record, now, false)),
         )
         .absolute()
-        .left(px(2.))
-        .top(px(2.))
-        .max_w_full()
+        .left(px(8.))
+        .top(px(8.))
+        .max_w(gpui::relative(0.9))
         .flex()
         .items_center()
         .gap(px(3.))

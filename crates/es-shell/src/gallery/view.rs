@@ -1,5 +1,9 @@
-use super::files::{FileResult, GalleryFiles, capture_files};
-use super::model::{self, Category, Item, MediaKind, Section, SortOrder, Step, ViewMode};
+use super::files::GalleryFiles;
+use super::layout::{self, Layout, Spec, Step};
+use super::marquee::Marquee;
+use super::model::{self, Category, Item, MediaKind, Section, SortOrder, ViewMode};
+use super::preview::Preview;
+use super::selection::Selection;
 use super::shared;
 use super::thumbs::{self, Thumbs};
 use crate::settings::ClipboardSink;
@@ -10,15 +14,15 @@ use es_app::share::{ShareDeleted, Shares, SharesChanged};
 use es_store::Paths;
 use gpui::{
     App, AppContext, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels,
-    ScrollStrategy, Subscription, UniformListScrollHandle, Window,
+    ScrollStrategy, Subscription, Window,
 };
 use gpui_component::{
-    WindowExt,
-    button::ButtonVariant,
+    VirtualListScrollHandle,
     input::{InputEvent, InputState},
 };
+use std::any::Any;
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -50,20 +54,28 @@ pub struct Gallery {
     pub(super) category: Category,
     /// Links whose delete has been sent and not yet answered.
     pub(super) deleting: HashSet<String>,
+    /// Of those, the ones waiting for their turn.
+    pub(super) delete_queue: VecDeque<es_model::ShareRecord>,
+    /// Items on their way to the Trash.
+    pub(super) trashing: HashSet<Uuid>,
     pub(super) sort: SortOrder,
     pub(super) view: ViewMode,
     pub(super) query: String,
-    pub(super) selected: Option<Uuid>,
-    pub(super) columns: usize,
+    pub(super) selection: Selection,
+    pub(super) layout: Layout,
+    pub(super) preview: Option<Preview>,
+    pub(super) marquee: Option<Marquee>,
+    /// Where the items are drawn, without the list's column titles.
+    pub(super) area: Rc<Cell<Bounds<Pixels>>>,
     pub(super) thumbs: Thumbs,
     pub(super) error: Option<String>,
     pub(super) search: Entity<InputState>,
     pub(super) focus: FocusHandle,
-    pub(super) grid_scroll: UniformListScrollHandle,
-    pub(super) list_scroll: UniformListScrollHandle,
+    pub(super) scroll: VirtualListScrollHandle,
     pub(super) size_focus: FocusHandle,
     pub(super) size_track: Rc<Cell<Bounds<Pixels>>>,
     pub(super) size_dragging: bool,
+    _watch: Option<Box<dyn Any>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -93,7 +105,25 @@ impl Gallery {
             }
         });
         let on_history = cx.observe(&history, |this, _, cx| this.sync(cx));
-        let on_settings = cx.observe(&settings, |_, _, cx| cx.notify());
+        let on_settings = cx.observe(&settings, |this, settings, cx| {
+            let gallery = &settings.read(cx).config().gallery;
+            let (view, sort) = (gallery.view, gallery.sort);
+            if (view, sort) != (this.view, this.sort) {
+                (this.view, this.sort) = (view, sort);
+                this.refilter(cx);
+            }
+            cx.notify();
+        });
+        let (view, sort) = {
+            let gallery = &settings.read(cx).config().gallery;
+            (gallery.view, gallery.sort)
+        };
+        let spec = Spec {
+            view,
+            size: model::SIZE_MIN,
+            width: 0.,
+            today: None,
+        };
         let mut gallery = Self {
             history,
             settings,
@@ -107,22 +137,28 @@ impl Gallery {
             section: Section::default(),
             category: Category::All,
             deleting: HashSet::new(),
-            sort: SortOrder::default(),
-            view: ViewMode::default(),
+            delete_queue: VecDeque::new(),
+            trashing: HashSet::new(),
+            sort,
+            view,
             query: String::new(),
-            selected: None,
-            columns: 1,
+            selection: Selection::default(),
+            layout: Layout::new(&[], spec),
+            preview: None,
+            marquee: None,
+            area: Rc::default(),
             thumbs: Thumbs::default(),
             error: None,
             search,
             focus: cx.focus_handle(),
-            grid_scroll: UniformListScrollHandle::new(),
-            list_scroll: UniformListScrollHandle::new(),
+            scroll: VirtualListScrollHandle::new(),
             size_focus: cx.focus_handle().tab_stop(true),
             size_track: Rc::default(),
             size_dragging: false,
+            _watch: None,
             _subscriptions: vec![on_search, on_history, on_settings],
         };
+        gallery.watch(cx);
         gallery.sync(cx);
         gallery
     }
@@ -189,22 +225,37 @@ impl Gallery {
         self.view
     }
 
+    /// The item the keyboard is on, when it is picked.
     pub fn selected(&self) -> Option<Uuid> {
-        self.selected
+        self.selection
+            .cursor()
+            .filter(|id| self.selection.contains(*id))
     }
 
     pub fn selected_index(&self) -> Option<usize> {
-        let id = self.selected?;
+        self.index_of(self.selected()?)
+    }
+
+    /// Every picked item, in the order shown.
+    pub fn selected_ids(&self) -> Vec<Uuid> {
+        self.selection.ids(&self.shown)
+    }
+
+    pub(super) fn picked_items(&self) -> impl Iterator<Item = &Item> {
+        self.shown.iter().filter(|i| self.selection.contains(i.id))
+    }
+
+    fn index_of(&self, id: Uuid) -> Option<usize> {
         self.shown.iter().position(|i| i.id == id)
     }
 
     pub fn columns(&self) -> usize {
-        self.columns
+        self.layout.columns
     }
 
-    /// How far the icon grid is scrolled down, in pixels.
+    /// How far the items are scrolled down, in pixels.
     pub fn grid_scrolled(&self) -> f32 {
-        -self.grid_scroll.0.borrow().base_handle.offset().y.as_f32()
+        -self.scroll.offset().y.as_f32()
     }
 
     pub fn error(&self) -> Option<&str> {
@@ -240,13 +291,43 @@ impl Gallery {
         cx.notify();
     }
 
-    /// Drops entries whose file is gone and retries thumbnails that failed.
-    pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.thumbs = Thumbs::default();
+    /// Follows files other programs add to, change in or delete from the media folders.
+    fn watch(&mut self, cx: &mut Context<Self>) {
+        let dirs = [
+            self.paths.library_dir(),
+            self.paths.videos_dir(),
+            self.paths.recordings_dir(),
+        ];
+        let (changed, changes) = async_channel::bounded::<()>(1);
+        self._watch = self.files.watch(
+            &dirs,
+            Box::new(move || {
+                let _ = changed.try_send(());
+            }),
+        );
+        if self._watch.is_some() {
+            cx.spawn(async move |this, cx| {
+                while changes.recv().await.is_ok() {
+                    if this.update(cx, |this, cx| this.rescan(cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+    }
+
+    fn rescan(&mut self, cx: &mut Context<Self>) {
         self.sync(cx);
     }
 
-    fn sync(&mut self, cx: &mut Context<Self>) {
+    /// Drops entries whose file is gone and retries thumbnails that failed.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.thumbs = Thumbs::default();
+        self.rescan(cx);
+    }
+
+    pub(super) fn sync(&mut self, cx: &mut Context<Self>) {
         let records = match &self.shares {
             Some(shares) => shares.read(cx).all().to_vec(),
             None => Vec::new(),
@@ -264,16 +345,41 @@ impl Gallery {
     }
 
     fn refilter(&mut self, cx: &mut Context<Self>) {
-        self.shown = model::visible(
+        let shown = model::visible(
             self.section_items(self.section),
             self.category,
             &self.query,
             self.sort,
         );
-        if self.selected_index().is_none() {
-            self.selected = None;
-        }
+        let before = std::mem::replace(&mut self.shown, shown);
+        self.selection.retain(&before, &self.shown);
+        self.marquee = None;
+        self.lay_out(self.layout.spec.width, cx);
+        self.follow_preview(cx);
         cx.notify();
+    }
+
+    fn spec(&self, width: f32, cx: &App) -> Spec {
+        Spec {
+            view: self.view,
+            size: self.item_size(cx),
+            width,
+            today: self
+                .sort
+                .by_date()
+                .then(|| layout::local(OffsetDateTime::now_utc()).date()),
+        }
+    }
+
+    fn lay_out(&mut self, width: f32, cx: &App) {
+        self.layout = Layout::new(&self.shown, self.spec(width, cx));
+    }
+
+    /// Lays the items out again when the width, the preview size or the day has changed.
+    pub(super) fn fit(&mut self, width: f32, cx: &App) {
+        if self.layout.spec != self.spec(width, cx) {
+            self.lay_out(width, cx);
+        }
     }
 
     pub fn set_category(&mut self, category: Category, cx: &mut Context<Self>) {
@@ -284,12 +390,21 @@ impl Gallery {
     pub fn set_sort(&mut self, sort: SortOrder, cx: &mut Context<Self>) {
         self.sort = sort;
         self.refilter(cx);
+        self.reveal_selection();
+        self.settings
+            .update(cx, |s, cx| s.update(|c| c.gallery.sort = sort, cx));
     }
 
     pub fn set_view(&mut self, view: ViewMode, cx: &mut Context<Self>) {
+        if view == self.view {
+            return;
+        }
         self.view = view;
+        self.refilter(cx);
+        self.scroll.set_offset(Default::default());
         self.reveal_selection();
-        cx.notify();
+        self.settings
+            .update(cx, |s, cx| s.update(|c| c.gallery.view = view, cx));
     }
 
     pub fn set_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -301,31 +416,61 @@ impl Gallery {
     }
 
     pub fn select(&mut self, id: Option<Uuid>, cx: &mut Context<Self>) {
-        self.selected = id.filter(|id| self.shown.iter().any(|i| i.id == *id));
+        match id.filter(|id| self.index_of(*id).is_some()) {
+            Some(id) => self.selection.only(id),
+            None => self.selection.clear(),
+        }
         self.reveal_selection();
         cx.notify();
     }
 
-    pub fn step(&mut self, step: Step, cx: &mut Context<Self>) {
-        let columns = match self.view {
-            ViewMode::Icons => self.columns,
-            ViewMode::List => 1,
-        };
-        let next = model::step(self.selected_index(), step, columns, self.shown.len());
-        self.select(next.map(|i| self.shown[i].id), cx);
+    pub fn toggle(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        self.selection.toggle(id);
+        cx.notify();
     }
 
-    fn reveal_selection(&self) {
-        let Some(index) = self.selected_index() else {
-            return;
+    /// Selects from the last item picked to `id`; `keep` adds the range to the selection.
+    pub fn select_to(&mut self, id: Uuid, keep: bool, cx: &mut Context<Self>) {
+        self.selection.extend(id, &self.shown, keep);
+        self.reveal_selection();
+        cx.notify();
+    }
+
+    pub fn select_all(&mut self, cx: &mut Context<Self>) {
+        self.selection.all(&self.shown);
+        cx.notify();
+    }
+
+    pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        self.selection.clear();
+        cx.notify();
+    }
+
+    /// The item an arrow key lands on. With nothing picked it is the one the keyboard is already on.
+    pub(super) fn stepped(&self, step: Step) -> Option<Uuid> {
+        let at = self.selection.cursor().and_then(|id| self.index_of(id));
+        let page = self.area.get().size.height.as_f32();
+        let to = match (at, step) {
+            (_, Step::First | Step::Last) => self.layout.step(0, step, page),
+            (Some(at), _) if self.selection.is_empty() => at,
+            (Some(at), _) => self.layout.step(at, step, page),
+            (None, _) => 0,
         };
-        match self.view {
-            ViewMode::Icons => self
-                .grid_scroll
-                .scroll_to_item(index / self.columns.max(1), ScrollStrategy::Nearest),
-            ViewMode::List => self
-                .list_scroll
-                .scroll_to_item(index, ScrollStrategy::Nearest),
+        self.shown.get(to).map(|i| i.id)
+    }
+
+    pub fn step(&mut self, step: Step, cx: &mut Context<Self>) {
+        self.select(self.stepped(step), cx);
+    }
+
+    pub(super) fn reveal_selection(&self) {
+        let row = self
+            .selection
+            .cursor()
+            .and_then(|id| self.index_of(id))
+            .and_then(|index| self.layout.row_of(index));
+        if let Some(row) = row {
+            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
         }
     }
 
@@ -378,6 +523,14 @@ impl Gallery {
             return;
         };
         let request = self.files.show_in_folder(file);
+        self.report(request, cx);
+    }
+
+    pub(super) fn report(
+        &self,
+        request: futures::future::BoxFuture<'static, super::FileResult>,
+        cx: &mut Context<Self>,
+    ) {
         cx.spawn(async move |this, cx| {
             if let Err(error) = request.await {
                 tracing::warn!(%error, "cannot show the capture in its folder");
@@ -390,59 +543,9 @@ impl Gallery {
         .detach();
     }
 
-    /// Moves the capture, its sidecar and its base to the Trash, then drops it from the index.
-    pub fn trash(&mut self, id: Uuid, cx: &mut Context<Self>) -> FileResult {
-        let Some(item) = self.items.iter().find(|i| i.id == id).cloned() else {
-            return Ok(());
-        };
-        let result = if item.kind == MediaKind::Video {
-            self.files
-                .trash(item.project.as_deref().unwrap_or(&item.file))
-                .map(|()| self.history.update(cx, |h, cx| h.videos_changed(cx)))
-        } else {
-            capture_files(&item.file)
-                .iter()
-                .try_for_each(|file| self.files.trash(file))
-                .and_then(|()| {
-                    self.history
-                        .update(cx, |history, cx| history.remove(id, cx))
-                        .map(|_| ())
-                        .map_err(|e| e.to_string())
-                })
-        };
-        if let Err(error) = &result {
-            tracing::warn!(%error, "cannot move the capture to the Trash");
-            self.error = Some(fl!("gallery-banner-error", error = error.clone()));
-            self.sync(cx);
-        }
-        result
-    }
-
     pub fn dismiss_error(&mut self, cx: &mut Context<Self>) {
         self.error = None;
         cx.notify();
-    }
-
-    pub(super) fn confirm_trash(&self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.items.iter().find(|i| i.id == id) else {
-            return;
-        };
-        let title = item.name.clone();
-        let this = cx.entity().downgrade();
-        window.open_alert_dialog(cx, move |dialog, _, _| {
-            let this = this.clone();
-            dialog
-                .title(fl!("gallery-trash-alert-title"))
-                .description(fl!("gallery-trash-alert-message", title = title.clone()))
-                .ok_text(fl!("gallery-trash-confirm"))
-                .ok_variant(ButtonVariant::Danger)
-                .cancel_text(fl!("gallery-cancel"))
-                .show_cancel(true)
-                .on_ok(move |_, _, cx| {
-                    let _ = this.update(cx, |this, cx| this.trash(id, cx));
-                    true
-                })
-        });
     }
 
     /// Starts loading the thumbnails of items about to be drawn; each loads once.
@@ -473,9 +576,5 @@ impl Gallery {
             })
             .detach();
         }
-    }
-
-    pub(super) fn set_columns(&mut self, columns: usize) {
-        self.columns = columns.max(1);
     }
 }

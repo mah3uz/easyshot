@@ -20,6 +20,49 @@ fn share_entry(action: ShareAction) -> (String, IconName) {
     }
 }
 
+fn bulk_menu(menu: PopupMenu, view: &WeakEntity<Gallery>, count: usize, cloud: bool) -> PopupMenu {
+    let act = |label: String, icon, f: fn(&mut Gallery, &mut Window, &mut Context<Gallery>)| {
+        let view = view.clone();
+        PopupMenuItem::new(label)
+            .icon(Icon::new(icon))
+            .on_click(move |_, window, cx| {
+                let _ = view.update(cx, |this, cx| f(this, window, cx));
+            })
+    };
+    let menu = if cloud {
+        menu.item(act(
+            fl!("gallery-bulk-copy-links"),
+            IconName::Link,
+            |g, _, cx| g.copy_selected(cx),
+        ))
+    } else {
+        menu.item(act(
+            fl!("gallery-bulk-menu-copy", count = count),
+            IconName::Copy,
+            |g, _, cx| g.copy_selected(cx),
+        ))
+        .item(act(
+            fl!("gallery-menu-save"),
+            IconName::Download,
+            |g, _, cx| g.save_selected(cx),
+        ))
+        .item(act(
+            fl!("gallery-menu-reveal"),
+            IconName::FolderOpen,
+            |g, _, cx| g.show_selected_in_folder(cx),
+        ))
+    };
+    let delete = if cloud {
+        fl!("gallery-bulk-menu-delete-cloud", count = count)
+    } else {
+        fl!("gallery-bulk-menu-trash", count = count)
+    };
+    menu.separator()
+        .item(act(delete, IconName::Trash, |g, window, cx| {
+            g.delete_selected(window, cx)
+        }))
+}
+
 /// Read as the menu opens, so it offers what the item allows now.
 pub(super) fn item_menu(
     menu: PopupMenu,
@@ -50,6 +93,10 @@ pub(super) fn item_menu(
                 },
             ))
         };
+    let count = view.upgrade().map_or(0, |v| v.read(cx).selection.len());
+    if count > 1 {
+        return bulk_menu(menu, view, count, offer.cloud);
+    }
     let (kind, local) = (offer.kind, offer.local);
     let (links, ending): (Vec<ShareAction>, Vec<ShareAction>) = offer
         .share
@@ -72,6 +119,13 @@ pub(super) fn item_menu(
             )
             .disabled(!local || kind != MediaKind::Screenshot),
         )
+        .when(kind == MediaKind::Screenshot && !offer.cloud, |menu| {
+            menu.item(act(
+                fl!("gallery-menu-rename"),
+                IconName::PencilLine,
+                |g, _, window, cx| g.ask_rename(window, cx),
+            ))
+        })
         .when(kind == MediaKind::Video, |menu| {
             menu.item(
                 act(
@@ -81,6 +135,19 @@ pub(super) fn item_menu(
                 )
                 .disabled(!local),
             )
+        })
+        .when(!offer.cloud, |menu| {
+            menu.separator()
+                .item(act(
+                    fl!("gallery-menu-copy"),
+                    IconName::Copy,
+                    |g, _, _, cx| g.copy_selected(cx),
+                ))
+                .item(act(
+                    fl!("gallery-menu-save"),
+                    IconName::Download,
+                    |g, _, _, cx| g.save_selected(cx),
+                ))
         })
         .item(
             act(
@@ -97,7 +164,7 @@ pub(super) fn item_menu(
         menu.item(act(
             fl!("gallery-menu-trash"),
             IconName::Trash,
-            |g, id, window, cx| g.confirm_trash(id, window, cx),
+            |g, id, _, cx| g.trash(&[id], cx),
         ))
     })
 }

@@ -1,30 +1,25 @@
-use super::cells::{self, MenuButton};
-use super::model::{self, Category, Section, SortOrder, Step, ViewMode};
+use super::cells;
+use super::layout::{LIST_PADDING, Row};
+use super::list;
+use super::model::{self, Category, Section, ViewMode};
 use super::shared;
 use super::view::Gallery;
 use crate::strings::fl;
 use es_ui::{
     a11y::{Accessible, Role},
-    components::{Segment, Segmented},
     icons::IconName,
     theme::{UI_FONT, tokens},
     tokens::{Tokens, Typeset},
 };
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
-    uniform_list,
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{
-    Icon, Sizable,
-    input::Input,
-    menu::{DropdownMenu, PopupMenuItem},
-};
+use gpui_component::{Icon, v_virtual_list};
+use std::ops::Range;
 use time::OffsetDateTime;
 
 pub const SIDEBAR_WIDTH: f32 = 210.;
-const TOOLBAR_HEIGHT: f32 = 52.;
-const SEARCH_WIDTH: f32 = 200.;
 const SIDEBAR_ROW: f32 = 28.;
 
 fn section_title(section: Section) -> String {
@@ -58,52 +53,7 @@ fn category_icon(section: Section, category: Category) -> IconName {
     }
 }
 
-fn sort_title(sort: SortOrder) -> String {
-    match sort {
-        SortOrder::Name => fl!("gallery-sort-name"),
-        SortOrder::Kind => fl!("gallery-sort-kind"),
-        SortOrder::NewestFirst => fl!("gallery-sort-newest"),
-        SortOrder::OldestFirst => fl!("gallery-sort-oldest"),
-    }
-}
-
-fn step_for(key: &str) -> Option<Step> {
-    Some(match key {
-        "left" => Step::Left,
-        "right" => Step::Right,
-        "up" => Step::Up,
-        "down" => Step::Down,
-        "home" => Step::First,
-        "end" => Step::Last,
-        _ => return None,
-    })
-}
-
 impl Gallery {
-    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let key = event.keystroke.key.as_str();
-        if event.keystroke.modifiers.control
-            && self.view == ViewMode::Icons
-            && self.size_key(key, cx)
-        {
-            cx.stop_propagation();
-            return;
-        }
-        if let Some(step) = step_for(key) {
-            self.step(step, cx);
-            cx.stop_propagation();
-            return;
-        }
-        let Some(id) = self.selected else { return };
-        match key {
-            "enter" | "space" => self.open(id, cx),
-            "delete" if self.section == Section::Cloud => self.delete_key(id, window, cx),
-            "delete" => self.confirm_trash(id, window, cx),
-            _ => return,
-        }
-        cx.stop_propagation();
-    }
-
     fn sidebar_rows(
         &self,
         section: Section,
@@ -185,90 +135,27 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn toolbar(&self, t: &Tokens, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let view = cx.entity().downgrade();
-        let sort_view = view.clone();
-        let current = self.sort;
-        let switcher = Segmented::new(
-            "view-mode",
-            fl!("gallery-view-help"),
-            [
-                Segment::icon(IconName::Grid2x2, fl!("gallery-view-icons")),
-                Segment::icon(IconName::List, fl!("gallery-view-list")),
-            ],
-        )
-        .selected(match self.view {
-            ViewMode::Icons => 0,
-            ViewMode::List => 1,
-        })
-        .height(px(26.))
-        .on_select(move |index, _, cx| {
-            let mode = if index == 0 {
-                ViewMode::Icons
-            } else {
-                ViewMode::List
-            };
-            let _ = view.update(cx, |this, cx| this.set_view(mode, cx));
-        });
-        let sort = MenuButton::new("sort", IconName::ArrowUpDown, fl!("gallery-sort-help"))
-            .dropdown_menu(move |mut menu, _, _| {
-                for order in SortOrder::ALL {
-                    let view = sort_view.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(sort_title(order))
-                            .checked(order == current)
-                            .on_click(move |_, _, cx| {
-                                let _ = view.update(cx, |this, cx| this.set_sort(order, cx));
-                            }),
-                    );
-                }
-                menu
-            });
-        let refresh = es_ui::components::IconButton::new(
-            "refresh",
-            IconName::RefreshCw,
-            fl!("gallery-refresh-help"),
-        )
-        .size(px(28.), px(15.))
-        .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)));
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(8.))
-            .h(px(TOOLBAR_HEIGHT))
-            .px(px(16.))
-            .border_b_1()
-            .border_color(t.border)
-            .child(
-                div()
-                    .flex_1()
-                    .truncate()
-                    .typeset(t.type_scale.title)
-                    .text_size(px(15.))
-                    .text_color(t.text)
-                    .child(category_title(self.category)),
-            )
-            .when(self.view == ViewMode::Icons, |d| {
-                d.child(self.size_slider(t, window, cx))
-            })
-            .child(div().flex_none().w(px(76.)).child(switcher))
-            .child(sort)
-            .child(refresh)
-            .child(
-                div()
-                    .w(px(SEARCH_WIDTH))
-                    .child(Input::new(&self.search).small().cleanable(true)),
-            )
-            .into_any_element()
-    }
-
     fn status(&self, t: &Tokens) -> impl IntoElement {
-        let selected = self.selected.and_then(|id| self.item(id));
+        let picked = self.selection.len();
+        let selected = self
+            .selected_ids()
+            .first()
+            .filter(|_| picked == 1)
+            .and_then(|id| self.item(*id));
+        let bytes: u64 = self.shown.iter().map(|i| i.bytes).sum();
+        let count = fl!("gallery-status-count", count = self.shown.len());
+        let count = if bytes > 0 {
+            format!("{count} · {}", model::bytes_text(bytes))
+        } else {
+            count
+        };
         let share = selected
             .and_then(|i| i.share.as_ref())
             .map(|r| shared::label(r, OffsetDateTime::now_utc(), false));
-        let selected = selected.map(|i| i.name.clone());
+        let selected = match picked {
+            0 | 1 => selected.map(|i| i.name.clone()),
+            n => Some(fl!("gallery-status-selected", count = n)),
+        };
         let crumb = |text: String| div().truncate().child(text);
         let chevron = || {
             Icon::new(IconName::ChevronRight)
@@ -297,7 +184,7 @@ impl Gallery {
                     .child(div().flex_none().child(label))
             })
             .child(div().flex_1())
-            .child(fl!("gallery-status-count", count = self.shown.len()))
+            .child(count)
     }
 
     fn banner(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -342,53 +229,55 @@ impl Gallery {
 
     fn content(&mut self, t: &Tokens, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if self.shown.is_empty() {
-            return cells::empty_state(t, self.query.trim().is_empty(), self.section)
+            return cells::empty_state(t, self.query.trim().is_empty(), self.section, cx)
                 .into_any_element();
         }
-        match self.view {
-            ViewMode::Icons => {
-                let width = window.viewport_size().width.as_f32() - SIDEBAR_WIDTH;
-                self.set_columns(model::columns_for(width, self.item_size(cx)));
-                let rows = self.shown.len().div_ceil(self.columns);
-                uniform_list(
-                    "gallery-grid",
-                    rows,
-                    cx.processor(|this, range: std::ops::Range<usize>, window, cx| {
-                        let columns = this.columns;
-                        this.request_thumbs(range.start * columns..range.end * columns, cx);
-                        range
-                            .map(|row| cells::grid_row(this, row, window, cx))
-                            .collect::<Vec<_>>()
-                    }),
-                )
-                .track_scroll(&self.grid_scroll)
-                .size_full()
-                .px(px(model::GRID_PADDING))
-                .py(px(model::GRID_PADDING))
-                .into_any_element()
-            }
-            ViewMode::List => div()
-                .flex()
-                .flex_col()
-                .size_full()
-                .child(cells::list_header(self, t, cx))
-                .child(
-                    uniform_list(
-                        "gallery-list",
-                        self.shown.len(),
-                        cx.processor(|this, range: std::ops::Range<usize>, window, cx| {
-                            this.request_thumbs(range.clone(), cx);
-                            range
-                                .map(|index| cells::list_row(this, index, window, cx))
-                                .collect::<Vec<_>>()
-                        }),
-                    )
-                    .track_scroll(&self.list_scroll)
+        self.fit(window.viewport_size().width.as_f32() - SIDEBAR_WIDTH, cx);
+        let list = v_virtual_list(
+            cx.entity(),
+            "gallery-items",
+            self.layout.sizes.clone(),
+            |this, rows: Range<usize>, window, cx| {
+                let t = tokens(cx).clone();
+                this.request_thumbs(this.layout.items_in(rows.clone()), cx);
+                this.layout
+                    .rows
+                    .get(rows)
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|row| match (row, this.view) {
+                        (Row::Header(group), _) => cells::group_header(&t, *group),
+                        (Row::Items(items), ViewMode::Icons) => {
+                            cells::grid_row(this, items.clone(), window, cx)
+                        }
+                        (Row::Items(items), ViewMode::List) => {
+                            list::row(this, items.start, window, cx)
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            },
+        )
+        .track_scroll(&self.scroll);
+        let list = match self.view {
+            ViewMode::Icons => list.p(px(model::GRID_PADDING)),
+            ViewMode::List => list.px(px(LIST_PADDING)),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .when(self.view == ViewMode::List, |d| {
+                d.child(list::header(self, t, cx))
+            })
+            .child(
+                div()
+                    .relative()
                     .flex_1()
-                    .px(px(8.)),
-                )
-                .into_any_element(),
-        }
+                    .min_h_0()
+                    .child(list)
+                    .child(self.marquee_layer(t, cx)),
+            )
+            .into_any_element()
     }
 }
 
@@ -400,6 +289,7 @@ impl Render for Gallery {
         let sidebar = self.sidebar(&t, cx);
         let toolbar = self.toolbar(&t, window, cx);
         let wheel = self.wheel_zoom(cx);
+        let preview = self.preview_layer(&t, cx);
         div()
             .size_full()
             .flex()
@@ -426,7 +316,8 @@ impl Render for Gallery {
                             .flex_1()
                             .min_h_0()
                             .child(content)
-                            .when(self.view == ViewMode::Icons, |d| d.child(wheel)),
+                            .when(self.view == ViewMode::Icons, |d| d.child(wheel))
+                            .children(preview),
                     )
                     .child(self.status(&t)),
             )

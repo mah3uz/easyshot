@@ -1,15 +1,25 @@
+mod bulk;
 mod cells;
 pub mod files;
+mod keys;
+pub mod layout;
+mod list;
+mod marquee;
 mod menu;
 pub mod model;
+mod preview;
+mod rename;
 mod render;
+mod selection;
 pub mod shared;
 mod size;
 pub mod thumbs;
+mod toolbar;
 mod view;
 
 pub use files::{DesktopFiles, FileResult, GalleryFiles};
-pub use model::{Category, Item, MediaKind, Section, SortOrder, Step, ViewMode};
+pub use layout::Step;
+pub use model::{Category, Item, MediaKind, Section, SortOrder, ViewMode};
 pub use shared::ShareAction;
 pub use view::{Gallery, GalleryEvent};
 
