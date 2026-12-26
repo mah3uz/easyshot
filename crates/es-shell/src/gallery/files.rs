@@ -1,6 +1,7 @@
 use es_desktop::dbus::Endpoint;
 use es_record::project::{CommandRunner, SystemRunner};
 use futures::future::BoxFuture;
+use std::any::Any;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -12,6 +13,19 @@ pub type FileResult = Result<(), String>;
 pub trait GalleryFiles: Send + Sync {
     fn show_in_folder(&self, file: PathBuf) -> BoxFuture<'static, FileResult>;
     fn trash(&self, file: &Path) -> FileResult;
+
+    /// Selects all of `files` in the file manager; a desktop that shows one file gets the first.
+    fn show_all_in_folder(&self, files: Vec<PathBuf>) -> BoxFuture<'static, FileResult> {
+        match files.into_iter().next() {
+            Some(file) => self.show_in_folder(file),
+            None => Box::pin(async { Ok(()) }),
+        }
+    }
+
+    /// Calls `on_change` on a helper thread after files in `dirs` change, until the answer is dropped.
+    fn watch(&self, _dirs: &[PathBuf], _on_change: Box<dyn Fn() + Send>) -> Option<Box<dyn Any>> {
+        None
+    }
 
     /// Puts files moved to the Trash back where they were.
     fn restore(&self, _files: &[PathBuf]) -> FileResult {

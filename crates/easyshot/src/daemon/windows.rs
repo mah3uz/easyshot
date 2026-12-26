@@ -315,6 +315,10 @@ fn open_home(w: &Rc<Wiring>, cx: &mut App) -> Result<Rc<dyn WindowHandle>> {
             }
             GalleryEvent::OpenStudio => super::coming_soon::coming_soon(Feature::VideoStudio, cx),
             GalleryEvent::OpenUrl(url) => cx.open_url(url),
+            GalleryEvent::CopyFiles(files) => super::gallery_files::copy(&on_gallery, files, cx),
+            GalleryEvent::SaveCopies(files) => {
+                super::gallery_files::save_copies(&on_gallery, files, cx)
+            }
         })
         .detach();
     }

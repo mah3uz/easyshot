@@ -31,6 +31,9 @@ pub enum GalleryEvent {
     Edit(PathBuf),
     OpenStudio,
     OpenUrl(String),
+    CopyFiles(Vec<PathBuf>),
+    /// Each file with the name its copy gets, extension included.
+    SaveCopies(Vec<(PathBuf, String)>),
 }
 
 pub struct Gallery {

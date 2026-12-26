@@ -25,6 +25,8 @@ pub struct MediaFile {
     pub file: PathBuf,
     pub created_at: OffsetDateTime,
     pub duration_secs: Option<f64>,
+    pub bytes: u64,
+    pub pixel_size: Option<(u32, u32)>,
     /// The recording project folder of a video that has not been saved; deleting the video deletes it.
     pub project: Option<PathBuf>,
 }
@@ -44,6 +46,10 @@ fn modified(file: &Path) -> Option<OffsetDateTime> {
     Some(OffsetDateTime::from(time))
 }
 
+fn bytes(file: &Path) -> u64 {
+    std::fs::metadata(file).map_or(0, |m| m.len())
+}
+
 fn read<T: RecordingFile>(dir: &Path) -> Option<T> {
     Some(recording::read::<T>(dir).ok()??.value)
 }
@@ -55,9 +61,11 @@ fn saved_video(file: PathBuf) -> Option<MediaFile> {
         id: id_for(&file),
         kind: MediaKind::Video,
         name,
+        bytes: bytes(&file),
         file,
         created_at,
         duration_secs: None,
+        pixel_size: None,
         project: None,
     })
 }
@@ -80,6 +88,8 @@ fn project_video(dir: PathBuf) -> Option<MediaFile> {
         created_at: modified(&file).unwrap_or(capture.created_at),
         duration_secs: Some(capture.duration_secs).filter(|d| *d > 0.),
         project: Some(dir),
+        bytes: bytes(&file),
+        pixel_size: None,
         file,
     })
 }
@@ -117,6 +127,8 @@ pub fn list(paths: &Paths, images: &[HistoryEntry]) -> Vec<MediaFile> {
             file: e.file.clone(),
             created_at: e.created_at,
             duration_secs: None,
+            bytes: bytes(&e.file),
+            pixel_size: Some(e.pixel_size),
             project: None,
         })
         .collect();

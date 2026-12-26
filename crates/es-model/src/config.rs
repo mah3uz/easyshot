@@ -317,11 +317,69 @@ impl Default for Ocr {
 pub struct GalleryCfg {
     /// The side of an icon-view preview, in pixels.
     pub item_size: u32,
+    pub view: GalleryView,
+    pub sort: GallerySort,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GalleryView {
+    #[default]
+    Icons,
+    List,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GallerySort {
+    Name,
+    NameReversed,
+    Kind,
+    KindReversed,
+    #[default]
+    NewestFirst,
+    OldestFirst,
+    LargestFirst,
+    SmallestFirst,
+}
+
+impl GallerySort {
+    pub const ALL: [GallerySort; 8] = [
+        GallerySort::Name,
+        GallerySort::NameReversed,
+        GallerySort::Kind,
+        GallerySort::KindReversed,
+        GallerySort::NewestFirst,
+        GallerySort::OldestFirst,
+        GallerySort::LargestFirst,
+        GallerySort::SmallestFirst,
+    ];
+
+    pub fn reversed(self) -> Self {
+        match self {
+            GallerySort::Name => GallerySort::NameReversed,
+            GallerySort::NameReversed => GallerySort::Name,
+            GallerySort::Kind => GallerySort::KindReversed,
+            GallerySort::KindReversed => GallerySort::Kind,
+            GallerySort::NewestFirst => GallerySort::OldestFirst,
+            GallerySort::OldestFirst => GallerySort::NewestFirst,
+            GallerySort::LargestFirst => GallerySort::SmallestFirst,
+            GallerySort::SmallestFirst => GallerySort::LargestFirst,
+        }
+    }
+
+    pub fn by_date(self) -> bool {
+        matches!(self, GallerySort::NewestFirst | GallerySort::OldestFirst)
+    }
 }
 
 impl Default for GalleryCfg {
     fn default() -> Self {
-        Self { item_size: 96 }
+        Self {
+            item_size: 96,
+            view: GalleryView::default(),
+            sort: GallerySort::default(),
+        }
     }
 }
 
