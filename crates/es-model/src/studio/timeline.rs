@@ -169,6 +169,12 @@ impl Clip {
             hide_cursor: false,
         }
     }
+
+    /// Its length in the source or in the video, whichever is less: `MIN_CLIP` holds for both.
+    pub fn shorter_length(&self) -> Ticks {
+        let percent = i128::from(self.speed_percent.percent()).max(100);
+        Ticks((i128::from(self.span.length().0) * 100).div_euclid(percent) as i64)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]

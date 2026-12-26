@@ -199,9 +199,11 @@ impl Checker {
         }
         for (i, clip) in doc.clips.iter().enumerate() {
             let path = format!("clips[{i}].span");
-            if self.span(&path, clip.span) && clip.span.length() < MIN_CLIP {
-                let length = clip.span.length();
-                self.fail(path, Problem::ClipTooShort { length });
+            if self.span(&path, clip.span) {
+                let length = clip.shorter_length();
+                if length < MIN_CLIP {
+                    self.fail(path, Problem::ClipTooShort { length });
+                }
             }
         }
         for (i, cue) in doc.zoom.cues.iter().enumerate() {

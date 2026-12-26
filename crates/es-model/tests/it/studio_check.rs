@@ -57,6 +57,29 @@ fn a_clip_is_at_least_as_long_as_the_shortest() {
 }
 
 #[test]
+fn a_fast_clip_is_long_enough_in_the_video_too() {
+    let fast = |length: Ticks| {
+        move |d: &mut EditDocument| {
+            d.clips[0].speed_percent = Speed::from_percent(800).unwrap();
+            d.clips[0].span.end = d.clips[0].span.start + length;
+        }
+    };
+    let length = MIN_CLIP - Ticks(1);
+    assert_eq!(
+        broken(fast(ms(960) - Ticks(1))),
+        one("clips[0].span", Problem::ClipTooShort { length })
+    );
+    let mut shortest = full();
+    fast(ms(960))(&mut shortest);
+    assert_eq!(shortest.check(), Ok(()));
+
+    let mut slow = full();
+    slow.clips[0].speed_percent = Speed::from_percent(25).unwrap();
+    slow.clips[0].span.end = slow.clips[0].span.start + MIN_CLIP;
+    assert_eq!(slow.check(), Ok(()));
+}
+
+#[test]
 fn every_kind_of_item_needs_an_id_of_its_own_that_was_given_out() {
     fn twice<T: Clone>(list: &mut Vec<T>) {
         let last = list[list.len() - 1].clone();

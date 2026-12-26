@@ -84,9 +84,9 @@ fn clip_edges_never_drift_from_the_exact_length() {
 
 #[test]
 fn clips_shorter_than_a_frame_get_one_and_a_longer_clip_makes_up_for_it() {
-    let mut doc = empty(FrameRate::new(24, 1).unwrap());
+    let mut doc = empty(FrameRate::new(5, 1).unwrap());
     for _ in 0..10 {
-        add(&mut doc, 0, 0..120, 800);
+        add(&mut doc, 0, 0..120, 100);
     }
     add(&mut doc, 1, 0..10_000, 100);
     assert_eq!(doc.check(), Ok(()));

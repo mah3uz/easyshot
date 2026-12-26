@@ -1,0 +1,232 @@
+use super::answer::{Answer, OpAnswer, warnings};
+use super::edit::{Edit, OpError, Result, fail};
+use super::{Batch, Op};
+use crate::time_map::TimeMap;
+use es_model::studio::{CheckError, EditDocument, IdCounter, Problem};
+use std::collections::VecDeque;
+
+pub const MAX_UNDO: usize = 200;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ApplyError {
+    #[error("base_rev: the document is now at {current}, not {given}; read it again")]
+    Stale { given: u64, current: u64 },
+    #[error("base_rev: give the rev that the step to replace was answered with")]
+    NoBaseRev,
+    #[error("client_id: the last step is not one of {client_id:?} that can be replaced")]
+    NotYourStep { client_id: Option<String> },
+    #[error(transparent)]
+    Op(#[from] OpError),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepInfo {
+    pub label: Option<String>,
+    pub client_id: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct Step {
+    doc: EditDocument,
+    info: StepInfo,
+}
+
+#[derive(Debug, Clone)]
+pub struct Editor {
+    doc: EditDocument,
+    undo: VecDeque<Step>,
+    redo: Vec<Step>,
+    last_was_apply: bool,
+}
+
+impl Editor {
+    pub fn new(doc: EditDocument) -> std::result::Result<Editor, Vec<CheckError>> {
+        doc.check()?;
+        if doc.rev > IdCounter::MAX {
+            let problem = Problem::NumberOutOfRange {
+                value: doc.rev as f64,
+                min: 0.0,
+                max: IdCounter::MAX as f64,
+            };
+            let path = "rev".into();
+            return Err(vec![CheckError { path, problem }]);
+        }
+        Ok(Editor {
+            doc,
+            undo: VecDeque::new(),
+            redo: Vec::new(),
+            last_was_apply: false,
+        })
+    }
+
+    pub fn document(&self) -> &EditDocument {
+        &self.doc
+    }
+
+    pub fn apply(&mut self, batch: &Batch) -> std::result::Result<Answer, ApplyError> {
+        self.is_current(batch)?;
+        let (doc, answer) = run(&self.doc, batch)?;
+        let step = Step {
+            doc: std::mem::replace(&mut self.doc, doc),
+            info: StepInfo {
+                label: batch.label.clone(),
+                client_id: batch.client_id.clone(),
+            },
+        };
+        self.undo.push_back(step);
+        if self.undo.len() > MAX_UNDO {
+            self.undo.pop_front();
+        }
+        self.redo.clear();
+        self.last_was_apply = true;
+        Ok(answer)
+    }
+
+    pub fn dry_run(&self, batch: &Batch) -> std::result::Result<Answer, ApplyError> {
+        self.is_current(batch)?;
+        Ok(run(&self.doc, batch)?.1)
+    }
+
+    /// For a drag: one step however many moves it takes. `base_rev` is the rev of the last move.
+    pub fn replace_last(&mut self, batch: &Batch) -> std::result::Result<Answer, ApplyError> {
+        if batch.base_rev.is_none() {
+            return Err(ApplyError::NoBaseRev);
+        }
+        self.is_current(batch)?;
+        let client_id = &batch.client_id;
+        let last = self.undo.back_mut().filter(|step| {
+            self.last_was_apply && client_id.is_some() && step.info.client_id == *client_id
+        });
+        let Some(last) = last else {
+            let client_id = client_id.clone();
+            return Err(ApplyError::NotYourStep { client_id });
+        };
+        let start = EditDocument {
+            rev: self.doc.rev,
+            next_id: self.doc.next_id,
+            ..last.doc.clone()
+        };
+        let (doc, answer) = run(&start, batch)?;
+        self.doc = doc;
+        if batch.label.is_some() {
+            last.info.label.clone_from(&batch.label);
+        }
+        Ok(answer)
+    }
+
+    pub fn undo_step(&self) -> Option<&StepInfo> {
+        self.undo.back().map(|step| &step.info)
+    }
+
+    pub fn redo_step(&self) -> Option<&StepInfo> {
+        self.redo.last().map(|step| &step.info)
+    }
+
+    pub fn undo(&mut self) -> Option<StepInfo> {
+        let step = self.undo.pop_back()?;
+        let info = step.info.clone();
+        let undone = self.go_to(step);
+        self.redo.push(undone);
+        Some(info)
+    }
+
+    pub fn redo(&mut self) -> Option<StepInfo> {
+        let step = self.redo.pop()?;
+        let info = step.info.clone();
+        let redone = self.go_to(step);
+        self.undo.push_back(redone);
+        Some(info)
+    }
+
+    fn go_to(&mut self, step: Step) -> Step {
+        // The newer counter stays, or an undo would let an id be given out twice.
+        let doc = EditDocument {
+            rev: self.doc.rev + 1,
+            next_id: self.doc.next_id,
+            ..step.doc
+        };
+        self.last_was_apply = false;
+        Step {
+            doc: std::mem::replace(&mut self.doc, doc),
+            info: step.info,
+        }
+    }
+
+    fn is_current(&self, batch: &Batch) -> std::result::Result<(), ApplyError> {
+        let current = self.doc.rev;
+        match batch.base_rev {
+            Some(given) if given != current => Err(ApplyError::Stale { given, current }),
+            _ => Ok(()),
+        }
+    }
+}
+
+fn run(start: &EditDocument, batch: &Batch) -> Result<(EditDocument, Answer)> {
+    if batch.ops.is_empty() {
+        return fail("ops", "the list is empty; give at least one op");
+    }
+    let mut edit = Edit::new(start.clone());
+    let mut ops = Vec::with_capacity(batch.ops.len());
+    for (i, op) in batch.ops.iter().enumerate() {
+        let done = run_op(&mut edit, op).map_err(|e| e.inside(&format!("ops[{i}]")))?;
+        ops.push(done);
+    }
+    let rev = start.rev + 1;
+    let after = EditDocument { rev, ..edit.doc };
+    let length = |doc: &EditDocument| doc.fps.frame_start(TimeMap::new(doc).frames());
+    let answer = Answer {
+        rev,
+        ops,
+        length_before: length(start),
+        length_after: length(&after),
+        warnings: warnings(start, &after),
+    };
+    Ok((after, answer))
+}
+
+/// Checked after every op, so the error names the op, and no op starts from a broken document.
+fn run_op(edit: &mut Edit, op: &Op) -> Result<OpAnswer> {
+    let before = edit.doc.clone();
+    edit.start_op();
+    op.run(edit)?;
+    if let Err(errors) = edit.doc.check() {
+        return Err(as_op_error(&errors[0], edit, op));
+    }
+    let mut answer = OpAnswer::between(&before, &edit.doc)?;
+    answer.changed.extend(edit.moved.take());
+    answer.times = std::mem::take(&mut edit.times);
+    Ok(answer)
+}
+
+fn as_op_error(error: &CheckError, edit: &Edit, op: &Op) -> OpError {
+    let place = error.path.strip_prefix(&edit.place);
+    let path = match place.and_then(|rest| rest.strip_prefix('.')) {
+        Some(rest) => [
+            ("span", "range"),
+            ("focus", "focus.pinned"),
+            ("effect.amount", "effect.blur.amount"),
+            ("effect.block", "effect.pixelate.block"),
+            ("effect.dim", "effect.highlight.dim"),
+        ]
+        .iter()
+        .find_map(|(from, to)| Some(format!("{to}{}", rest.strip_prefix(from)?)))
+        .unwrap_or_else(|| rest.into()),
+        None if place == Some("") => "rect".into(),
+        None => error.path.clone(),
+    };
+    let message = match &error.problem {
+        Problem::BadRect => {
+            let given = serde_json::to_value(op).unwrap_or_default();
+            let rule = "use [x, y, w, h] from 0 to 1, with x + w and y + h up to 1";
+            format!("{} is empty or leaves the picture; {rule}", given["rect"])
+        }
+        Problem::NumberOutOfRange { value, min, max } => {
+            format!("{value} is out of range; use a number from {min} to {max}")
+        }
+        Problem::TimeOutOfRange { value, min, max } => {
+            format!("{value} is out of range; use a time from {min} to {max}")
+        }
+        problem => problem.to_string(),
+    };
+    OpError { path, message }
+}

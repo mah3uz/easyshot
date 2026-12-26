@@ -122,17 +122,23 @@ pub fn set_speed(doc: &mut EditDocument, id: ClipId, speed: Speed) -> Result<()>
 }
 
 pub fn trim_start(doc: &mut EditDocument, id: ClipId, at: Ticks) -> Result<()> {
-    let index = position(doc, id)?;
-    let mut clip = doc.clips[index].clone();
-    clip.span.start = at;
-    inside_source(doc, clip.span)?;
-    replace(doc, index, clip)
+    trim(doc, id, Some(at), None)
 }
 
 pub fn trim_end(doc: &mut EditDocument, id: ClipId, at: Ticks) -> Result<()> {
+    trim(doc, id, None, Some(at))
+}
+
+pub(crate) fn trim(
+    doc: &mut EditDocument,
+    id: ClipId,
+    start: Option<Ticks>,
+    end: Option<Ticks>,
+) -> Result<()> {
     let index = position(doc, id)?;
     let mut clip = doc.clips[index].clone();
-    clip.span.end = at;
+    clip.span.start = start.unwrap_or(clip.span.start);
+    clip.span.end = end.unwrap_or(clip.span.end);
     inside_source(doc, clip.span)?;
     replace(doc, index, clip)
 }
@@ -194,17 +200,11 @@ fn inside_source(doc: &EditDocument, span: SourceSpan) -> Result<()> {
     Ok(())
 }
 
-/// Holds on the output too: a fast clip under one frame long would push later clips off the grid.
 fn long_enough(clips: &[Clip]) -> Result<()> {
-    for clip in clips {
-        let source = clip.span.length();
-        let percent = i64::from(clip.speed_percent.percent()).max(100);
-        if source.0 * 100 < MIN_CLIP.0 * percent {
-            let length = Ticks(source.0 * 100 / percent);
-            return Err(ClipEditError::TooShort { length });
-        }
+    match clips.iter().map(Clip::shorter_length).min() {
+        Some(length) if length < MIN_CLIP => Err(ClipEditError::TooShort { length }),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// Rounding to a tick can tip a clip's end over the middle of a frame; a tick or two later cannot.
