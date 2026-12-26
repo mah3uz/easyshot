@@ -90,7 +90,7 @@ fn rebuilt_ids_are_stable() {
 }
 
 #[test]
-fn retention_removes_exactly_the_oldest_beyond_the_limit_with_all_three_files() {
+fn retention_drops_exactly_the_oldest_beyond_the_limit_and_erases_no_file() {
     let (_d, paths) = setup();
     let oldest = capture(&paths, "c1", 500);
     let older = capture(&paths, "c2", 400);
@@ -104,12 +104,7 @@ fn retention_removes_exactly_the_oldest_beyond_the_limit_with_all_three_files() 
     gone_names.sort();
     assert_eq!(gone_names, ["c1", "c2"]);
     assert_eq!(names(&history), ["c4", "c3"]);
-    for image in [&oldest, &older] {
-        assert!(!image.exists());
-        assert!(!sidecar_path(image).exists());
-        assert!(!base_path(image).exists());
-    }
-    for image in [&keep_a, &keep_b] {
+    for image in [&oldest, &older, &keep_a, &keep_b] {
         assert!(image.exists() && sidecar_path(image).exists() && base_path(image).exists());
     }
 }
@@ -214,4 +209,30 @@ fn a_thumbnail_is_written_once_to_the_cache_and_fits_the_size() {
         b"cached",
         "a cached thumbnail is served, not rewritten"
     );
+}
+
+#[test]
+fn captures_over_the_limit_at_open_are_handed_over_once() {
+    let (_d, paths) = setup();
+    capture(&paths, "old", 300);
+    capture(&paths, "new", 100);
+    let mut history = History::open(&paths, 1).unwrap();
+    let overdue: Vec<_> = history.take_overdue().into_iter().map(|e| e.name).collect();
+    assert_eq!(overdue, ["old"]);
+    assert!(history.take_overdue().is_empty());
+}
+
+#[test]
+fn forgetting_several_leaves_their_files_and_adding_them_back_restores_the_order() {
+    let (_d, paths) = setup();
+    let a = capture(&paths, "a", 300);
+    capture(&paths, "b", 200);
+    capture(&paths, "c", 100);
+    let mut history = History::open(&paths, 0).unwrap();
+    let ids: Vec<_> = [0, 2].iter().map(|i| history.entries()[*i].id).collect();
+    let gone = history.forget(&ids).unwrap();
+    assert_eq!(names(&history), ["b"]);
+    assert!(a.exists(), "the caller has already dealt with the files");
+    history.add_all(gone).unwrap();
+    assert_eq!(names(&history), ["c", "b", "a"]);
 }

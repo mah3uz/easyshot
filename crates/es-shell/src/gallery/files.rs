@@ -4,6 +4,8 @@ use futures::future::BoxFuture;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub use es_store::library::capture_files;
+
 pub type FileResult = Result<(), String>;
 
 /// What the gallery asks of the desktop, behind a trait so tests never reach a real file manager or Trash.
@@ -81,16 +83,4 @@ impl GalleryFiles for DesktopFiles {
     fn video_frame(&self, file: &Path, size: u32) -> Option<Vec<u8>> {
         first_frame(self.runner.as_ref(), file, size)
     }
-}
-
-/// The image, its annotation sidecar and its unannotated base, those that exist.
-pub fn capture_files(image: &Path) -> Vec<PathBuf> {
-    [
-        image.to_path_buf(),
-        es_store::document::sidecar_path(image),
-        es_store::library::base_path(image),
-    ]
-    .into_iter()
-    .filter(|p| p.symlink_metadata().is_ok())
-    .collect()
 }

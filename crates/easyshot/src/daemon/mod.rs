@@ -274,7 +274,9 @@ fn start(
             History::open(&Paths::rooted(&paths.unstaged_dir()), 0)
         })
         .context("opening history")?;
-    let history = cx.new(|_| history);
+    let bin: es_app::history::Bin =
+        Arc::new(|file| es_desktop::move_to_trash(file).map_err(|e| e.to_string()));
+    let history = cx.new(|cx| history.with_bin(bin, cx));
     let deck = cx.new(|_| Deck::new(DeckPolicy::from_settings(&cfg.overlay, &cfg.capture)));
     let windows = Windows::default();
     let clipboard = Rc::new(BackendClipboardSink::new(backend.clone(), paths.clone()));

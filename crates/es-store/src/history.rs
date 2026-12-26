@@ -11,6 +11,7 @@ pub struct History {
     paths: Paths,
     file: JsonFile<HistoryIndex>,
     limit: usize,
+    overdue: Vec<HistoryEntry>,
 }
 
 impl History {
@@ -29,9 +30,10 @@ impl History {
             paths: paths.clone(),
             file,
             limit,
+            overdue: Vec::new(),
         };
         history.reconcile();
-        history.evict();
+        history.overdue = history.evict();
         history.persist()?;
         Ok(history)
     }
@@ -47,17 +49,19 @@ impl History {
         entries.sort_by_key(|e| std::cmp::Reverse(e.created_at));
     }
 
+    /// Entries that were over the limit when the history opened, handed over once.
+    pub fn take_overdue(&mut self) -> Vec<HistoryEntry> {
+        std::mem::take(&mut self.overdue)
+    }
+
+    /// Only the index forgets them: their files are the caller's to move to the Trash, and any left
+    /// behind come back as entries when the library is next scanned.
     fn evict(&mut self) -> Vec<HistoryEntry> {
         let doomed = retention::excess(&self.file.value.entries, self.limit);
         let entries = &mut self.file.value.entries;
         let (gone, kept): (Vec<_>, Vec<_>) =
             entries.drain(..).partition(|e| doomed.contains(&e.id));
         *entries = kept;
-        for entry in &gone {
-            if is_managed(&self.paths, &entry.file) {
-                library::remove_capture_files(&entry.file);
-            }
-        }
         gone
     }
 
@@ -86,8 +90,15 @@ impl History {
 
     /// Returns the entries retention removed to make room.
     pub fn add(&mut self, entry: HistoryEntry) -> Result<Vec<HistoryEntry>> {
-        self.file.value.entries.retain(|e| e.id != entry.id);
-        self.file.value.entries.push(entry);
+        self.add_all(vec![entry])
+    }
+
+    pub fn add_all(&mut self, added: Vec<HistoryEntry>) -> Result<Vec<HistoryEntry>> {
+        self.file
+            .value
+            .entries
+            .retain(|e| added.iter().all(|a| a.id != e.id));
+        self.file.value.entries.extend(added);
         self.file
             .value
             .entries
@@ -109,6 +120,17 @@ impl History {
         }
         self.persist()?;
         Ok(true)
+    }
+
+    /// Drops entries whose files are already gone; returns the ones it knew.
+    pub fn forget(&mut self, ids: &[Uuid]) -> Result<Vec<HistoryEntry>> {
+        let entries = &mut self.file.value.entries;
+        let (gone, kept): (Vec<_>, Vec<_>) = entries.drain(..).partition(|e| ids.contains(&e.id));
+        *entries = kept;
+        if !gone.is_empty() {
+            self.persist()?;
+        }
+        Ok(gone)
     }
 
     /// Changes the display name; the files keep their names.

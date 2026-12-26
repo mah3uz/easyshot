@@ -36,6 +36,14 @@ pub fn is_managed(paths: &Paths, file: &Path) -> bool {
     file.starts_with(paths.library_dir())
 }
 
+/// The image, its annotation sidecar and its unannotated base, those that exist.
+pub fn capture_files(image: &Path) -> Vec<PathBuf> {
+    [image.to_path_buf(), sidecar_path(image), base_path(image)]
+        .into_iter()
+        .filter(|p| p.symlink_metadata().is_ok())
+        .collect()
+}
+
 pub fn remove_capture_files(image: &Path) {
     for path in [image.to_path_buf(), sidecar_path(image), base_path(image)] {
         match std::fs::remove_file(&path) {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements
+
+- Captures over the history limit move to the Trash instead of being erased.
+
 ## 0.3.1 - 2026-12-06T22:19:39+06:00
 
 ### Bug fixes

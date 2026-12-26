@@ -88,3 +88,44 @@ fn remove_and_rename_announce_only_when_something_changed(cx: &mut TestAppContex
         vec![HistoryEvent::Renamed(id), HistoryEvent::Removed(vec![id])]
     );
 }
+
+#[gpui::test]
+async fn captures_over_the_limit_go_to_the_trash_with_their_edit_files(cx: &mut TestAppContext) {
+    use std::sync::{Arc, Mutex};
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::rooted(dir.path());
+    paths.ensure_all().unwrap();
+    let make = |name: &str, age: i64| {
+        let mut e = entry(name, age);
+        e.file = paths.library_dir().join(format!("{name}.png"));
+        std::fs::write(&e.file, "x").unwrap();
+        std::fs::write(es_store::document::sidecar_path(&e.file), "{}").unwrap();
+        e
+    };
+    let binned: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
+    let sink = binned.clone();
+    let history = cx.new(|cx| {
+        History::open(&paths, 1).unwrap().with_bin(
+            Arc::new(move |f| {
+                sink.lock().unwrap().push(f.to_path_buf());
+                Ok(())
+            }),
+            cx,
+        )
+    });
+    let (old, outside, new) = (make("old", 300), entry("outside", 200), make("new", 100));
+    let old_file = old.file.clone();
+    history.update(cx, |h, cx| {
+        h.add(old, cx).unwrap();
+        h.add(outside, cx).unwrap();
+        h.add(new, cx).unwrap();
+    });
+    cx.run_until_parked();
+    let sidecar = es_store::document::sidecar_path(&old_file);
+    assert_eq!(
+        *binned.lock().unwrap(),
+        vec![old_file.clone(), sidecar],
+        "a file outside the library is the user's own"
+    );
+    assert!(old_file.exists(), "nothing but the Trash takes it");
+}

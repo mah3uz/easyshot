@@ -1,8 +1,10 @@
 use crate::errors::Result;
 use es_model::HistoryEntry;
 use es_store::Paths;
-use gpui::{Context, EventEmitter};
+use es_store::library::{capture_files, is_managed};
+use gpui::{AppContext, Context, EventEmitter};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,8 +18,13 @@ pub enum HistoryEvent {
     VideosChanged,
 }
 
+/// Moves one file to the desktop Trash.
+pub type Bin = Arc<dyn Fn(&Path) -> std::result::Result<(), String> + Send + Sync>;
+
 pub struct History {
     inner: es_store::History,
+    paths: Paths,
+    bin: Option<Bin>,
 }
 
 impl EventEmitter<HistoryEvent> for History {}
@@ -26,7 +33,38 @@ impl History {
     pub fn open(paths: &Paths, limit: usize) -> Result<Self> {
         Ok(Self {
             inner: es_store::History::open(paths, limit)?,
+            paths: paths.clone(),
+            bin: None,
         })
+    }
+
+    /// Captures over the limit go through `bin`, those already over it at once. Without one their
+    /// files stay where they are.
+    pub fn with_bin(mut self, bin: Bin, cx: &mut Context<Self>) -> Self {
+        self.bin = Some(bin);
+        let overdue = self.inner.take_overdue();
+        self.discard(&overdue, cx);
+        self
+    }
+
+    fn discard(&self, gone: &[HistoryEntry], cx: &mut Context<Self>) {
+        let Some(bin) = self.bin.clone() else { return };
+        let files: Vec<PathBuf> = gone
+            .iter()
+            .filter(|e| is_managed(&self.paths, &e.file))
+            .flat_map(|e| capture_files(&e.file))
+            .collect();
+        if files.is_empty() {
+            return;
+        }
+        cx.background_spawn(async move {
+            for file in files {
+                if let Err(error) = bin(&file) {
+                    tracing::warn!(%error, "a capture over the limit stays in the library");
+                }
+            }
+        })
+        .detach();
     }
 
     /// Newest first.
@@ -40,6 +78,27 @@ impl History {
 
     pub fn by_file(&self, file: &Path) -> Option<&HistoryEntry> {
         self.inner.by_file(file)
+    }
+
+    pub fn add_all(&mut self, entries: Vec<HistoryEntry>, cx: &mut Context<Self>) -> Result<()> {
+        let ids: Vec<Uuid> = entries.iter().map(|e| e.id).collect();
+        let gone = self.inner.add_all(entries)?;
+        for id in ids {
+            cx.emit(HistoryEvent::Added(id));
+        }
+        self.announce_removed(&gone, cx);
+        cx.notify();
+        Ok(())
+    }
+
+    /// Drops entries whose files are already gone, in one write; returns them for an undo.
+    pub fn forget(&mut self, ids: &[Uuid], cx: &mut Context<Self>) -> Result<Vec<HistoryEntry>> {
+        let gone = self.inner.forget(ids)?;
+        if !gone.is_empty() {
+            cx.emit(HistoryEvent::Removed(gone.iter().map(|e| e.id).collect()));
+            cx.notify();
+        }
+        Ok(gone)
     }
 
     /// Entries retention removed to make room are announced in a `Removed` event.
@@ -107,6 +166,7 @@ impl History {
 
     fn announce_removed(&self, gone: &[HistoryEntry], cx: &mut Context<Self>) {
         if !gone.is_empty() {
+            self.discard(gone, cx);
             cx.emit(HistoryEvent::Removed(gone.iter().map(|e| e.id).collect()));
         }
     }

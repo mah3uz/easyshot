@@ -465,7 +465,9 @@ Any other file raises a toast, "Can’t open that file", and nothing opens.
 ## History and gallery
 
 Captures are kept in a history with retention, search, sorting, icon and list views, and a
-trash. The default limit is 100 entries.
+trash. The default limit is 100 entries. Captures over the limit move to
+your desktop's Trash with their edits, oldest first; Settings, General, Recent Captures changes the
+limit or turns it off.
 
 In the icon view, the slider in the toolbar sets the preview size, from 64 to 256 pixels; the
 largest shows two previews a row in a window of the default width. Ctrl+scroll over the grid
