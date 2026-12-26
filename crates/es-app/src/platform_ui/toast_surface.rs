@@ -47,10 +47,6 @@ impl ToastHost {
         Self::build(toast, true, close, cx)
     }
 
-    pub fn request(&self) -> &ToastRequest {
-        &self.toast
-    }
-
     fn build(
         toast: ToastRequest,
         inside: bool,

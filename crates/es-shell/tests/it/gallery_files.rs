@@ -38,7 +38,7 @@ fn desktop(rig: &mut Rig) -> Arc<MemorySink> {
 
 fn toast(rig: &mut Rig) -> Option<ToastRequest> {
     let gallery = rig.gallery.clone();
-    rig.app.cx.update(|cx| gallery.read(cx).toast(cx))
+    rig.app.cx.update(|cx| gallery.read(cx).toast().cloned())
 }
 
 fn undo(rig: &mut Rig) {
@@ -440,6 +440,46 @@ fn a_message_covers_no_clicks_beside_it_and_goes_to_the_desktop_once_the_gallery
         es_shell::gallery::Gallery::tell(&gone, copied, cx)
     });
     assert_eq!(sink.shown().len(), 1);
+}
+
+#[test]
+fn a_message_leaves_by_itself_and_the_next_one_still_shows() {
+    let mut rig = small();
+    let gallery = rig.gallery.downgrade();
+    for _ in 0..2 {
+        let copied = Toast::new("toast-copied", es_app::toast::IconName::Copy);
+        let shown_for = copied.duration;
+        rig.app
+            .cx
+            .update(|cx| es_shell::gallery::Gallery::tell(&gallery, copied, cx));
+        rig.draw();
+        assert!(toast(&mut rig).is_some());
+        for _ in 0..40 {
+            rig.app.cx.advance_clock(shown_for / 20);
+            rig.app.settle();
+        }
+        assert!(toast(&mut rig).is_none(), "the message timed out");
+    }
+}
+
+#[test]
+fn a_click_on_undo_brings_the_item_back_and_closes_the_message() {
+    let mut rig = small();
+    let before = rig.read(|g| g.shown().len());
+    click(&mut rig, 0, Modifiers::default());
+    rig.press("delete");
+    let gallery = rig.gallery.clone();
+    rig.app.until("the message", |cx| {
+        gallery.read(cx).toast().is_some_and(|t| t.undo.is_some())
+    });
+    rig.app.cx.advance_clock(TOAST_IN.duration);
+    rig.draw();
+    let button = point(px(1030.), px(659.));
+    down(&mut rig, button, Modifiers::default());
+    up(&mut rig, button, Modifiers::default());
+    rig.app.until("the item is back", |cx| {
+        gallery.read(cx).shown().len() == before && gallery.read(cx).toast().is_none()
+    });
 }
 
 fn add_capture(library: &Path) -> PathBuf {

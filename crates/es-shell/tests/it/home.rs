@@ -345,11 +345,11 @@ fn a_gallery_message_shows_on_the_desktop_while_settings_covers_the_gallery() {
         let saved = || Toast::new("toast-file-saved", IconName::Check);
         Gallery::tell(&gallery.downgrade(), saved(), cx);
         assert_eq!(desktop.shown().len(), 1);
-        assert!(gallery.read(cx).toast(cx).is_none());
+        assert!(gallery.read(cx).toast().is_none());
 
         home.update(cx, |h, cx| h.show(Tab::Gallery, cx));
         Gallery::tell(&gallery.downgrade(), saved(), cx);
         assert_eq!(desktop.shown().len(), 1);
-        assert!(gallery.read(cx).toast(cx).is_some());
+        assert!(gallery.read(cx).toast().is_some());
     });
 }

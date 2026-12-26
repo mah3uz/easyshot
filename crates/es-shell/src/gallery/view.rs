@@ -12,6 +12,7 @@ use es_app::history::History;
 use es_app::platform_ui::ToastHost;
 use es_app::settings_model::SettingsModel;
 use es_app::share::{ShareDeleted, Shares, SharesChanged};
+use es_app::toast::ToastRequest;
 use es_store::Paths;
 use gpui::{
     App, AppContext, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels,
@@ -63,7 +64,7 @@ pub struct Gallery {
     pub(super) selection: Selection,
     pub(super) layout: Layout,
     pub(super) preview: Option<Preview>,
-    pub(super) toast: Option<Entity<ToastHost>>,
+    pub(super) toast: Option<(ToastRequest, Entity<ToastHost>)>,
     /// False while the Home window shows its other tab.
     pub(super) on_screen: bool,
     pub(super) marquee: Option<Marquee>,

@@ -1,9 +1,7 @@
 use super::view::Gallery;
 use es_app::platform_ui::ToastHost;
 use es_app::toast::{CloseReason, Toast, ToastRequest, show_toast};
-use gpui::{
-    AnyElement, App, Context, Entity, IntoElement, ParentElement, Styled, WeakEntity, div, px,
-};
+use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, WeakEntity, div, px};
 
 const GAP: f32 = 16.;
 
@@ -21,12 +19,12 @@ impl Gallery {
     }
 
     /// The message shown in the gallery now.
-    pub fn toast(&self, cx: &App) -> Option<ToastRequest> {
-        Some(self.toast.as_ref()?.read(cx).request().clone())
+    pub fn toast(&self) -> Option<&ToastRequest> {
+        self.toast.as_ref().map(|(request, _)| request)
     }
 
     fn show_toast(&mut self, toast: &Toast, cx: &mut Context<Self>) {
-        if let Some(old) = self.toast(cx) {
+        if let Some(old) = self.toast().cloned() {
             old.close(CloseReason::Replaced, cx);
         }
         let this = cx.entity().downgrade();
@@ -34,19 +32,23 @@ impl Gallery {
         let closed = request.closed.clone();
         let close = move |cx: &mut App| {
             let _ = this.update(cx, |this, cx| {
-                let shown = this.toast(cx);
-                if shown.is_some_and(|t| std::rc::Rc::ptr_eq(&t.closed, &closed)) {
+                // The card is mid-update when its time runs out, so it cannot be read here.
+                if this
+                    .toast()
+                    .is_some_and(|t| std::rc::Rc::ptr_eq(&t.closed, &closed))
+                {
                     this.toast = None;
                     cx.notify();
                 }
             });
         };
-        self.toast = Some(ToastHost::inside(request, close, cx));
+        let host = ToastHost::inside(request.clone(), close, cx);
+        self.toast = Some((request, host));
         cx.notify();
     }
 
     pub(super) fn toast_layer(&self) -> Option<AnyElement> {
-        let host: Entity<ToastHost> = self.toast.clone()?;
+        let (_, host) = self.toast.as_ref()?;
         Some(
             div()
                 .absolute()
@@ -54,7 +56,7 @@ impl Gallery {
                 .bottom(px(GAP))
                 .max_w_full()
                 .pl(px(2. * GAP))
-                .child(host)
+                .child(host.clone())
                 .into_any_element(),
         )
     }
