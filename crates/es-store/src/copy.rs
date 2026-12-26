@@ -1,10 +1,11 @@
 use crate::error::{Result, io};
 use crate::naming::{exists, unique_path};
-use std::fs::File;
+use std::fs::{File, Permissions};
 use std::io::ErrorKind;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-/// Never overwrites a file, and a failed copy leaves nothing behind.
+/// The copy gets the permissions of any new file. Never overwrites a file, and a failed copy leaves nothing behind.
 pub fn copy_new(source: &Path, dir: &Path, name: &str) -> Result<PathBuf> {
     let name = name.replace(['/', '\0'], "-");
     let name = match name.as_str() {
@@ -14,6 +15,7 @@ pub fn copy_new(source: &Path, dir: &Path, name: &str) -> Result<PathBuf> {
     let mut from = File::open(source).map_err(io(source))?;
     let mut tmp = tempfile::Builder::new()
         .prefix(".easyshot-tmp-")
+        .permissions(Permissions::from_mode(0o666))
         .tempfile_in(dir)
         .map_err(io(dir))?;
     std::io::copy(&mut from, tmp.as_file_mut()).map_err(io(source))?;

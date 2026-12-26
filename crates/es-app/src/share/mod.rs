@@ -28,7 +28,7 @@ use es_share::{Code, Event, ShareError};
 use es_store::shares::SharesFile;
 use es_store::{JsonFile, Paths};
 use gpui::{App, Context, Entity, EventEmitter, Task};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -36,6 +36,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use time::OffsetDateTime;
 use uuid::Uuid;
+
+/// Each delete holds a thread and a connection of its own.
+const DELETES_AT_ONCE: usize = 4;
 
 pub const TERMS_URL: &str = "https://easyshot.site/terms";
 
@@ -113,6 +116,8 @@ pub struct Shares {
     clipboard: Rc<dyn ClipboardSink>,
     targets: Arc<dyn Targets>,
     jobs: HashMap<ShareJobId, Job>,
+    waiting_deletes: VecDeque<ShareRecord>,
+    sent_deletes: usize,
     next: u64,
     swept: OffsetDateTime,
     _sweep: Task<()>,
@@ -159,6 +164,8 @@ impl Shares {
             clipboard,
             targets,
             jobs: HashMap::new(),
+            waiting_deletes: VecDeque::new(),
+            sent_deletes: 0,
             next: 1,
             swept: OffsetDateTime::UNIX_EPOCH,
             _sweep: sweep,
@@ -395,8 +402,23 @@ impl Shares {
         true
     }
 
-    /// A share already gone from where it was counts as deleted.
+    /// A share already gone from where it was counts as deleted. A few are sent at a time; the rest wait.
     pub fn delete(&mut self, record: ShareRecord, cx: &mut Context<Self>) {
+        self.waiting_deletes.push_back(record);
+        self.send_deletes(cx);
+    }
+
+    fn send_deletes(&mut self, cx: &mut Context<Self>) {
+        while self.sent_deletes < DELETES_AT_ONCE {
+            let Some(record) = self.waiting_deletes.pop_front() else {
+                return;
+            };
+            self.sent_deletes += 1;
+            self.send_delete(record, cx);
+        }
+    }
+
+    fn send_delete(&mut self, record: ShareRecord, cx: &mut Context<Self>) {
         let cfg = self.settings.read(cx).config().share.clone();
         let targets = self.targets.clone();
         let (tx, rx) = async_channel::bounded(1);
@@ -491,6 +513,8 @@ impl Shares {
             self.changed(std::slice::from_ref(&record.source), cx);
         }
         cx.emit(ShareDeleted { record, result });
+        self.sent_deletes = self.sent_deletes.saturating_sub(1);
+        self.send_deletes(cx);
     }
 
     /// Drops a link from the list without asking its target, as for one the service already deleted.

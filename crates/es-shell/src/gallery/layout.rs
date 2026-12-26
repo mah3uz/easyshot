@@ -160,7 +160,7 @@ impl Layout {
         let Some(first) = items.next() else {
             return 0..0;
         };
-        first.start..items.last().map_or(first.end, |last| last.end)
+        first.start..items.next_back().map_or(first.end, |last| last.end)
     }
 
     fn cell(&self, row: usize, column: usize) -> Bounds<Pixels> {

@@ -29,6 +29,8 @@ pub struct FakeFiles {
     pub shown: Mutex<Vec<PathBuf>>,
     pub trashed: Mutex<Vec<PathBuf>>,
     pub trash_dir: PathBuf,
+    /// Files the Trash refuses.
+    pub stuck: Mutex<Vec<PathBuf>>,
 }
 
 impl GalleryFiles for FakeFiles {
@@ -38,9 +40,25 @@ impl GalleryFiles for FakeFiles {
     }
 
     fn trash(&self, file: &Path) -> FileResult {
+        if self.stuck.lock().unwrap().iter().any(|f| f == file) {
+            return Err("the disk is read-only".into());
+        }
         let name = file.file_name().ok_or("no file name")?;
         std::fs::rename(file, self.trash_dir.join(name)).map_err(|e| e.to_string())?;
         self.trashed.lock().unwrap().push(file.to_path_buf());
+        Ok(())
+    }
+
+    fn show_all_in_folder(&self, files: Vec<PathBuf>) -> BoxFuture<'static, FileResult> {
+        self.shown.lock().unwrap().extend(files);
+        Box::pin(async { Ok(()) })
+    }
+
+    fn restore(&self, files: &[PathBuf]) -> FileResult {
+        for file in files {
+            let name = file.file_name().ok_or("no file name")?;
+            std::fs::rename(self.trash_dir.join(name), file).map_err(|e| e.to_string())?;
+        }
         Ok(())
     }
 }
@@ -291,6 +309,41 @@ impl Rig {
             })
             .unwrap();
         self.app.settle();
+    }
+
+    /// Moves the items to the Trash and waits until they have left the gallery.
+    pub fn trash(&mut self, ids: &[uuid::Uuid]) {
+        self.trash_and_wait_for(ids, ids);
+    }
+
+    pub fn trash_and_wait_for(&mut self, ids: &[uuid::Uuid], gone: &[uuid::Uuid]) {
+        self.update(|g, cx| g.trash(ids, cx));
+        self.wait_until_gone(gone);
+    }
+
+    pub fn wait_until_gone(&mut self, ids: &[uuid::Uuid]) {
+        let gallery = self.gallery.clone();
+        self.app.until("the items to leave", |cx| {
+            gallery
+                .read(cx)
+                .shown()
+                .iter()
+                .all(|i| !ids.contains(&i.id))
+        });
+        self.app.settle();
+    }
+
+    pub fn mouse(&mut self, event: impl gpui::InputEvent) {
+        let handle = self.app.window.into();
+        let event = event.to_platform_input();
+        self.app
+            .cx
+            .update_window(handle, |_, window, cx| {
+                window.dispatch_event(event, cx);
+            })
+            .unwrap();
+        self.app.settle();
+        self.draw();
     }
 
     pub fn wait_for_thumbnails(&mut self, at_least: usize) {

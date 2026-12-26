@@ -239,7 +239,6 @@ impl Gallery {
         if !self.deleting.remove(&event.record.id) {
             return;
         }
-        self.send_deletes(cx);
         if let Err(failure) = &event.result {
             self.error = Some(fl!(
                 "gallery-error-delete-share",

@@ -39,6 +39,11 @@ impl Gallery {
         self.preview.as_ref().map(|p| p.id)
     }
 
+    /// The large picture has loaded.
+    pub fn preview_ready(&self) -> bool {
+        matches!(&self.preview, Some(p) if matches!(p.picture, Thumb::Ready(_)))
+    }
+
     pub fn toggle_preview(&mut self, cx: &mut Context<Self>) {
         if self.preview.is_some() {
             return self.close_preview(cx);

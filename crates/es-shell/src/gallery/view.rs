@@ -22,7 +22,7 @@ use gpui_component::{
 };
 use std::any::Any;
 use std::cell::Cell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -54,8 +54,6 @@ pub struct Gallery {
     pub(super) category: Category,
     /// Links whose delete has been sent and not yet answered.
     pub(super) deleting: HashSet<String>,
-    /// Of those, the ones waiting for their turn.
-    pub(super) delete_queue: VecDeque<es_model::ShareRecord>,
     /// Items on their way to the Trash.
     pub(super) trashing: HashSet<Uuid>,
     pub(super) sort: SortOrder,
@@ -137,7 +135,6 @@ impl Gallery {
             section: Section::default(),
             category: Category::All,
             deleting: HashSet::new(),
-            delete_queue: VecDeque::new(),
             trashing: HashSet::new(),
             sort,
             view,
@@ -318,6 +315,9 @@ impl Gallery {
     }
 
     fn rescan(&mut self, cx: &mut Context<Self>) {
+        if let Err(error) = self.history.update(cx, |h, cx| h.rescan(cx)) {
+            tracing::warn!(%error, "history");
+        }
         self.sync(cx);
     }
 

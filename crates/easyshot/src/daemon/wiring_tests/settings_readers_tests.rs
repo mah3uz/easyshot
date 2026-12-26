@@ -107,6 +107,16 @@ const READERS: &[(&str, &str, &str)] = &[
         "item_size",
     ),
     (
+        "gallery.sort",
+        "crates/es-shell/src/gallery/view.rs",
+        "gallery.sort",
+    ),
+    (
+        "gallery.view",
+        "crates/es-shell/src/gallery/view.rs",
+        "gallery.view",
+    ),
+    (
         "overlay.actions.copy",
         "crates/es-overlays/src/deck/layout.rs",
         "actions.copy",

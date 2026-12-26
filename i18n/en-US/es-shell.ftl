@@ -606,7 +606,6 @@ gallery-remove-expired-title =
 gallery-remove-expired-message = They no longer open for anyone. Local files stay on your computer.
 gallery-remove-expired-confirm = Remove Links
 gallery-deleting = Deleting…
-gallery-banner-error = { $error } Refresh to review remaining items; local files already moved can be restored from Trash.
 gallery-error-missing = This file was moved or deleted. Refresh the gallery.
 gallery-error-open-link = Couldn’t open the link. Try again or copy it.
 gallery-error-copy-link = Couldn’t copy the link. Try again.

@@ -101,6 +101,8 @@ fn each_sort_order_orders_the_items_it_names() {
 #[test]
 fn arrow_keys_move_by_one_cell_and_by_one_grid_row() {
     let mut rig = rig();
+    rig.update(|g, cx| g.set_sort(SortOrder::Name, cx));
+    rig.draw();
     let columns = rig.read(|g| g.columns());
     assert_eq!(columns, 5, "1080 px window, 210 px sidebar, 96 px previews");
     let at = |rig: &mut Rig| rig.read(|g| g.selected_index());
@@ -139,7 +141,7 @@ fn an_unsaved_recording_is_a_video_with_its_duration_and_trashing_it_takes_its_f
     assert_eq!(unsaved.duration_secs, Some(75.));
     let folder = unsaved.project.clone().unwrap();
 
-    rig.update(|g, cx| g.trash(unsaved.id, cx)).unwrap();
+    rig.trash(&[unsaved.id]);
 
     assert_eq!(*rig.files.trashed.lock().unwrap(), vec![folder]);
     assert_eq!(rig.read(|g| g.count(Category::Videos)), VIDEOS - 1);
@@ -198,7 +200,7 @@ fn the_first_frame_comes_from_ffmpeg_through_the_runner_and_a_missing_ffmpeg_giv
 }
 
 #[test]
-fn enter_opens_and_edit_hands_the_file_to_the_app() {
+fn enter_does_what_a_double_click_does_and_a_video_is_never_edited_as_an_image() {
     let mut rig = rig();
     let seen: Rc<RefCell<Vec<GalleryEvent>>> = Rc::default();
     let (sink, gallery) = (seen.clone(), rig.gallery.clone());
@@ -223,7 +225,7 @@ fn enter_opens_and_edit_hands_the_file_to_the_app() {
     assert_eq!(
         *seen.borrow(),
         vec![
-            GalleryEvent::Open(first.file.clone()),
+            GalleryEvent::Edit(first.file.clone()),
             GalleryEvent::Edit(first.file)
         ],
         "a video is not opened in the image editor"
@@ -260,7 +262,7 @@ fn trash_moves_the_capture_its_sidecar_and_base_and_drops_the_entry() {
     );
     assert!(item.file.exists() && sidecar.exists() && base.exists());
 
-    rig.update(|g, cx| g.trash(item.id, cx)).unwrap();
+    rig.trash(&[item.id]);
 
     assert_eq!(
         *rig.files.trashed.lock().unwrap(),

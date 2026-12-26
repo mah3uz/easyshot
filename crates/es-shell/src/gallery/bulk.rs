@@ -14,9 +14,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use uuid::Uuid;
 
-/// Cloud deletes sent at a time; each holds a connection of its own.
-const DELETES_AT_ONCE: usize = 4;
-
 pub(super) struct Ask {
     pub title: String,
     pub body: String,
@@ -341,9 +338,12 @@ impl Gallery {
         );
     }
 
-    /// Live links are deleted where they are stored, a few at a time; expired ones only leave the list.
+    /// Live links are deleted where they are stored; expired ones only leave the list.
     pub fn delete_shares(&mut self, ids: &[Uuid], cx: &mut Context<Self>) {
-        let mut expired = Vec::new();
+        let Some(shares) = self.shares.clone() else {
+            return;
+        };
+        let (mut expired, mut live) = (Vec::new(), Vec::new());
         for id in ids {
             let offered = self.share_actions(*id);
             let Some(record) = self.share_of(*id).cloned() else {
@@ -354,28 +354,14 @@ impl Gallery {
             } else if offered.contains(&ShareAction::Delete)
                 && self.deleting.insert(record.id.clone())
             {
-                self.delete_queue.push_back(record);
+                live.push(record);
             }
         }
-        if let Some(shares) = self.shares.clone() {
-            shares.update(cx, |s, cx| {
-                expired.iter().for_each(|id| s.forget(id, cx));
-            });
-        }
-        self.send_deletes(cx);
+        shares.update(cx, |s, cx| {
+            expired.iter().for_each(|id| s.forget(id, cx));
+            live.into_iter().for_each(|record| s.delete(record, cx));
+        });
         cx.notify();
-    }
-
-    pub(super) fn send_deletes(&mut self, cx: &mut Context<Self>) {
-        let Some(shares) = self.shares.clone() else {
-            return;
-        };
-        while self.deleting.len().saturating_sub(self.delete_queue.len()) < DELETES_AT_ONCE {
-            let Some(record) = self.delete_queue.pop_front() else {
-                return;
-            };
-            shares.update(cx, |s, cx| s.delete(record, cx));
-        }
     }
 
     fn picked_files(&mut self, cx: &mut Context<Self>) -> Vec<Item> {
