@@ -2088,11 +2088,15 @@ dependencies = [
 name = "es-compose"
 version = "0.4.0"
 dependencies = [
+ "es-anno",
  "es-geom",
  "es-model",
  "es-render",
  "es-text",
+ "futures",
+ "tempfile",
  "thiserror 2.0.21",
+ "tiny-skia 0.12.0",
  "tracing",
  "wgpu",
 ]
