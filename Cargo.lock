@@ -2408,6 +2408,7 @@ version = "0.4.0"
 dependencies = [
  "es-geom",
  "es-model",
+ "es-render",
  "serde_json",
  "thiserror 2.0.21",
 ]

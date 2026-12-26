@@ -1,4 +1,5 @@
 mod clips;
+pub mod motion;
 mod time_map;
 
 pub use clips::{

@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 es-geom.workspace = true
 es-model.workspace = true
+es-render.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

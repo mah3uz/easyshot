@@ -130,7 +130,7 @@ Layer 1  pure compute
   es-render    tiny-skia DrawList painter, effects, beautify composer, image ops, export → es-geom, es-model, es-anno, es-text
   es-scroll    scroll stitching on plain BGRA frames                                     → es-geom
   es-ocr       tesseract runner, QR (rxing), smart-redaction rules                       → es-geom
-  es-studio    video editing without IO: the source moment each output frame shows, edits → es-geom, es-model
+  es-studio    video editing without IO: the source moment each output frame shows, edits, motion → es-geom, es-model, es-render
 Layer 2  IO and system mechanisms — no GPUI
   es-store     the only writer of every file: atomic writes, config (toml_edit), state,
                history index, deck staging, presets, sidecar, retention, naming,
