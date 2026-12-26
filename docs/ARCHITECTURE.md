@@ -143,6 +143,7 @@ Layer 2  IO and system mechanisms — no GPUI
   es-record    recorder providers, the window recorder (GStreamer), audio devices, input streams, project folder, clip export        → es-store, es-model, es-protocol, es-geom
   es-compose   draws one frame of an edited video from a FramePlan, with wgpu            → es-geom, es-model, es-text, es-render
   es-media     decoding, exact seeking and facts about a video file (GStreamer)          → es-model
+  es-whisper   speech to text with whisper.cpp in a child process: engine, worker, client → es-model
   es-backend   capability traits, Caps, the provider registry, compositor modules,
                test-mode decorators, doctor report                                       → es-wayland, es-desktop, es-record, es-protocol, es-geom, es-model
 Layer 3  GPUI
@@ -157,7 +158,7 @@ Layer 3  GPUI
   es-testkit   dev-only: shared headless-window test helper; never a normal dependency  → gpui, es-geom
 ```
 
-The app does not use es-studio, es-compose or es-media.
+The app does not use es-studio, es-compose, es-media or es-whisper.
 
 Layer-3 crates may depend on any layer 0–2 crate; the arrows list only the layer-3 edges.
 

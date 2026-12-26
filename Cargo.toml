@@ -28,6 +28,7 @@ es-desktop = { path = "crates/es-desktop" }
 es-record = { path = "crates/es-record" }
 es-compose = { path = "crates/es-compose" }
 es-media = { path = "crates/es-media" }
+es-whisper = { path = "crates/es-whisper" }
 es-backend = { path = "crates/es-backend" }
 es-ui = { path = "crates/es-ui" }
 es-app = { path = "crates/es-app" }
@@ -80,6 +81,7 @@ xkbcommon = { version = "0.8", default-features = false }
 gstreamer = "0.25"
 gstreamer-app = "0.25"
 gstreamer-video = "0.25"
+whisper-rs = "=0.16.0"
 
 # runtime, data, utilities
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "process", "fs"] }
@@ -98,6 +100,7 @@ sha1 = "0.11"
 sha2 = "0.11"
 hmac = "0.13"
 getrandom = "0.4"
+num_cpus = "1"
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
 time = { version = "0.3", features = ["serde", "formatting", "parsing", "macros"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -132,6 +135,7 @@ todo = "warn"
 [patch.crates-io]
 gpui-pre = { path = "vendor/gpui-pre" }
 gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
+whisper-rs-sys = { path = "vendor/whisper-rs-sys" }
 
 # Full debug info in every GPUI-sized test binary filled hundreds of GB; `--profile dbg` restores it.
 [profile.dev]

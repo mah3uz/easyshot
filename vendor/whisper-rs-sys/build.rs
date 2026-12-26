@@ -1,4 +1,5 @@
 #![allow(clippy::uninlined_format_args)]
+#![allow(unused_mut)]
 
 extern crate bindgen;
 extern crate semver;
@@ -283,6 +284,14 @@ fn main() {
         let is_cmake_flag = key.starts_with("CMAKE_");
         if is_whisper_flag || is_ggml_flag || is_cmake_flag {
             config.define(&key, &value);
+        }
+    }
+
+    // Unset, these follow the machine it is built on, and SOURCE_DATE_EPOCH, which package builds export, turns AVX2 off.
+    config.define("GGML_NATIVE", "OFF");
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
+        for set in ["SSE42", "AVX", "AVX2", "BMI2", "FMA", "F16C"] {
+            config.define(format!("GGML_{set}"), "ON");
         }
     }
 

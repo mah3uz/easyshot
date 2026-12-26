@@ -1,0 +1,22 @@
+[package]
+name = "es-whisper"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+es-model.workspace = true
+num_cpus.workspace = true
+rustix = { workspace = true, features = ["process", "stdio"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+whisper-rs.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

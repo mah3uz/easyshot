@@ -7711,8 +7711,12 @@ int whisper_full_with_state(
                 const int n_segments = state->result_all.size() - n_segments_before;
                 if (ctx->params.dtw_token_timestamps && n_segments) {
                     const int n_frames = std::min(std::min(WHISPER_CHUNK_SIZE * 100, seek_delta), seek_end - seek);
-                    whisper_exp_compute_token_level_timestamps_dtw(
-                            ctx, state, params, result_all.size() - n_segments, n_segments, seek, n_frames, 7, params.n_threads);
+                    const int medfilt_width = 7;
+                    // The median filter aborts the process on a window it does not fit in; those tokens keep t_dtw = -1.
+                    if (n_frames/2 > medfilt_width) {
+                        whisper_exp_compute_token_level_timestamps_dtw(
+                                ctx, state, params, result_all.size() - n_segments, n_segments, seek, n_frames, medfilt_width, params.n_threads);
+                    }
                     if (params.new_segment_callback) {
                         for (int seg = (int) result_all.size() - n_segments; seg < n_segments; seg++) {
                             params.new_segment_callback(ctx, state, seg, params.new_segment_callback_user_data);
