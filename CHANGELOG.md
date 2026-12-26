@@ -2,8 +2,21 @@
 
 ## Unreleased
 
+### New
+
+- The gallery selects several items: Ctrl+click, Shift+click, checkboxes, a dragged box, Shift+arrows and Ctrl+A.
+- Copy, save to a folder, show in the file manager or delete everything selected at once, from the toolbar, the menu or the keys.
+- Delete All in the gallery's More menu, for what the view shows; Remove Expired Links and Delete All for cloud shares.
+- Drag items out of the gallery into other apps.
+- Space previews an item in the gallery, and the arrow keys go through the rest.
+- F2 renames a screenshot in the gallery.
+
 ### Improvements
 
+- Deleting one item in the gallery no longer asks: it goes to the Trash and you can undo it. Several ask once, with one Undo for all.
+- The gallery groups items by day and month, shows sizes and dimensions, sorts by size and remembers its view and order.
+- The gallery updates by itself when files in its folders change.
+- Enter in the gallery does what a double-click does, and Space previews instead of opening.
 - Captures over the history limit move to the Trash instead of being erased.
 
 ## 0.3.1 - 2026-12-06T22:19:39+06:00

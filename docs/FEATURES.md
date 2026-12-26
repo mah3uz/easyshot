@@ -216,12 +216,23 @@ More in the manual: [The editor](MANUAL.md#the-editor) and [Editor keys](MANUAL.
 - Sizes the gallery's previews with a toolbar slider, Ctrl+scroll, Ctrl+plus and Ctrl+minus (Ctrl+0 resets), and remembers the size.
 - Shows each item's file extension after its name in the gallery, in a quieter colour.
 - Opens a screenshot in the editor and a video in the trim viewer when you double-click it in the gallery.
-- Keeps 100 history entries by default.
+- Selects several gallery items with Ctrl+click, Shift+click, checkboxes, a dragged box, Shift+arrows or Ctrl+A.
+- Copies, saves to a folder, shows in the file manager or deletes everything selected at once.
+- Moves deleted items to the Trash with Undo, asks once before deleting several, and has Delete All for what the view shows.
+- Drags gallery items out into other apps as files.
+- Previews an item with Space, and goes through the others with the arrow keys.
+- Renames a screenshot in the gallery with F2.
+- Groups the gallery by day and month when sorted by date.
+- Shows size and dimensions in the gallery's list view, sorts by size, and gives the total size.
+- Remembers the gallery's view and sort order.
+- Updates the gallery when files in its folders change.
+- Keeps 100 history entries by default, and moves older captures to the Trash.
 - Lists recordings in the gallery under Videos and All Media: unsaved ones, saved ones and trim exports, each with a first-frame thumbnail, a play badge and its length when known.
 - Opens a video from the gallery or the tray in the trim viewer.
 - Shows and trashes a video from the gallery as it does a screenshot.
 - Marks shared items in the gallery with a cloud and when the link expires (or its bucket, or Expired), with Copy Link, Open Link, Copy File Link and Delete Cloud Share in the item's menu, and Remove for an expired link.
 - Lists every link you shared under Cloud Shares in the gallery, newest first, even after its file is gone.
+- Deletes several cloud shares at once and removes all expired links.
 - Lists the tray's recent recordings from the same videos and updates them after a save, an export or a trash.
 
 More in the manual: [The Home window](MANUAL.md#the-home-window) and [History and gallery](MANUAL.md#history-and-gallery).

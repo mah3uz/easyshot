@@ -397,3 +397,12 @@ choice, which hides the duration and cannot warn about a clip that is too long.
     the portal's own dialog instead of the window easyshot's picker chose; skipping that
     dialog needs a custom picker set in xdg-desktop-portal-hyprland's config, which changes
     screen sharing for every app and works only on Hyprland.
+40. **The gallery deletes to the Trash with Undo, and asks only for several** (2026-12-26):
+    one item goes at once, because Undo and the Trash both bring it back; several ask once,
+    with the count and size. Cloud deletes always ask, since nothing brings a link back.
+    After a delete nothing is selected and a held Delete key does nothing, so one key press
+    never takes the next item. Captures over the history limit go to the Trash too. A search
+    or category drops hidden items from the selection, so an action never reaches an item out
+    of sight. Rename changes the name shown and not the file, which other files and links
+    refer to. Rejected: a question before every delete; folders, tags and favourites, which
+    the desktop's file manager and Save to Folder cover.

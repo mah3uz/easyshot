@@ -294,6 +294,7 @@ easyshot record stop     # stop; the recording lands as a deck card" />
         <!-- 9 -->
         <HowStep :n="9" id="settings" title="Settings and files">
           <p>Easyshot in your app menu, or <code>easyshot</code> on its own, opens the Home window: your media gallery and Settings, one tab each. The tray's Settings item and <code>easyshot settings</code> open it on Settings. Every change applies at once. You can also edit <code>config.toml</code> by hand: easyshot watches it and applies changes live.</p>
+          <p>In the gallery, select several items with Ctrl+click, Shift+click, their checkboxes or a box you drag, then copy them, save them to a folder or delete them from the toolbar, or drag them into another app. Space previews an item and the arrow keys go through the rest. What you delete goes to the Trash, with an <strong>Undo</strong>. <strong>Delete All</strong> in the More menu clears what the view shows.</p>
           <Callout>AI agents and scripts can use <code>easyshot agent</code> to capture, read text, record and annotate. Step 10, <a href="#agents" class="text-accent underline">Use it from an AI agent</a>, sets it up.</Callout>
           <dl class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
             <div v-for="f in files" :key="f[0]" class="grid gap-1 px-4 py-3 sm:grid-cols-[200px_1fr]">

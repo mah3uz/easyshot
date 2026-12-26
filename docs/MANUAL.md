@@ -473,7 +473,67 @@ In the icon view, the slider in the toolbar sets the preview size, from 64 to 25
 largest shows two previews a row in a window of the default width. Ctrl+scroll over the grid
 changes it too, as do Ctrl+plus and Ctrl+minus, and Ctrl+0 goes back to the default of 96. The
 size is remembered in `config.toml` as `item_size` under `[gallery]`. The list view keeps its
-small icons.
+small icons. The gallery also remembers the view and the sort order, as `view` and `sort` in the
+same place.
+
+Sorted by date, items are grouped under Today, Yesterday, Past Week and then by month. The list
+view has columns for the date, the size, the dimensions of screenshots and the kind; press a
+column to sort by it and again to reverse it. The dimensions column is left out in a narrow
+window, and it cannot be sorted by. The status bar shows how many items there are and their
+total size. The gallery updates on its own when files are added to or removed from its folders.
+
+### Selecting
+
+- Click an item to select it. Ctrl+click adds or removes one, Shift+click selects everything
+  up to it, and Ctrl+Shift+click adds that range to the selection.
+- Each item has a checkbox: it shows under the pointer, and on every item once something is
+  selected. The box at the top of the list view selects everything or nothing.
+- Drag from an empty spot, or from the columns at the right of the list, to draw a box over
+  the items you want; hold it at the top or bottom edge to scroll. Hold Ctrl or Shift to keep
+  what is already selected.
+- Ctrl+A selects everything shown, and Escape or a click on an empty spot clears the selection.
+- A search or another category lets go of the items it hides.
+
+With two or more items selected, the toolbar shows how many and their size, with buttons for
+Copy, Save to Folder, Show in Folder, Delete and Clear. A right-click on a selected item acts on
+the whole selection; on any other item it selects that one first.
+
+### Keys
+
+| Key | What it does |
+| --- | --- |
+| Arrows, Page Up, Page Down, Home, End | Move the selection |
+| Shift with those | Extend the selection |
+| Ctrl with those, then Ctrl+Space | Move without selecting, then add or remove the item |
+| Enter | Same as a double-click |
+| Space | Preview, or close the preview |
+| Ctrl+A, Ctrl+C | Select all, copy |
+| F2 | Rename a screenshot |
+| Delete | Move to Trash |
+| Escape | Close the preview, then clear the selection |
+
+### Preview, copy, save and rename
+
+Space shows the item large over the others, and the arrow keys go through the rest. A video
+shows its first frame.
+
+Copy puts the files on the clipboard, to paste in a file manager or a chat; one PNG screenshot
+is copied as an image too. Save to Folder… asks for a folder and puts copies there under the
+names the gallery shows; it never overwrites a file, and numbers the copy instead. You can also
+drag items out of the window into another app: a selected item takes the whole selection along.
+
+Rename changes the name the gallery shows for a screenshot, and the name its saved copies get.
+The file in the library keeps its own name. Videos cannot be renamed.
+
+### Deleting
+
+Delete moves one item to your desktop's Trash at once, with its edits, and a message offers
+Undo. For several items it asks once, with the number and total size, and one Undo brings them
+all back. **Delete All…**, in the toolbar's More menu, takes everything the view shows: with a
+search or a category on, only what that shows. If an item cannot be moved, it stays, still
+selected, and a banner says why; the others go. Links you shared stay online.
+
+### Opening
 
 Double-clicking a screenshot opens it in the editor and double-clicking a video opens the trim
 viewer; the item menu's Open opens a screenshot in your default image viewer.
@@ -715,7 +775,7 @@ Right-click the item, or use its actions button, for the link:
 
 An expired link offers only **Remove Expired Link**, which drops it from the list without contacting the service. Anyone else opening an expired or deleted link sees a plain "Page not found".
 
-**Cloud Shares** in the sidebar lists every link you have made, live and expired, newest first, under All Media, Screenshots and Videos. It keeps a link even when its file has been moved or deleted: the item shows a plain placeholder with the link's title, and Open, Edit and Show in Folder are greyed out. Delete in the Cloud Shares view deletes the selected link (asking first) or removes an expired one. The gallery updates on its own when a share finishes, expires or is deleted.
+**Cloud Shares** in the sidebar lists every link you have made, live and expired, newest first, under All Media, Screenshots and Videos. It keeps a link even when its file has been moved or deleted: the item shows a plain placeholder with the link's title, and Open, Edit and Show in Folder are greyed out. Delete in the Cloud Shares view deletes the selected link (asking first) or removes an expired one. With several selected it asks once for all of them, and Copy copies their page links, one per line. The toolbar's More menu has **Remove Expired Links…** and **Delete All…**, which both ask first; a deleted link cannot be brought back. The gallery updates on its own when a share finishes, expires or is deleted.
 
 ### From the command line
 
