@@ -282,3 +282,76 @@ fn a_handle_wins_over_a_shape_under_it() {
     assert!(close(frame(&ed, ri), (100.0, 100.0, 300.0, 150.0, 0.0)));
     assert!(close(frame(&ed, oi), (280.0, 180.0, 100.0, 100.0, 0.0)));
 }
+
+fn boxed_text(x: f64, y: f64) -> es_model::AnnoShape {
+    let mut t = text(x, y, "hello");
+    if let ShapeKind::Text(p) = &mut t.kind {
+        p.fill = Some(es_model::Swatch::default());
+    }
+    t
+}
+
+#[test]
+fn a_text_box_is_selected_and_clicked_by_its_box_not_only_its_letters() {
+    let (plain, boxed) = (text(300.0, 300.0, "hello"), boxed_text(100.0, 100.0));
+    let (plain_id, id) = (plain.id, boxed.id);
+    let mut ed = editor(vec![plain, boxed], vec![]);
+    let props = text_props(&ed, id);
+    let (size, pad) = (ed.doc().measure_text(&props), props.padding);
+    select(&mut ed, &[id]);
+    let b = ed.selection_bounds().unwrap().bbox;
+    assert_eq!((b.x, b.y), (-pad, -pad));
+    assert_eq!(
+        (b.w, b.h),
+        (size.width + 2.0 * pad, size.height + 2.0 * pad)
+    );
+    select(&mut ed, &[plain_id]);
+    let b = ed.selection_bounds().unwrap().bbox;
+    assert_eq!(
+        (b.x, b.y),
+        (0.0, 0.0),
+        "no box is drawn, so none is selected"
+    );
+}
+
+#[test]
+fn resizing_a_text_box_keeps_the_opposite_corner_still() {
+    for (corner, opposite) in [(0, 2), (1, 3), (2, 0), (3, 1)] {
+        for rotation in [0.0, 0.6] {
+            let mut t = boxed_text(300.0, 300.0);
+            t.rotation = rotation;
+            let id = t.id;
+            let mut ed = editor(vec![t], vec![]);
+            select(&mut ed, &[id]);
+            let before = ed.selection_bounds().unwrap();
+            let corners = before.page_corners();
+            let (from, still) = (corners[corner], corners[opposite]);
+            let to = PVec::add(from, PVec::mul(PVec::sub(from, still), 0.5));
+            drag(&mut ed, pv(from), pv(to));
+            let after = ed.selection_bounds().unwrap().page_corners();
+            assert!(
+                PVec::dist(after[opposite], still) < 1e-6,
+                "corner {corner} at {rotation}: {:?} moved from {still:?}",
+                after[opposite]
+            );
+            let width = |c: [PVec; 4]| PVec::dist(c[0], c[1]);
+            assert!(width(after) > width(corners) * 1.4, "the box grew");
+        }
+    }
+}
+
+#[test]
+fn a_text_box_side_handle_sets_the_width_of_the_box_from_its_top() {
+    let t = boxed_text(300.0, 300.0);
+    let id = t.id;
+    let mut ed = editor(vec![t], vec![]);
+    select(&mut ed, &[id]);
+    let size = ed.doc().measure_text(&text_props(&ed, id));
+    let c = ed.selection_bounds().unwrap().page_corners();
+    let right = PVec::new(c[1].x, (c[1].y + c[2].y) / 2.0);
+    drag(&mut ed, pv(right), at(right.x + 40.0, right.y));
+    let after = ed.selection_bounds().unwrap().page_corners();
+    assert!(PVec::dist(after[0], c[0]) < 1e-6);
+    let wrapped = text_props(&ed, id);
+    assert!((wrapped.w - size.width - 40.0).abs() < 1e-6);
+}

@@ -52,9 +52,13 @@ impl PlayerWindow {
             });
             self.volumes = Some([a, b]);
         }
-        self.volumes
-            .as_ref()
-            .map(|v| [v[0].0.clone(), v[1].0.clone()])
+        let volumes = self.volumes.as_ref()?;
+        let shown = levels(&self.options);
+        Some([0, 1].map(|track| {
+            let slider = volumes[track].0.clone();
+            slider.update(cx, |s, cx| s.set_value(shown[track], window, cx));
+            slider
+        }))
     }
 
     pub(super) fn apply_volumes(&self) {

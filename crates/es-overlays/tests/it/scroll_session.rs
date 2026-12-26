@@ -191,8 +191,8 @@ fn auto_scroll_runs_to_the_end_of_the_page_and_stitches_it_exactly() {
     let to_bottom = (1000 - VIEW).div_ceil(45);
     assert_eq!(
         fake.scrolls,
-        to_bottom + 8,
-        "it gives up after eight steps that add nothing"
+        to_bottom + 3,
+        "it stops after three steps that leave the page still"
     );
     assert!(updates.contains(&Update::Auto(true)));
     assert_eq!(heights(&updates).last(), Some(&1000));
@@ -213,7 +213,7 @@ fn auto_scroll_waits_for_a_smooth_scroll_to_start_before_settling() {
     let to_bottom = (1000 - VIEW).div_ceil(45);
     assert_eq!(
         fake.scrolls,
-        to_bottom + 8,
+        to_bottom + 3,
         "every step appended its full shift, none read as a duplicate"
     );
     let h = heights(&updates);

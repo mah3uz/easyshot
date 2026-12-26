@@ -45,11 +45,12 @@ design that has not been run on that compositor. Rows name the compositor and da
 | Scrolling capture of a long web page in Chromium on the maintainer's desktop: manual wheel scrolling and Auto Scroll, region and window modes, the right-edge scrollbar cut off the saved image, the pointer parked on the capture bar between Auto Scroll steps (build 2893cf1) | Hyprland (live) | 2026-11-11 |
 | Sharing a capture from its deck card to easyshot Free, end to end against the deployed share service (`share.easyshot.site`, bucket `easyshot-shares`, media on `m.easyshot.site`; a Cloudflare Worker with the Durable Object ledger): the link copied, the page opened | Hyprland (live) | 2026-11-12 |
 | The gallery's date groups, wrapped names and previews of a library of 109 items; a delete to the Trash and its message with Undo, then still shown at the top of the screen (build 4f538b5) | Hyprland (live) | 2026-12-26 |
+| A binds file in the form easyshot writes for sway, missing when sway starts: after the file is written and `swaymsg reload` runs, Super+Shift+S and Print start their commands (a stand-in `easyshot`, keys from a virtual keyboard) | headless sway 1.12 | 2026-12-26 |
+| The gallery's file management tried by the maintainer, who found it working; which of dragging out, pasting copied files and Save to Folder were tried was not recorded | Hyprland (live) | 2026-12-26 |
 
 Not run live: sharing to your own bucket against a real S3 or R2 bucket; the Secret Service
 keyring path for bucket keys; sharing from the editor, the trim viewer and the CLI; the
-gallery's share actions; in the gallery, pressing Undo, messages inside the window, dragging
-items into another app, pasting copied files and Save to Folder; Copy on a recording card;
+gallery's share actions; Copy on a recording card;
 the share page's full-size view outside headless Chromium (Firefox and Safari have not been
 checked).
 
@@ -385,9 +386,10 @@ as a missing wallpaper. `es_store::wallpapers::read` reads only a regular file o
 - Logging is `tracing` to stderr plus daily rotation keeping 7 files; filter with
   `EASYSHOT_LOG`. Window titles, clipboard contents, OCR text and paths under `$HOME` are
   logged only at `debug`.
-- Recovery journal: after each committed undo entry, debounced 2 s, the editor writes
-  `recovery/<session>.json` atomically (sidecar document, base image path and revision),
-  deleted on save or discard. At startup each journal reopens in the editor.
+- Recovery journal: after each committed undo entry or background change, debounced 2 s, the
+  editor writes `recovery/<session>.json` atomically (sidecar document, base image path and
+  revision), deleted on save or discard. At startup each journal reopens in the editor with
+  the background it holds, never the look for new captures.
   When crop, rotate or flip has changed the base, the journal also references
   `<session>.base-<uuid>.png` with those pixels. It is encoded off the main thread only when
   the base revision changed, written under a new name before the journal that references it,

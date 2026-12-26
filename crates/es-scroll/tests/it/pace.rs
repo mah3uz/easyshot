@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::print_stdout)]
 
-use es_scroll::{AutoScrollStop, Frame, Settle, SettleStep, auto_scroll_step, frame_hash};
+use es_scroll::{AutoScrollStop, Frame, Push, Settle, SettleStep, auto_scroll_step, frame_hash};
 use std::time::Duration;
 
 #[test]
@@ -53,13 +53,31 @@ fn auto_scroll_step_scales_with_area_and_speed() {
 fn auto_scroll_stops_after_eight_failed_steps_in_a_row() {
     let mut s = AutoScrollStop::new();
     for _ in 0..7 {
-        assert!(!s.record(false));
+        assert!(!s.record(Push::NoOverlap));
     }
-    assert!(!s.record(true));
+    assert!(!s.record(Push::Appended(100)));
     for _ in 0..7 {
-        assert!(!s.record(false));
+        assert!(!s.record(Push::NoOverlap));
     }
-    assert!(s.record(false));
+    assert!(s.record(Push::NoOverlap));
+}
+
+#[test]
+fn a_page_that_scrolled_and_then_stays_still_has_ended() {
+    let mut s = AutoScrollStop::new();
+    s.record(Push::Appended(100));
+    assert!(!s.record(Push::Duplicate));
+    assert!(!s.record(Push::Duplicate));
+    assert!(s.record(Push::Duplicate));
+}
+
+#[test]
+fn a_page_that_has_not_moved_yet_gets_every_try() {
+    let mut s = AutoScrollStop::new();
+    for _ in 0..7 {
+        assert!(!s.record(Push::Duplicate), "one click may be too small");
+    }
+    assert!(s.record(Push::Duplicate));
 }
 
 #[test]

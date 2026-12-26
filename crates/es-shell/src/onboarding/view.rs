@@ -28,8 +28,8 @@ use crate::settings::ClipboardSink;
 use crate::strings::fl;
 
 pub const WIDTH: f32 = 760.;
-pub const HEIGHT: f32 = 680.;
-const PAGE_WIDTH: f32 = 520.;
+pub const HEIGHT: f32 = 720.;
+const PAGE_WIDTH: f32 = 560.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -209,6 +209,8 @@ impl Onboarding {
             l: (t.accent.l + 0.12).min(1.),
             ..t.accent
         };
+        // The longest page; a smaller picture keeps its setup line above the footer.
+        let picture = if step == Step::Shortcuts { 56. } else { 88. };
         div()
             .flex()
             .flex_col()
@@ -216,8 +218,8 @@ impl Onboarding {
             .gap(px(14.))
             .child(
                 div()
-                    .size(px(88.))
-                    .rounded(px(24.))
+                    .size(px(picture))
+                    .rounded(px(picture * 3. / 11.))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -227,7 +229,7 @@ impl Onboarding {
                         linear_color_stop(t.accent, 1.),
                     ))
                     .text_color(t.on_accent)
-                    .child(Icon::new(icon).size(px(48.))),
+                    .child(Icon::new(icon).size(px(picture * 6. / 11.))),
             )
             .child(
                 div()
@@ -523,7 +525,7 @@ impl Onboarding {
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(28.))
+            .gap(px(if step == Step::Shortcuts { 20. } else { 28. }))
             .child(self.header(step, t))
             .child(body)
     }
@@ -569,7 +571,11 @@ impl Render for Onboarding {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .pt(px(36.))
+                    .pt(px(if self.step == Step::Shortcuts {
+                        24.
+                    } else {
+                        36.
+                    }))
                     .pb(px(12.))
                     .px(px(40.))
                     .child(

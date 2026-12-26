@@ -360,12 +360,19 @@ impl PlayerWindow {
         cx.notify();
     }
 
+    /// Where the brightness slider stands, once it has been drawn.
+    pub fn shown_brightness(&self, cx: &App) -> Option<f64> {
+        Some(self.brightness.as_ref()?.0.read(cx).value())
+    }
+
     fn ensure_brightness(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<InspectorSlider> {
         if let Some((slider, _)) = &self.brightness {
+            let shown = self.options.brightness;
+            slider.update(cx, |s, cx| s.set_value(shown, window, cx));
             return slider.clone();
         }
         let start = self.options.brightness;

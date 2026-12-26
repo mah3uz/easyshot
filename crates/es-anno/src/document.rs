@@ -441,7 +441,14 @@ impl Document {
             },
             ShapeKind::Text(p) => {
                 let size = self.measure.measure(p);
-                filled_rect(size.width, size.height)
+                let pad = p.box_padding();
+                Arc::new(Polyline2d::rectangle(
+                    -pad,
+                    -pad,
+                    size.width + 2.0 * pad,
+                    size.height + 2.0 * pad,
+                    true,
+                ))
             }
             ShapeKind::Redaction(p) => filled_rect(p.w, p.h),
             ShapeKind::Highlight(p) => filled_rect(p.w, p.h),

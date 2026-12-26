@@ -499,6 +499,9 @@ fn the_panel_previews_the_look_and_remembers_the_choices_at_export() {
         .cx
         .update(|cx| view.update(cx, |p, cx| p.set_options(chosen, cx)));
     assert_eq!(r.read(|p| p.previewed_tone()).unwrap(), (0.2, 1.05, 0.));
+    r.s.app.settle();
+    let shown = r.s.app.cx.update(|cx| view.read(cx).shown_brightness(cx));
+    assert_eq!(shown, Some(0.2), "the slider follows the options");
     r.s.app
         .cx
         .update(|cx| view.update(cx, |p, cx| p.export(cx)));

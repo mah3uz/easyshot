@@ -147,7 +147,7 @@ fn text(doc: &Document, p: &TextProps, cx: &BuildContext) -> Vec<DrawItem> {
     let mut items = Vec::new();
     if !p.text.is_empty() && (p.fill.is_some() || p.border.is_some()) {
         let size = doc.measure_text(p);
-        let pad = p.padding.max(0.0);
+        let pad = p.box_padding();
         let rect = kurbo::RoundedRect::new(
             -pad,
             -pad,

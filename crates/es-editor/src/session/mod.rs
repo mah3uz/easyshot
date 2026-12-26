@@ -142,7 +142,7 @@ impl EditorSession {
         cx.spawn(async move |cx| {
             let (opened, baseline, session, staged, text) = loading.await?;
             Ok(cx.update(|cx| {
-                let this = Self::with_style_paths(opened, Arc::new(text), style_paths, cx);
+                let this = Self::build(opened, Arc::new(text), style_paths, cx);
                 this.io.update(cx, |io, cx| {
                     io.adopt_recovery(session, baseline, staged, cx)
                 });
@@ -166,8 +166,19 @@ impl EditorSession {
         let services = cx.try_global::<Services>();
         let paths = services.map(|s| s.stores.paths.clone());
         let config = services.map(|s| s.settings.read(cx).config().clone());
-        look::distrust_wallpaper(&mut opened.document, paths.as_ref());
         look::opening_look(&mut opened.document, paths.as_ref(), config.as_deref());
+        Self::build(opened, text, style_paths, cx)
+    }
+
+    /// Opens the document with the look it has, even when that is none.
+    fn build(
+        mut opened: Opened,
+        text: Arc<BundledText>,
+        style_paths: Option<es_store::Paths>,
+        cx: &mut App,
+    ) -> Self {
+        let paths = cx.try_global::<Services>().map(|s| s.stores.paths.clone());
+        look::distrust_wallpaper(&mut opened.document, paths.as_ref());
         let doc = cx.new(|_| DocModel::new(opened, text, &style::saved(style_paths.as_ref())));
         let viewport = cx.new(|cx| ViewportModel::new(doc.clone(), cx));
         let io = cx.new(|cx| EditorIo::new(doc.clone(), cx));

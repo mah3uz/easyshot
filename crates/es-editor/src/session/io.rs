@@ -149,7 +149,7 @@ impl EditorIo {
             )
         };
         let events = cx.subscribe(&doc, |this, _, event: &DocEvent, cx| {
-            if *event == DocEvent::UndoChanged {
+            if matches!(event, DocEvent::UndoChanged | DocEvent::BackgroundChanged) {
                 this.schedule_journal(cx);
             }
         });
@@ -266,11 +266,13 @@ impl EditorIo {
             .committed
             .clone()
             .unwrap_or_else(|| d.display().clone());
+        let mut document = d.editor().doc().model().clone();
+        document.background = d.background().clone();
         let entry = Entry {
             base_image: es_store::reopen(&current).source,
             display: current,
             base_revision: d.base_revision(),
-            document: d.editor().doc().model().clone(),
+            document,
             staged_base: None,
         };
         let edited = (!self.base_on_disk(d)).then(|| d.base().clone());

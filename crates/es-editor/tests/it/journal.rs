@@ -281,3 +281,33 @@ fn a_staged_write_overtaken_by_a_newer_write_or_a_removal_never_lands() {
     );
     assert!(journal::staged_files(&paths, "s").is_empty());
 }
+
+fn set_look(f: &mut Fixture, look: es_model::BackgroundSettings) {
+    let model = f
+        .editor
+        .read_with(&f.app.cx, |w, _| w.session().unwrap().look.clone());
+    f.app
+        .cx
+        .update(|cx| model.update(cx, |l, cx| l.set(look, cx)));
+    f.app.settle();
+}
+
+#[test]
+fn a_background_change_alone_survives_a_crash() {
+    let mut f = launch();
+    let look = es_model::BackgroundSettings {
+        padding: 0.21,
+        corner_radius: 0.05,
+        ..Default::default()
+    };
+    set_look(&mut f, look.clone());
+    f.wait(DELAY);
+    let (path, _) = the_journal(&f);
+    let s = reopen(&mut f, path);
+    let restored = s.doc.read_with(&f.app.cx, |d, _| d.background().clone());
+    assert_eq!(restored, look);
+    assert!(
+        s.io.read_with(&f.app.cx, |io, cx| io.is_dirty(cx)),
+        "the change is still unsaved"
+    );
+}

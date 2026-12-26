@@ -317,7 +317,7 @@ pub fn run(
                 "scroll capture auto step"
             );
             pace.observe(push);
-            if push != Push::Full && stop.record(matches!(push, Push::Appended(_))) {
+            if push != Push::Full && stop.record(push) {
                 return session.finish_with(src);
             }
             push

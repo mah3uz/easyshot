@@ -18,10 +18,14 @@
 - The gallery updates by itself when files in its folders change.
 - Enter in the gallery does what a double-click does, and Space previews instead of opening.
 - Captures over the history limit move to the Trash instead of being erased.
+- Auto Scroll stops sooner at the end of a page.
+- The Shortcuts step of the first-run setup shows the line for your compositor config without scrolling.
 
 ### Bug fixes
 
 - A name that wraps in the gallery's icon view no longer leaves a gap before its extension, and breaks between its parts, not inside a number.
+- A background you changed but had not saved comes back after a crash.
+- Text with a fill or border is selected, clicked and resized by its whole box, not only its letters.
 
 ## 0.3.1 - 2026-12-06T22:19:39+06:00
 

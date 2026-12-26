@@ -14,6 +14,7 @@ pub enum DocEvent {
     SelectionChanged,
     ToolChanged,
     UndoChanged,
+    BackgroundChanged,
     TextEditing(Option<ShapeId>),
 }
 
@@ -107,6 +108,7 @@ impl DocModel {
         cx: &mut Context<Self>,
     ) {
         self.background = background;
+        cx.emit(DocEvent::BackgroundChanged);
         cx.notify();
     }
 

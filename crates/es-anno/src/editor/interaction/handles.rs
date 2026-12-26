@@ -102,6 +102,8 @@ struct Scale {
     anchor: PVec,
     selection: Mat,
     width_only: bool,
+    /// Which of the selection's axes the handle moves along.
+    moves: (bool, bool),
 }
 
 /// A negative scale puts the box on the other side of its scaled origin, along the shape's axes.
@@ -117,6 +119,16 @@ fn scaled(shape: &AnnoShape, k: &Scale, measure: impl Fn(&TextProps) -> Size) ->
     let (c, s) = (r.cos().abs(), r.sin().abs());
     let (sx, sy) = (k.x * c + k.y * s, k.y * c + k.x * s);
     let mean = (sx.abs() + sy.abs()) / 2.0;
+    if let ShapeKind::Text(p) = &shape.kind
+        && p.box_padding() > 0.0
+    {
+        let moves = if c >= s {
+            k.moves
+        } else {
+            (k.moves.1, k.moves.0)
+        };
+        return scaled_text_box(shape, p, k, (sx, sy), moves, measure);
+    }
     let mut next = shape.clone();
     let extent = match &mut next.kind {
         ShapeKind::Geo(p) => {
@@ -174,6 +186,53 @@ fn scaled(shape: &AnnoShape, k: &Scale, measure: impl Fn(&TextProps) -> Size) ->
     });
     let page = PVec::add(k.selection.apply_to_point(origin), linear(own, flip));
     (next.x, next.y) = (page.x, page.y);
+    next
+}
+
+/// The padding does not scale with the type, so the new box is placed by the point that must stay still.
+fn scaled_text_box(
+    shape: &AnnoShape,
+    p: &TextProps,
+    k: &Scale,
+    (sx, sy): (f64, f64),
+    moves: (bool, bool),
+    measure: impl Fn(&TextProps) -> Size,
+) -> AnnoShape {
+    let pad = p.box_padding();
+    let outer = |s: Size| (s.width + 2.0 * pad, s.height + 2.0 * pad);
+    let size = measure(p);
+    let (w, h) = outer(size);
+    let mut props = p.clone();
+    if k.width_only {
+        props.w = ((w * sx).abs() - 2.0 * pad).max(MIN_TEXT_WIDTH);
+        props.auto_size = false;
+    } else {
+        let mean = (sx.abs() + sy.abs()) / 2.0;
+        let grown = ((w * mean - 2.0 * pad) / size.width.max(MIN_BOX)).max(0.0);
+        props.font_size = (p.font_size * grown).max(MIN_FONT_SIZE);
+        if !p.auto_size {
+            props.w = (p.w * grown).max(MIN_TEXT_WIDTH);
+        }
+    }
+    let (new_w, new_h) = outer(measure(&props));
+    let own = page_transform(shape);
+    let still = own
+        .inverse()
+        .apply_to_point(k.selection.apply_to_point(k.anchor));
+    let edge = |moves: bool, still: f64, old: f64, new: f64, scale: f64| {
+        if !moves {
+            return -pad;
+        }
+        let signed = if scale < 0.0 { -new } else { new };
+        still - (still + pad) / old * signed + signed.min(0.0)
+    };
+    let origin = own.apply_to_point(PVec::new(
+        edge(moves.0, still.x, w, new_w, sx) + pad,
+        edge(moves.1, still.y, h, new_h, sy) + pad,
+    ));
+    let mut next = shape.clone();
+    next.kind = ShapeKind::Text(props);
+    (next.x, next.y) = (origin.x, origin.y);
     next
 }
 
@@ -304,6 +363,7 @@ impl Editor {
                 anchor,
                 selection: bounds.transform,
                 width_only: at.y == 0.5,
+                moves: (at.x != 0.5, at.y != 0.5),
             };
             let mut dirty = Vec::new();
             for shape in initial {

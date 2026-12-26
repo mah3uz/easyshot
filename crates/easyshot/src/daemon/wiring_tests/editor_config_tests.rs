@@ -85,3 +85,60 @@ fn smart_redaction_uses_the_configured_ocr_languages(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(languages(cx), ["spa"]);
 }
+
+#[gpui::test]
+fn a_recovered_background_is_not_replaced_by_the_look_for_new_captures(cx: &mut TestAppContext) {
+    use es_editor::{EditorSession, EditorSource};
+    let rig = rig(cx);
+    cx.update(|cx| {
+        let backend = es_backend::Backend::detect_with(
+            &es_backend::Probe::default(),
+            &es_backend::registry::Registry::EMPTY,
+        );
+        let shares = crate::daemon::share::engine(
+            &rig.paths,
+            &rig.settings,
+            &rig.history,
+            Rc::new(NoClipboard),
+            cx,
+        );
+        let (services, _) = es_app::services::Services::new(
+            Arc::new(backend),
+            rig.settings.clone(),
+            rig.history.clone(),
+            shares,
+            rig.deck.clone(),
+            Windows::default(),
+            rig.paths.clone(),
+        );
+        cx.set_global(services);
+    });
+    let file = rig.dir.path().join("plain.png");
+    png(&file);
+    let mut document = AnnotationDocument::default();
+    document.background.padding = 0.0;
+    let session = "22222222-2222-4222-8222-222222222222";
+    journal::write(
+        &rig.paths,
+        session,
+        Entry {
+            display: file.clone(),
+            base_image: file.clone(),
+            base_revision: 0,
+            document,
+            staged_base: None,
+        },
+    )
+    .unwrap();
+    let padding = |source: EditorSource, cx: &mut TestAppContext| {
+        let task = cx.update(|cx| EditorSession::open(source, cx));
+        let session = cx.foreground_executor().block_test(task).unwrap();
+        session.doc.read_with(cx, |d, _| d.background().padding)
+    };
+    let journal = journal::journal_path(&rig.paths, session);
+    assert_eq!(padding(EditorSource::Recovery(journal), cx), 0.0);
+    assert!(
+        padding(EditorSource::File(file), cx) > 0.0,
+        "a new capture opens with the configured look"
+    );
+}
