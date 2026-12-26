@@ -19,6 +19,7 @@ fn every_option_survives_the_route_arguments() {
         audio: Some(Audio::Both),
         fps: Some(60),
         keystrokes: true,
+        cursor: Some(false),
         max_seconds: MAX_SECONDS,
     };
     for each in [

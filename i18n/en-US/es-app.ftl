@@ -15,6 +15,7 @@ toast-exported-without-chooser-message = No file chooser is running, so it went 
 toast-recording-busy = A recording is already running
 toast-capture-busy = A capture is in progress
 toast-recording-no-system-audio = Recording without system sound
+toast-recording-cursor-shows = The cursor will show in this recording
 toast-recording-mic-lost = Microphone disconnected
 toast-recording-window-closed = The window closed
 toast-recording-window-closed-message = The recording stopped. It’s saved.

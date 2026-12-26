@@ -269,7 +269,7 @@ useHead({
 
         <!-- 7 -->
         <HowStep :n="7" id="record" title="Record your screen">
-          <p>Press the key you bound to <code>easyshot record</code> and pick an area, a display or a window. The recording panel lists every open window by workspace, with its app's icon and title. System sound is recorded unless you turn it off, and the microphone once you choose one, as two separate tracks. After the countdown a small bar lets you stop, mute each sound, pause, start over or discard.</p>
+          <p>Press the key you bound to <code>easyshot record</code> and pick an area, a display or a window. The recording panel lists every open window by workspace, with its app's icon and title. System sound is recorded unless you turn it off, and the microphone once you choose one, as two separate tracks. Turn Cursor off on the panel to leave the pointer out of the video. After the countdown a small bar lets you stop, mute each sound, pause, start over or discard.</p>
           <CodeBlock prompt code="easyshot record          # start
 easyshot record stop     # stop; the recording lands as a deck card" />
           <p>The recording appears as a deck card and opens in the trim viewer, where you cut it, set a volume for each track and export MP4, WebM or GIF. Saved recordings and exports go to <code>~/Videos/easyshot/</code>. One recording runs at a time. Where your compositor allows it, a window recording follows that window itself, so it still shows the window when something covers it or it is on another workspace.</p>

@@ -566,6 +566,12 @@ video has two audio tracks, system sound first and the microphone second, kept a
 file; a player that plays one track at a time plays only the system sound unless you switch
 track. `capture.json` in the recording's folder lists the tracks in file order. The trim
 viewer plays both tracks together, and an MP4 or WebM export mixes them into one track.
+
+The cursor is in the video unless you turn it off, with Cursor on the recording panel for that
+recording, or in Settings, Recording for every recording. This covers area, display and window
+recordings. wf-recorder cannot leave the cursor out: with it the recording starts with the
+cursor shown, and you get the notice "The cursor will show in this recording".
+`capture.json` records whether the cursor is in the video (`cursor_in_video`).
 Each sound the recording takes has a mute button on the control bar, system sound and
 microphone separately. A muted source is recorded as silence until you unmute it, and its
 button turns red. Muting needs `pactl`, except in a window recording made from the window's own frames, which mutes by itself. wf-recorder records only one sound at a time, on one
@@ -1041,6 +1047,8 @@ Commands:
   - `--audio system|mic|both|none` (default: your recording settings), `--fps 30|60`
     (default: the setting) and `--keystrokes`, which also records clicks and keys for the
     editor, apply to this recording only.
+  - `--no-cursor` leaves the cursor out of the video and `--cursor` shows it (default: your
+    recording setting), for this recording only.
   - `--max-seconds N` (1 to 600, default 120) stops the recording by itself after that time.
     A recording an agent started also stops, and is kept, when its access ends: when the
     grant is revoked or runs out, or when you run `agent disable`.

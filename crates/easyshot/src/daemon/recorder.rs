@@ -30,6 +30,9 @@ pub fn for_backend(backend: Arc<Backend>) -> RecorderFor {
         fn can_record_system_audio(&self, with_mic: bool) -> bool {
             self.0.recorders[self.1].can_record_system_audio(with_mic)
         }
+        fn can_hide_cursor(&self) -> bool {
+            self.0.recorders[self.1].can_hide_cursor()
+        }
     }
     Rc::new(move |wanted| {
         #[cfg(feature = "test-hooks")]
@@ -82,6 +85,9 @@ impl es_record::Recorder for Silent {
     }
     fn can_record_system_audio(&self, _with_mic: bool) -> bool {
         false
+    }
+    fn can_hide_cursor(&self) -> bool {
+        self.0.can_hide_cursor()
     }
 }
 

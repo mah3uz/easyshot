@@ -436,6 +436,12 @@ impl SettingsWindow {
                         cx,
                     ),
                     self.toggle_row(
+                        Toggle::ShowCursor,
+                        fl!("recording-cursor"),
+                        Some(fl!("recording-cursor-help")),
+                        cx,
+                    ),
+                    self.toggle_row(
                         Toggle::Keystrokes,
                         fl!("recording-keystrokes"),
                         Some(format!(

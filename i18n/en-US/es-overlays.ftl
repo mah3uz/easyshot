@@ -79,6 +79,7 @@ rec-caption-window = Window
 rec-caption-area = Area
 rec-caption-mic = Mic
 rec-caption-audio = Audio
+rec-caption-cursor = Cursor
 rec-tip-display-single = Record the whole screen
 rec-tip-display-multi = Pick a screen to record
 rec-tip-window = Pick an app window
@@ -87,6 +88,8 @@ rec-tip-mic-on = Microphone on
 rec-tip-mic-off = Microphone off
 rec-tip-audio-on = System audio on
 rec-tip-audio-off = System audio off
+rec-tip-cursor-on = Cursor shown
+rec-tip-cursor-off = Cursor hidden
 rec-window-a11y = { $title } — { $app }
 rec-window-untitled = Untitled window
 rec-windows-workspace = Workspace { $name }
@@ -110,6 +113,8 @@ rec-a11y-mic-off = Microphone off - click to choose an input
 rec-a11y-mic-on = Microphone on - { $name }
 rec-a11y-audio-on = System audio on - click to stop capturing what you hear
 rec-a11y-audio-off = System audio off - click to capture what you hear
+rec-a11y-cursor-on = Cursor shown - click to leave it out of the video
+rec-a11y-cursor-off = Cursor hidden - click to show it in the video
 
 ## Recording session bar
 rec-bar-stop = Stop

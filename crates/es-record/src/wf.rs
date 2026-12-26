@@ -167,6 +167,11 @@ impl Recorder for WfRecorder {
         !with_mic && self.system_device.is_some()
     }
 
+    // It asks screencopy for the cursor overlay and has no option to turn that off.
+    fn can_hide_cursor(&self) -> bool {
+        false
+    }
+
     fn probe(&self) -> RecorderProbe {
         let problem = if which(&self.program).is_none() {
             Some("wf-recorder not found")

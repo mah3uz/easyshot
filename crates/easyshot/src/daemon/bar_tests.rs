@@ -73,6 +73,7 @@ fn request(delay_secs: u32) -> RecordingRequest {
         target: RecordingTarget::Display(OutputId("A".into())),
         mic: None,
         system_audio: false,
+        cursor: true,
         delay_secs,
     }
 }

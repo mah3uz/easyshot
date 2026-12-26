@@ -381,6 +381,7 @@ async fn a_recording_that_nobody_started_for_an_agent_is_not_the_agents_to_stop(
             target: RecordingTarget::Display(OutputId("DP-1".into())),
             mic: None,
             system_audio: false,
+            cursor: true,
             delay_secs: 0,
         },
         None,
@@ -568,6 +569,7 @@ async fn audio_and_options_reach_the_recording(cx: &mut TestAppContext) {
         rig.recordings.agent_request(
             RecordingTarget::Display(OutputId("DP-1".into())),
             spec.audio,
+            None,
             cx,
         )
     });
@@ -575,12 +577,14 @@ async fn audio_and_options_reach_the_recording(cx: &mut TestAppContext) {
     assert_eq!(request.delay_secs, 0, "an agent's recording starts at once");
     let none = cx.update(|cx| {
         rig.recordings
-            .agent_request(RecordingTarget::Area, Some(Audio::None), cx)
+            .agent_request(RecordingTarget::Area, Some(Audio::None), None, cx)
     });
     assert!(!none.system_audio && none.mic.is_none());
     let started = rig.ask(RecordRoute::Start(spec), cx);
     assert_eq!(started["ok"], true, "{started}");
 }
 
+#[path = "agent_record_cursor_tests.rs"]
+mod cursor;
 #[path = "agent_record_hidden_tests.rs"]
 mod hidden;

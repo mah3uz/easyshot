@@ -14,6 +14,8 @@ use std::sync::Arc;
 pub struct FakeRecorder {
     pub video: bool,
     pub no_system_audio: bool,
+    pub keeps_cursor: bool,
+    pub cursors: Arc<std::sync::Mutex<Vec<bool>>>,
     /// Named `window`, as the recorder of a window's own frames is.
     pub window: bool,
     /// Reports its window closed as soon as it has started.
@@ -56,7 +58,14 @@ impl Recorder for FakeRecorder {
         !self.no_system_audio
     }
 
+    fn can_hide_cursor(&self) -> bool {
+        !self.keeps_cursor
+    }
+
     fn start(&self, spec: RecordSpec) -> Result<Box<dyn RecordingHandle>> {
+        if let Ok(mut cursors) = self.cursors.lock() {
+            cursors.push(spec.cursor);
+        }
         let (tx, rx) = async_channel::unbounded();
         let _ = tx.try_send(RecorderEvent::Started);
         if self.closes {

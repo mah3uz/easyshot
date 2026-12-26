@@ -84,6 +84,10 @@ pub trait Recorder: Send + Sync {
     fn can_record_system_audio(&self, _with_mic: bool) -> bool {
         true
     }
+
+    fn can_hide_cursor(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

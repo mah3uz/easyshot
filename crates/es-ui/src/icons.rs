@@ -89,6 +89,7 @@ icons! {
         Minus = "minus",
         Monitor = "monitor",
         MousePointer2 = "mouse-pointer-2",
+        MousePointer2Off = "mouse-pointer-2-off",
         PanelRight = "panel-right",
         PanelTop = "panel-top",
         Pencil = "pencil",

@@ -189,6 +189,7 @@ fn record_start_schema() -> Value {
             "audio": {"type": "string", "enum": AUDIO, "description": "Which sound to record; the default is the user's recording settings."},
             "fps": {"type": "integer", "enum": FPS, "description": "Frames per second; the default is the user's recording setting."},
             "keystrokes": {"type": "boolean", "description": "Record clicks and keys for the editor."},
+            "cursor": {"type": "boolean", "description": "Whether the cursor is in the video; the default is the user's recording setting."},
             "max_seconds": {"type": "integer", "minimum": 1, "maximum": MAX_SECONDS, "default": DEFAULT_MAX_SECONDS, "description": "Stop by itself after this many seconds."}
         }),
     )
@@ -341,6 +342,14 @@ fn record_start_argv(args: &JsonObject) -> Result<Vec<String>, String> {
     option(&mut argv, "max-seconds", number(args, "max_seconds")?);
     if flag(args, "keystrokes")? {
         argv.push("--keystrokes".to_owned());
+    }
+    if args.get("cursor").is_some_and(|v| !v.is_null()) {
+        let name = if flag(args, "cursor")? {
+            "--cursor"
+        } else {
+            "--no-cursor"
+        };
+        argv.push(name.to_owned());
     }
     Ok(argv)
 }

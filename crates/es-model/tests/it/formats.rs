@@ -256,10 +256,24 @@ fn recording_capture_v1() {
 fn recording_capture_v2_lists_the_sound_tracks_in_file_order() {
     let src = fixture("capture", "v2.json");
     let env: Envelope<RecordingCapture> = serde_json::from_str(&src).unwrap();
-    assert_eq!(env.version, FormatKind::Capture.version());
+    assert_eq!(env.version, 2);
     assert_eq!(env.body.audio_tracks, [AudioTrack::System, AudioTrack::Mic]);
     let old: RecordingCapture = load_v1(FormatKind::Capture);
     assert!(old.audio_tracks.is_empty());
+}
+
+#[test]
+fn a_capture_older_than_the_cursor_choice_has_the_cursor_in_its_video() {
+    let value: serde_json::Value = serde_json::from_str(&fixture("capture", "v2.json")).unwrap();
+    let Migrated::Current(v3) = migrate(FormatKind::Capture, 2, value).unwrap() else {
+        panic!("v2 is older than this build");
+    };
+    assert_eq!(v3["version"], FormatKind::Capture.version());
+    let env: Envelope<RecordingCapture> = serde_json::from_value(v3).unwrap();
+    assert!(env.body.cursor_in_video);
+    let hidden: Envelope<RecordingCapture> =
+        serde_json::from_str(&fixture("capture", "v3.json")).unwrap();
+    assert!(!hidden.body.cursor_in_video);
 }
 
 #[test]

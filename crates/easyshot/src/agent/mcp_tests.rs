@@ -5,7 +5,7 @@ use crate::run_tests::{PrivateBus, env};
 use base64::Engine;
 use clap::Parser;
 use es_desktop::dbus::{Callbacks, Endpoint, Incoming, Service};
-use es_protocol::agent::{AgentRoute, AgentTarget, WindowSelector};
+use es_protocol::agent::{AgentRoute, AgentTarget, RecordRoute, WindowSelector};
 use es_protocol::{JobStatus, Route};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -94,6 +94,15 @@ fn a_tool_call_becomes_the_route_the_command_line_would_send() {
     )
     .unwrap();
     assert!(matches!(route, AgentRoute::Record(_)));
+    for (cursor, asked) in [(json!(false), Some(false)), (json!(true), Some(true))] {
+        let args = json!({"fullscreen": true, "cursor": cursor});
+        let AgentRoute::Record(RecordRoute::Start(spec)) =
+            route_of("record_start", &args).unwrap().0
+        else {
+            panic!("not a record start");
+        };
+        assert_eq!(spec.cursor, asked);
+    }
     assert_eq!(
         route_of("list_windows", &json!({})).unwrap().0,
         AgentRoute::ListWindows

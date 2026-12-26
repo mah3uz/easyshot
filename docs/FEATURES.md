@@ -245,7 +245,8 @@ More in the manual: [The Home window](MANUAL.md#the-home-window) and [History an
 - The recording panel lists every open window grouped by workspace, each with its app's icon, title and app name; picking one on another workspace switches to it first. A long list scrolls and works from the keyboard.
 - Records system sound unless you turn it off, and the microphone once you choose one.
 - Records system sound and your microphone as two separate audio tracks, system sound first.
-- Starts the capture bar's recording panel with your Recording settings: microphone, system sound and start delay.
+- Shows or hides the cursor in any recording, from the recording panel or Settings; it is shown unless you turn it off (wf-recorder always shows it).
+- Starts the capture bar's recording panel with your Recording settings: microphone, system sound, cursor and start delay.
 - Says plainly when a recording can't start because a sound device or the chosen area is missing.
 - Counts down, then shows a control bar with stop, pause, resume, restart and discard, springing in from the capture bar as it fades in.
 - Drags the control bar by its grip anywhere on its screen, and remembers the spot for each screen.
@@ -355,7 +356,7 @@ More in the manual: [Command line](MANUAL.md#command-line).
 - Draws arrows, boxes, ellipses, text, numbered badges, highlights, blur and pixelation on an image from a JSON file, with an optional background.
 - Does the drawing without the daemon and without agent access, and checks the file strictly.
 - Reads text and QR codes from a target or a PNG or JPEG file, in the languages you name.
-- Starts, stops, checks and discards a recording, with audio, frame rate, keystrokes and a time limit (120 seconds by default, 600 at most).
+- Starts, stops, checks and discards a recording, with audio, frame rate, cursor, keystrokes and a time limit (120 seconds by default, 600 at most).
 - Stops an agent's recording, and keeps it, when its access ends.
 - Prints exactly one JSON object with `--json`, errors included.
 - Uses a separate exit code for each kind of error.

@@ -184,7 +184,7 @@ fn rig_runner(
             }),
             window_recorder: window_recorder.map(|w| Arc::new(w) as Arc<dyn Recorder>),
             recorder_missing: missing,
-            outputs: Rc::new(Vec::new),
+            outputs: Rc::new(|| vec![cursor::dp1()]),
             ui: Rc::new(FakeUi(log.clone())),
             clock: clock.clone(),
             runner,
@@ -245,6 +245,7 @@ fn display() -> Start {
             target: RecordingTarget::Display(OutputId("DP-1".into())),
             mic: None,
             system_audio: false,
+            cursor: true,
             delay_secs: 0,
         },
         area: None,
@@ -587,6 +588,7 @@ fn an_area_reaches_the_recorder_in_global_logical_points_on_an_offset_output() {
 }
 
 mod copy;
+mod cursor;
 mod focus;
 mod tracks;
 mod window;

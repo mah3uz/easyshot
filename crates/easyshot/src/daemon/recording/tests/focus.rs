@@ -23,6 +23,7 @@ fn on_other_workspace() -> RecordingRequest {
         target: RecordingTarget::Window(window("w2", None)),
         mic: None,
         system_audio: false,
+        cursor: true,
         delay_secs: 0,
     }
 }

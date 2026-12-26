@@ -160,7 +160,9 @@ impl Runner {
                 .hint(hints::no_recorder())
         })?;
         let start = Start {
-            request: self.recordings.agent_request(chosen.target, spec.audio, cx),
+            request: self
+                .recordings
+                .agent_request(chosen.target, spec.audio, spec.cursor, cx),
             area: chosen.area,
             options: Options {
                 fps: spec.fps,

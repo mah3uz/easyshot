@@ -26,7 +26,7 @@ them is the user's decision.
 
 - `capture`: `--out PATH` (absolute `.png`, folder exists) also writes a copy; `--delay SECONDS` (0 to 60) waits first, for a menu; `--ui` shows the card; `--temp` skips the gallery.
 - `ocr`: one of `--output`, `--geometry`, `--window`, `--fullscreen` or `--file PATH` (PNG or JPEG); `--lang eng+deu`. The answer holds `text`, `lines` (position, `confidence`), `qr` and `source`. Text needs Tesseract; without it and with no QR code the command exits 6 with an install hint.
-- `record start`: `--audio system|mic|both|none`, `--fps 30|60`, `--keystrokes`, `--max-seconds N` (1 to 600, default 120). A recording ends by itself after that and when access ends; `stop` still returns its path. `stop` and `discard` answer `not_found` (exit 5) when none of yours runs.
+- `record start`: `--audio system|mic|both|none`, `--fps 30|60`, `--no-cursor` or `--cursor` (default: the user's setting), `--keystrokes`, `--max-seconds N` (1 to 600, default 120). A recording ends by itself after that and when access ends; `stop` still returns its path. `stop` and `discard` answer `not_found` (exit 5) when none of yours runs.
 
 ## Export options
 

@@ -54,6 +54,12 @@ pub struct StartArgs {
     /// Record clicks and keys for the editor, whatever the setting says
     #[arg(long)]
     keystrokes: bool,
+    /// Show the cursor in the video (default: the recording setting)
+    #[arg(long, conflicts_with = "no_cursor")]
+    cursor: bool,
+    /// Leave the cursor out of the video
+    #[arg(long)]
+    no_cursor: bool,
     /// Stop by itself after this many seconds
     #[arg(
         long,
@@ -105,6 +111,7 @@ impl StartArgs {
             audio: self.audio.as_deref().and_then(Audio::from_name),
             fps: self.fps,
             keystrokes: self.keystrokes,
+            cursor: (self.cursor || self.no_cursor).then_some(self.cursor),
             max_seconds: self.max_seconds,
         }
     }

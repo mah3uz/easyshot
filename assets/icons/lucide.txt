@@ -49,6 +49,7 @@ mic-off
 minus
 monitor
 mouse-pointer-2
+mouse-pointer-2-off
 panel-right
 panel-top
 pencil

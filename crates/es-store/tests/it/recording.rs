@@ -35,7 +35,7 @@ fn each_recording_file_round_trips_through_its_envelope() {
     recording::write(dir.path(), &project).unwrap();
 
     for (name, format, version) in [
-        (CAPTURE, "easyshot.capture", 2),
+        (CAPTURE, "easyshot.capture", 3),
         (INPUT, "easyshot.input", 1),
         (PROJECT, "easyshot.project", 1),
     ] {

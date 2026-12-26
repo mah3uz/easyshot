@@ -81,6 +81,7 @@ pub fn new_bar(w: &Rc<Wiring>, cx: &mut App) -> Entity<CaptureBar> {
     let defaults = RecordingDefaults {
         mic: (!recording.mic.is_empty()).then(|| recording.mic.clone()),
         system_audio: recording.system_audio,
+        cursor: recording.show_cursor,
         delay_secs: recording.start_delay,
     };
     options.update(cx, |o, cx| {

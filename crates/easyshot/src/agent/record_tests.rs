@@ -32,6 +32,7 @@ fn start_takes_one_target_and_its_options() {
         "--fps",
         "60",
         "--keystrokes",
+        "--no-cursor",
         "--max-seconds",
         "30",
     ])
@@ -45,6 +46,7 @@ fn start_takes_one_target_and_its_options() {
             audio: Some(Audio::Mic),
             fps: Some(60),
             keystrokes: true,
+            cursor: Some(false),
             max_seconds: 30,
         }
     );

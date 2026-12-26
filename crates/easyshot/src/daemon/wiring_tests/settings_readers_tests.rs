@@ -217,6 +217,11 @@ const READERS: &[(&str, &str, &str)] = &[
         ".system_audio",
     ),
     (
+        "recording.show_cursor",
+        "crates/easyshot/src/daemon/recording/mod.rs",
+        ".show_cursor",
+    ),
+    (
         "recording.keystrokes",
         "crates/easyshot/src/daemon/recording/mod.rs",
         ".keystrokes",

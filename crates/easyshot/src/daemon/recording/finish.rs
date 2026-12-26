@@ -45,6 +45,7 @@ pub struct Meta {
     pub output: String,
     pub system_audio: bool,
     pub mic: bool,
+    pub cursor: bool,
     pub created_at: OffsetDateTime,
 }
 
@@ -125,6 +126,7 @@ pub fn complete(
                 es_record::AudioSource::Mic => AudioTrack::Mic,
             })
             .collect(),
+        cursor_in_video: meta.cursor,
         ..RecordingCapture::default()
     };
     let project = RecordingProject {

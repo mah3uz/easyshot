@@ -4,6 +4,7 @@ mod errors;
 #[cfg(any(test, feature = "test-hooks"))]
 pub mod fake;
 mod finish;
+mod fit;
 mod focus;
 pub mod input;
 mod mute;
@@ -192,6 +193,7 @@ impl Recordings {
             target,
             mic: (!cfg.mic.is_empty()).then(|| cfg.mic.clone()),
             system_audio: cfg.system_audio,
+            cursor: cfg.show_cursor,
             delay_secs: cfg.start_delay,
         }
     }
@@ -296,15 +298,7 @@ impl Recordings {
             (RecordSource::Window(_), Some(window)) => (window.clone(), false),
             _ => ((deps.recorder)(&cfg.recorder)?, true),
         };
-        if start.request.system_audio
-            && !recorder.can_record_system_audio(start.request.mic.is_some())
-        {
-            start.request.system_audio = false;
-            show_toast(
-                Toast::new("toast-recording-no-system-audio", IconName::Info),
-                cx,
-            );
-        }
+        fit::to_recorder(&mut start.request, recorder.as_ref(), cx);
         let created_at = OffsetDateTime::now_utc();
         let folder = ProjectFolder::create(&deps.paths.recordings_dir(), created_at)
             .map_err(|e| io_error(&e))?;
@@ -316,7 +310,7 @@ impl Recordings {
             quality: finish::quality(&cfg.quality),
             system_audio: start.request.system_audio,
             mic: start.request.mic.clone(),
-            cursor: true,
+            cursor: start.request.cursor,
             dir: folder.dir().to_path_buf(),
         };
         recorder.prepare(&spec, &outputs);
@@ -497,6 +491,7 @@ impl Recordings {
                         output: s.source.clone(),
                         system_audio: s.start.request.system_audio,
                         mic: s.start.request.mic.is_some(),
+                        cursor: s.start.request.cursor,
                         created_at: s.created_at,
                     },
                     matches!(

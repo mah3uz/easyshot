@@ -181,8 +181,9 @@ const DISPLAY_X: f32 = 140.5;
 const WINDOW_X: f32 = 220.5;
 const MIC_X: f32 = 319.5;
 const AUDIO_X: f32 = 399.5;
-const MORE_X: f32 = 427.;
-const LESS_X: f32 = 355.;
+const CURSOR_X: f32 = 479.5;
+const MORE_X: f32 = 507.;
+const LESS_X: f32 = 435.;
 const STEPPER_Y: f32 = 153.;
 
 // Inside the menu's border and padding; choices are 32 tall, workspace labels 28, the line 9.
@@ -206,6 +207,8 @@ fn the_options_build_a_request_from_their_controls() {
     s.app.screenshot("recording-options-mic-menu");
     s.click(LESS_X + 40., menu_row(1));
     s.click(AUDIO_X, ROW_Y);
+    s.click(CURSOR_X, ROW_Y);
+    s.app.screenshot("recording-options-cursor-hidden");
     for _ in 0..4 {
         s.click(MORE_X, STEPPER_Y);
     }
@@ -226,6 +229,10 @@ fn the_options_build_a_request_from_their_controls() {
     assert!(matches!(&request.target, RecordingTarget::Display(id) if id.0 == "B"));
     assert_eq!(request.mic.as_deref(), Some("alsa_input.usb"));
     assert!(request.system_audio);
+    assert!(
+        !request.cursor,
+        "the cursor starts shown and one click hides it"
+    );
     assert_eq!(request.delay_secs, 3);
 
     s.click(AREA_X, ROW_Y);
@@ -249,33 +256,6 @@ fn the_options_build_a_request_from_their_controls() {
         events.borrow().last(),
         Some(OptionsEvent::Start(r)) if matches!(&r.target, RecordingTarget::Window(w) if w.title == "notes.md")
     ));
-}
-
-#[test]
-fn the_options_start_from_the_given_defaults_and_requests_carry_them() {
-    let mut s = Surface::open(WIDTH as f32, 360., |_| {
-        RecordingOptions::new(vec![output("A", 0., 1280., 720.)], devices())
-    });
-    let view = s.view.clone();
-    s.app.cx.update(|cx| {
-        view.update(cx, |o, cx| {
-            o.set_defaults(
-                RecordingDefaults {
-                    mic: Some("default".into()),
-                    system_audio: true,
-                    delay_secs: 3,
-                },
-                cx,
-            )
-        })
-    });
-    let request = s
-        .app
-        .cx
-        .update(|cx| view.read(cx).request(RecordingTarget::Area));
-    assert_eq!(request.mic.as_deref(), Some("default"));
-    assert!(request.system_audio);
-    assert_eq!(request.delay_secs, 3);
 }
 
 #[test]
@@ -543,6 +523,7 @@ fn a_bar_without_a_recorder_disables_recording_and_says_why() {
 }
 
 mod control_bar;
+mod defaults;
 mod menu;
 mod placement;
 

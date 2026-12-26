@@ -95,16 +95,19 @@ impl Recordings {
         active.as_ref().map(|s| s.bar.read(cx).elapsed())
     }
 
-    /// Starts at once; an omitted sound choice takes the recording settings.
+    /// Starts at once; an omitted sound or cursor choice takes the recording settings.
     pub fn agent_request(
         &self,
         target: RecordingTarget,
         audio: Option<Audio>,
+        cursor: Option<bool>,
         cx: &App,
     ) -> RecordingRequest {
+        let configured = self.configured(target, cx);
         let request = RecordingRequest {
             delay_secs: 0,
-            ..self.configured(target, cx)
+            cursor: cursor.unwrap_or(configured.cursor),
+            ..configured
         };
         let Some(audio) = audio else { return request };
         let mic = self.0.deps.settings.read(cx).config().recording.mic.clone();

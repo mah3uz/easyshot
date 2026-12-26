@@ -20,7 +20,7 @@ use std::collections::HashMap;
 
 pub use menu::window_text;
 
-pub const WIDTH: f64 = 460.0;
+pub const WIDTH: f64 = 540.0;
 const PAD: f64 = 20.0;
 const GAP: f64 = 16.0;
 const MAX_DELAY: u32 = 60;
@@ -40,6 +40,7 @@ pub struct RecordingRequest {
     /// A PulseAudio source name.
     pub mic: Option<String>,
     pub system_audio: bool,
+    pub cursor: bool,
     pub delay_secs: u32,
 }
 
@@ -61,6 +62,7 @@ impl RecordingRequest {
 pub struct RecordingDefaults {
     pub mic: Option<String>,
     pub system_audio: bool,
+    pub cursor: bool,
     pub delay_secs: u32,
 }
 
@@ -86,6 +88,7 @@ pub struct RecordingOptions {
     mics: Vec<AudioDevice>,
     mic: Option<String>,
     system_audio: bool,
+    cursor: bool,
     delay: u32,
     menu: Option<Menu>,
     /// The open menu's row under the pointer or chosen with the keyboard.
@@ -108,6 +111,7 @@ impl RecordingOptions {
                 .collect(),
             mic: None,
             system_audio: false,
+            cursor: true,
             delay: 0,
             menu: None,
             active: None,
@@ -131,6 +135,7 @@ impl RecordingOptions {
     pub fn set_defaults(&mut self, defaults: RecordingDefaults, cx: &mut Context<Self>) {
         self.mic = defaults.mic;
         self.system_audio = defaults.system_audio;
+        self.cursor = defaults.cursor;
         self.delay = defaults.delay_secs.min(MAX_DELAY);
         cx.notify();
     }
@@ -153,6 +158,7 @@ impl RecordingOptions {
             target,
             mic: self.mic.clone(),
             system_audio: self.system_audio,
+            cursor: self.cursor,
             delay_secs: self.delay,
         }
     }
@@ -268,6 +274,19 @@ impl Render for RecordingOptions {
                 fl!("rec-a11y-audio-off"),
             )
         };
+        let (cursor_icon, cursor_tip, cursor_a11y) = if self.cursor {
+            (
+                IconName::MousePointer2,
+                fl!("rec-tip-cursor-on"),
+                fl!("rec-a11y-cursor-on"),
+            )
+        } else {
+            (
+                IconName::MousePointer2Off,
+                fl!("rec-tip-cursor-off"),
+                fl!("rec-a11y-cursor-off"),
+            )
+        };
         let sources = div()
             .flex()
             .items_center()
@@ -336,6 +355,22 @@ impl Render for RecordingOptions {
                 .toggled(self.system_audio)
                 .on_click(cx.listener(|o, _, _, cx| {
                     o.system_audio = !o.system_audio;
+                    cx.notify();
+                })),
+            )
+            .child(
+                captioned(
+                    "rec-cursor",
+                    cursor_icon,
+                    fl!("rec-caption-cursor"),
+                    cursor_tip,
+                    cursor_a11y,
+                    self.cursor,
+                    cx,
+                )
+                .toggled(self.cursor)
+                .on_click(cx.listener(|o, _, _, cx| {
+                    o.cursor = !o.cursor;
                     cx.notify();
                 })),
             );

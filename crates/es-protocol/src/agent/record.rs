@@ -11,6 +11,7 @@ const MAX_ID: usize = 64;
 const AUDIO_ARG: &str = "audio";
 const FPS_ARG: &str = "fps";
 const KEYSTROKES_ARG: &str = "keystrokes";
+const CURSOR_ARG: &str = "cursor";
 const MAX_SECONDS_ARG: &str = "max_seconds";
 const ID_ARG: &str = "id";
 
@@ -39,13 +40,14 @@ impl Audio {
     }
 }
 
-/// What one `agent record start` asks for; an omitted audio or fps takes the recording settings.
+/// What one `agent record start` asks for; an omitted audio, fps or cursor takes the recording settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordSpec {
     pub target: AgentTarget,
     pub audio: Option<Audio>,
     pub fps: Option<u32>,
     pub keystrokes: bool,
+    pub cursor: Option<bool>,
     pub max_seconds: u32,
 }
 
@@ -56,6 +58,7 @@ impl RecordSpec {
             audio: None,
             fps: None,
             keystrokes: false,
+            cursor: None,
             max_seconds: DEFAULT_MAX_SECONDS,
         }
     }
@@ -72,6 +75,9 @@ impl RecordSpec {
             put(FPS_ARG, ArgValue::Int(i64::from(fps)));
         }
         put(KEYSTROKES_ARG, ArgValue::Bool(self.keystrokes));
+        if let Some(cursor) = self.cursor {
+            put(CURSOR_ARG, ArgValue::Bool(cursor));
+        }
         put(MAX_SECONDS_ARG, ArgValue::Int(i64::from(self.max_seconds)));
     }
 
@@ -99,6 +105,11 @@ impl RecordSpec {
             Some(ArgValue::Bool(b)) => *b,
             Some(_) => return Err(format!("{KEYSTROKES_ARG} must be true or false")),
         };
+        let cursor = match args.0.get(CURSOR_ARG) {
+            None => None,
+            Some(ArgValue::Bool(b)) => Some(*b),
+            Some(_) => return Err(format!("{CURSOR_ARG} must be true or false")),
+        };
         let max_seconds = match args.0.get(MAX_SECONDS_ARG) {
             None => DEFAULT_MAX_SECONDS,
             Some(ArgValue::Int(n)) => u32::try_from(*n)
@@ -112,6 +123,7 @@ impl RecordSpec {
             audio,
             fps,
             keystrokes,
+            cursor,
             max_seconds,
         })
     }
@@ -172,7 +184,13 @@ impl RecordRoute {
     /// The version has already been checked; `name` is one of `NAMES`.
     pub(super) fn parse(name: &str, args: &RouteArgs) -> Result<RecordRoute, String> {
         let own: &[&str] = match name {
-            "agent/record-start" => &[AUDIO_ARG, FPS_ARG, KEYSTROKES_ARG, MAX_SECONDS_ARG],
+            "agent/record-start" => &[
+                AUDIO_ARG,
+                FPS_ARG,
+                KEYSTROKES_ARG,
+                CURSOR_ARG,
+                MAX_SECONDS_ARG,
+            ],
             "agent/record-stop" | "agent/record-discard" => &[ID_ARG],
             _ => &[],
         };

@@ -23,6 +23,7 @@ pub struct RecordingCapture {
     pub includes_microphone: bool,
     /// The sound tracks of the video file, in file order.
     pub audio_tracks: Vec<AudioTrack>,
+    pub cursor_in_video: bool,
     pub pointer_synthesized: bool,
     pub press_effects_baked: bool,
 }
@@ -44,6 +45,7 @@ impl Default for RecordingCapture {
             includes_system_audio: false,
             includes_microphone: false,
             audio_tracks: Vec::new(),
+            cursor_in_video: true,
             pointer_synthesized: false,
             press_effects_baked: false,
         }
@@ -170,6 +172,7 @@ mod tests {
             (c.video_file.as_str(), c.fps, c.pixel_scale),
             ("screen.mkv", 60, 1.0)
         );
+        assert!(c.cursor_in_video);
         assert!(!c.pointer_synthesized && !c.press_effects_baked);
     }
 
