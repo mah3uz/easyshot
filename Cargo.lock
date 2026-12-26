@@ -2153,6 +2153,7 @@ version = "0.4.0"
 dependencies = [
  "i_overlay",
  "kurbo 0.13.1",
+ "schemars",
  "serde",
  "serde_json",
  "smallvec",
@@ -2165,6 +2166,7 @@ version = "0.4.0"
 dependencies = [
  "bitflags 2.13.2",
  "es-geom",
+ "schemars",
  "serde",
  "serde_json",
  "smallvec",

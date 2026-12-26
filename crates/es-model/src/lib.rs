@@ -11,6 +11,7 @@ pub mod shape;
 pub mod share;
 pub mod skill;
 pub mod state;
+pub mod studio;
 pub mod style;
 pub mod swatch;
 mod time_serde;

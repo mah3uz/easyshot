@@ -10,12 +10,15 @@ pub use props::{
 pub use tool::Tool;
 
 use crate::swatch::Swatch;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
-pub struct AnnoShapeId(pub Uuid);
+pub struct AnnoShapeId(#[schemars(with = "String")] pub Uuid);
 
 impl AnnoShapeId {
     pub fn new() -> Self {
@@ -29,7 +32,7 @@ impl Default for AnnoShapeId {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ShapeKind {
     Geo(GeoProps),
@@ -50,7 +53,7 @@ impl Default for ShapeKind {
 
 /// Page space is the screenshot's pixel space, y down, origin top left.
 /// `x`/`y` is where the shape's local origin sits; `rotation` is radians, clockwise on screen.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct AnnoShape {
     pub id: AnnoShapeId,

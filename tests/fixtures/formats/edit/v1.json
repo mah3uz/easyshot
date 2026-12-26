@@ -1,0 +1,455 @@
+{
+  "format": "easyshot.edit",
+  "version": 1,
+  "rev": 13,
+  "next_id": 16,
+  "timebase": 90000,
+  "fps": {
+    "num": 60,
+    "den": 1
+  },
+  "sources": [
+    {
+      "id": "src_1",
+      "kind": "recorded",
+      "path": "screen.mkv",
+      "camera_path": "camera.mkv",
+      "duration": 5400000,
+      "width": 2560,
+      "height": 1440,
+      "fps": {
+        "num": 60,
+        "den": 1
+      },
+      "offsets": {
+        "mic": -10800,
+        "system": 0,
+        "camera": 3600
+      }
+    },
+    {
+      "id": "src_2",
+      "kind": "imported",
+      "path": "/videos/intro.mp4",
+      "duration": 1800000,
+      "width": 1920,
+      "height": 1080,
+      "fps": {
+        "num": 30000,
+        "den": 1001
+      },
+      "offsets": {
+        "mic": 0,
+        "system": 0,
+        "camera": 0
+      }
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip_4",
+      "span": {
+        "source": "src_1",
+        "start": 180000,
+        "end": 2700000
+      },
+      "speed_percent": 100,
+      "sped_audio": "keep_pitch",
+      "hide_cursor": false
+    },
+    {
+      "id": "clip_5",
+      "span": {
+        "source": "src_2",
+        "start": 0,
+        "end": 1800000
+      },
+      "speed_percent": 100,
+      "sped_audio": "keep_pitch",
+      "hide_cursor": false
+    },
+    {
+      "id": "clip_3",
+      "span": {
+        "source": "src_1",
+        "start": 2700000,
+        "end": 5265000
+      },
+      "speed_percent": 400,
+      "sped_audio": "mute",
+      "hide_cursor": true
+    }
+  ],
+  "zoom": {
+    "enabled": true,
+    "speed": "slow",
+    "cues": [
+      {
+        "id": "zoom_7",
+        "span": {
+          "source": "src_1",
+          "start": 693000,
+          "end": 945000
+        },
+        "origin": "auto",
+        "locked": true,
+        "scale": 1.8,
+        "focus": {
+          "type": "smart"
+        },
+        "ease": "spring"
+      },
+      {
+        "id": "zoom_6",
+        "span": {
+          "source": "src_2",
+          "start": 90000,
+          "end": 360000
+        },
+        "origin": "manual",
+        "locked": false,
+        "scale": 2.5,
+        "focus": {
+          "type": "pinned",
+          "x": 0.62,
+          "y": 0.3
+        },
+        "ease": "linear"
+      }
+    ]
+  },
+  "masks": [
+    {
+      "id": "mask_8",
+      "span": {
+        "source": "src_1",
+        "start": 450000,
+        "end": 810000
+      },
+      "rect": {
+        "x": 0.1,
+        "y": 0.2,
+        "w": 0.3,
+        "h": 0.1
+      },
+      "effect": {
+        "type": "blur",
+        "amount": 0.55
+      }
+    },
+    {
+      "id": "mask_9",
+      "span": {
+        "source": "src_1",
+        "start": 450000,
+        "end": 810000
+      },
+      "rect": {
+        "x": 0.1,
+        "y": 0.2,
+        "w": 0.3,
+        "h": 0.1
+      },
+      "effect": {
+        "type": "pixelate",
+        "block": 0.014814814814814815
+      }
+    },
+    {
+      "id": "mask_10",
+      "span": {
+        "source": "src_1",
+        "start": 450000,
+        "end": 810000
+      },
+      "rect": {
+        "x": 0.1,
+        "y": 0.2,
+        "w": 0.3,
+        "h": 0.1
+      },
+      "effect": {
+        "type": "highlight",
+        "dim": 0.6
+      }
+    }
+  ],
+  "annotations": [
+    {
+      "id": "ann_11",
+      "span": {
+        "source": "src_1",
+        "start": 1080000,
+        "end": 1350000
+      },
+      "shape": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "x": 200.0,
+        "y": 120.5,
+        "rotation": 0.0,
+        "opacity": 1.0,
+        "kind": {
+          "type": "arrow",
+          "start": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "end": {
+            "x": 80.0,
+            "y": -40.0,
+            "z": 1.0
+          },
+          "bend": 0.0,
+          "arrowhead_start": "none",
+          "arrowhead_end": "arrow",
+          "swatch": {
+            "id": "red",
+            "title": "Red",
+            "red": 0.97,
+            "green": 0.22,
+            "blue": 0.2,
+            "alpha": 1.0
+          },
+          "stroke_width": 8.0,
+          "dash": "solid"
+        }
+      },
+      "fade_in": 18000,
+      "fade_out": 18000
+    }
+  ],
+  "title_cards": [
+    {
+      "id": "title_12",
+      "span": {
+        "source": "src_2",
+        "start": 0,
+        "end": 180000
+      },
+      "text": {
+        "text": "Getting started",
+        "swatch": {
+          "id": "white",
+          "title": "White",
+          "red": 0.96,
+          "green": 0.96,
+          "blue": 0.96,
+          "alpha": 1.0
+        },
+        "font_size": 96.0,
+        "font_family": "pro",
+        "is_bold": true,
+        "is_italic": false,
+        "is_underline": false,
+        "align": "middle",
+        "w": 16.0,
+        "auto_size": true,
+        "fill": null,
+        "border": null,
+        "padding": 8.0
+      },
+      "fade_in": 18000,
+      "fade_out": 18000
+    }
+  ],
+  "crop": {
+    "x": 0.0,
+    "y": 0.05,
+    "w": 1.0,
+    "h": 0.95
+  },
+  "style": {
+    "background": {
+      "type": "solid",
+      "id": "custom",
+      "title": "Custom",
+      "red": 0.1,
+      "green": 0.2,
+      "blue": 0.3,
+      "alpha": 1.0
+    },
+    "padding": 0.07,
+    "corner_radius": 0.011111111111111112,
+    "shadow": 0.36,
+    "shadow_style": "soft",
+    "inset": 0.0,
+    "aspect": "nine_sixteen",
+    "fit": "follow_pointer",
+    "motion_blur": 1.0,
+    "cursor": {
+      "show": true,
+      "scale": 1.0,
+      "smoothing": "mellow",
+      "hide_idle": false,
+      "idle_delay": 180000,
+      "idle_fade_out": 36000,
+      "idle_fade_in": 22500,
+      "hide_typing": false,
+      "click_scale": 0.8,
+      "click_time": 11700,
+      "ripple": {
+        "enabled": false,
+        "color": {
+          "r": 0.2784314,
+          "g": 0.52156866,
+          "b": 1.0,
+          "a": 1.0
+        },
+        "duration": 54000,
+        "strength": 0.7,
+        "scale": 1.0
+      },
+      "motion_blur": 1.0
+    },
+    "keys": {
+      "show": false,
+      "placement": "bottom",
+      "scale": 1.0,
+      "linger": 72000,
+      "fade": 13500
+    },
+    "watermark": {
+      "image": "assets/logo.png",
+      "corner": "bottom_right",
+      "size": 0.15,
+      "opacity": 0.8
+    }
+  },
+  "scenes": [
+    {
+      "id": "scene_13",
+      "span": {
+        "source": "src_1",
+        "start": 0,
+        "end": 900000
+      },
+      "layout": "camera",
+      "transition": "cut"
+    },
+    {
+      "id": "scene_14",
+      "span": {
+        "source": "src_1",
+        "start": 900000,
+        "end": 1800000
+      },
+      "layout": "side_by_side",
+      "transition": "spring"
+    }
+  ],
+  "camera": {
+    "default_layout": "pip",
+    "shape": "circle",
+    "corner": "bottom_right",
+    "size": 0.22,
+    "mirror": false,
+    "zoom_scale": 0.7
+  },
+  "audio": {
+    "tracks": [
+      {
+        "source": "src_1",
+        "audio_index": 0,
+        "role": "system",
+        "volume": 1.0,
+        "mute": false
+      },
+      {
+        "source": "src_1",
+        "audio_index": 1,
+        "role": "mic",
+        "volume": 1.0,
+        "mute": false
+      },
+      {
+        "source": "src_2",
+        "audio_index": 0,
+        "volume": 1.0,
+        "mute": false
+      }
+    ],
+    "music": {
+      "path": "assets/theme.ogg",
+      "volume": 0.3,
+      "ducking": {
+        "enabled": true,
+        "ratio": 8.0,
+        "threshold": 0.05
+      }
+    },
+    "denoise": true,
+    "mono": false,
+    "loudness": {
+      "enabled": false,
+      "target_lufs": -16.0
+    }
+  },
+  "captions": {
+    "enabled": true,
+    "language": "en",
+    "style": {
+      "font_family": "pro",
+      "size": 0.065,
+      "color": {
+        "r": 1.0,
+        "g": 1.0,
+        "b": 1.0,
+        "a": 1.0
+      },
+      "background": {
+        "r": 0.0,
+        "g": 0.0,
+        "b": 0.0,
+        "a": 0.0
+      },
+      "spoken_word_color": {
+        "r": 1.0,
+        "g": 0.82,
+        "b": 0.18,
+        "a": 1.0
+      },
+      "position": "bottom",
+      "max_chars": 20,
+      "max_lines": 1
+    },
+    "word_list": [
+      "easyshot",
+      "Hyprland"
+    ]
+  },
+  "markers": [
+    {
+      "id": "marker_15",
+      "time": {
+        "source": "src_1",
+        "at": 1278000
+      },
+      "name": "Settings"
+    }
+  ],
+  "cover_frame": {
+    "source": "src_1",
+    "at": 1170000
+  },
+  "export": {
+    "format": "webm_av1",
+    "size": "4k",
+    "fps": {
+      "num": 30,
+      "den": 1
+    },
+    "quality": "balanced",
+    "chapters": true
+  },
+  "range": {
+    "start": {
+      "source": "src_1",
+      "at": 450000
+    },
+    "end": {
+      "source": "src_2",
+      "at": 90000
+    }
+  }
+}

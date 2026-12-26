@@ -287,6 +287,7 @@ es-record calls). Videos, posters and exports are written by GStreamer and ffmpe
 | History index | `library/index.json`, a cache rebuilt by scanning `library/` |
 | Deck staging | `$XDG_DATA_HOME/easyshot/deck/<uuid>/` |
 | Recordings | `$XDG_DATA_HOME/easyshot/recordings/<name>.easyshotrec/` (`screen.mkv`, `poster.jpg`, `input.json`, `project.json`, then `capture.json` last, when the recording is finished) |
+| Video edit document, format `easyshot.edit`; no part of the app reads or writes it | `edit.json` in the recording's folder |
 | Recovery journal | `$XDG_STATE_HOME/easyshot/recovery/<session>.json`, edited base `<session>.base-<uuid>.png` |
 | State | `$XDG_STATE_HOME/easyshot/state.json` |
 | Logs, crash reports | `$XDG_STATE_HOME/easyshot/{log,crash}/` |

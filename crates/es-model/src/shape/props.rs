@@ -1,8 +1,9 @@
 use crate::swatch::Swatch;
 use es_geom::vec::PVec;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DashStyle {
     Draw,
@@ -12,7 +13,7 @@ pub enum DashStyle {
     Dotted,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FillStyle {
     #[default]
@@ -20,7 +21,7 @@ pub enum FillStyle {
     Solid,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum GeoKind {
     #[default]
@@ -28,7 +29,7 @@ pub enum GeoKind {
     Ellipse,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Arrowhead {
     #[default]
@@ -42,7 +43,7 @@ pub enum Arrowhead {
     Bar,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FontFamily {
     #[default]
@@ -53,7 +54,7 @@ pub enum FontFamily {
     System(String),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TextAlign {
     #[default]
@@ -62,7 +63,7 @@ pub enum TextAlign {
     End,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RedactionKind {
     #[default]
@@ -70,7 +71,7 @@ pub enum RedactionKind {
     Pixelate,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct GeoProps {
     pub geo: GeoKind,
@@ -99,7 +100,7 @@ impl Default for GeoProps {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct DrawProps {
     /// Local space; `z` is pen pressure (0.5 for a mouse).
@@ -124,7 +125,7 @@ impl Default for DrawProps {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct ArrowProps {
     pub start: PVec,
@@ -156,7 +157,7 @@ impl Default for ArrowProps {
 pub const DEFAULT_TEXT_SIZE: f64 = 24.0;
 pub const DEFAULT_TEXT_PADDING: f64 = 8.0;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct TextBorder {
     pub swatch: Swatch,
@@ -172,7 +173,7 @@ impl Default for TextBorder {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct TextProps {
     pub text: String,
@@ -221,7 +222,7 @@ impl Default for TextProps {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct RedactionProps {
     pub kind: RedactionKind,
@@ -242,7 +243,7 @@ impl Default for RedactionProps {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct HighlightProps {
     pub w: f64,
@@ -259,7 +260,7 @@ impl Default for HighlightProps {
 pub const HIGHLIGHTER_WIDTH_FACTOR: f64 = 3.0;
 
 /// Straight mode keeps two points; freehand keeps every sampled point.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct HighlighterProps {
     pub points: Vec<PVec>,
@@ -277,7 +278,7 @@ impl Default for HighlighterProps {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct NumberedProps {
     pub value: u32,

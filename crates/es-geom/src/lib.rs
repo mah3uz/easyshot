@@ -13,10 +13,11 @@ pub use kurbo::{Affine, BezPath, Point, Rect, Size};
 pub use mat::Mat;
 pub use vec::PVec;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// sRGB, straight (non-premultiplied) alpha, each channel 0.0..=1.0.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Rgba {
     pub r: f32,
     pub g: f32,

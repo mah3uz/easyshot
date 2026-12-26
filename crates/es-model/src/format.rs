@@ -1,7 +1,8 @@
 use crate::error::{Error, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Envelope<T> {
     pub format: String,
     pub version: u32,
@@ -43,10 +44,11 @@ pub enum FormatKind {
     Shares,
     BucketKeys,
     SkillInstalls,
+    Edit,
 }
 
 impl FormatKind {
-    pub const ALL: [FormatKind; 15] = [
+    pub const ALL: [FormatKind; 16] = [
         FormatKind::Style,
         FormatKind::BgPresets,
         FormatKind::Document,
@@ -62,6 +64,7 @@ impl FormatKind {
         FormatKind::Shares,
         FormatKind::BucketKeys,
         FormatKind::SkillInstalls,
+        FormatKind::Edit,
     ];
 
     pub fn from_name(name: &str) -> Option<FormatKind> {
@@ -95,6 +98,7 @@ impl FormatKind {
             FormatKind::Shares => "easyshot.shares",
             FormatKind::BucketKeys => "easyshot.bucket-keys",
             FormatKind::SkillInstalls => "easyshot.skill-installs",
+            FormatKind::Edit => "easyshot.edit",
         }
     }
 }
