@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-26T14:20:13+06:00
+
 ### New
 
 - The gallery selects several items: Ctrl+click, Shift+click, checkboxes, a dragged box, Shift+arrows and Ctrl+A.
