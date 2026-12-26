@@ -360,7 +360,6 @@ impl PlayerWindow {
         cx.notify();
     }
 
-    /// Where the brightness slider stands, once it has been drawn.
     pub fn shown_brightness(&self, cx: &App) -> Option<f64> {
         Some(self.brightness.as_ref()?.0.read(cx).value())
     }

@@ -102,7 +102,6 @@ struct Scale {
     anchor: PVec,
     selection: Mat,
     width_only: bool,
-    /// Which of the selection's axes the handle moves along.
     moves: (bool, bool),
 }
 

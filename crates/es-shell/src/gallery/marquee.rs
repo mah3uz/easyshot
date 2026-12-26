@@ -8,13 +8,11 @@ use gpui::{
 use std::collections::HashSet;
 use uuid::Uuid;
 
-/// How far the pointer moves before a press becomes a drag.
 const THRESHOLD: f32 = 4.;
-/// The strip at the top and bottom where a drag scrolls, and the most it scrolls per frame.
 const EDGE: f32 = 28.;
 const EDGE_SPEED: f32 = 14.;
 
-/// A box dragged over the items. `start` is in the scrolled content, so it stays put while the view scrolls.
+/// `start` is in the scrolled content, so it stays put while the view scrolls.
 pub(super) struct Marquee {
     start: Point<Pixels>,
     pointer: Point<Pixels>,
@@ -79,7 +77,6 @@ impl Gallery {
         cx.notify();
     }
 
-    /// True when a box was drawn, so the release is not also a click.
     fn end_marquee(
         &mut self,
         modifiers: Modifiers,
@@ -99,7 +96,6 @@ impl Gallery {
         marquee.moved
     }
 
-    /// Scrolls while the box is held at the top or bottom edge, a step each frame.
     fn scroll_at_edge(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(marquee) = self.marquee.as_ref().filter(|m| m.moved) else {
             return false;

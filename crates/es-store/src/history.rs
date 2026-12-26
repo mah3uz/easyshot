@@ -49,7 +49,6 @@ impl History {
         entries.sort_by_key(|e| std::cmp::Reverse(e.created_at));
     }
 
-    /// Reads the library again and says whether the entries changed. The limit is not applied.
     pub fn rescan(&mut self) -> Result<bool> {
         let before = self.file.value.entries.clone();
         self.reconcile();
@@ -60,13 +59,11 @@ impl History {
         Ok(changed)
     }
 
-    /// Entries that were over the limit when the history opened, handed over once.
     pub fn take_overdue(&mut self) -> Vec<HistoryEntry> {
         std::mem::take(&mut self.overdue)
     }
 
-    /// Only the index forgets them: their files are the caller's to move to the Trash, and any left
-    /// behind come back as entries when the library is next scanned.
+    /// The files are the caller's to move; any left behind come back at the next scan.
     fn evict(&mut self) -> Vec<HistoryEntry> {
         let doomed = retention::excess(&self.file.value.entries, self.limit);
         let entries = &mut self.file.value.entries;
@@ -133,7 +130,6 @@ impl History {
         Ok(true)
     }
 
-    /// Drops entries whose files are already gone; returns the ones it knew.
     pub fn forget(&mut self, ids: &[Uuid]) -> Result<Vec<HistoryEntry>> {
         let entries = &mut self.file.value.entries;
         let (gone, kept): (Vec<_>, Vec<_>) = entries.drain(..).partition(|e| ids.contains(&e.id));

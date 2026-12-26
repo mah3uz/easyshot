@@ -11,12 +11,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Where captures over the history limit go.
 pub fn bin() -> Bin {
     Arc::new(|file| es_desktop::move_to_trash(file).map_err(|e| e.to_string()))
 }
 
-/// Says how it went, in the gallery while it is open.
 type Say = Rc<dyn Fn(Toast, &mut App)>;
 
 fn say_in(gallery: &Entity<Gallery>) -> Say {

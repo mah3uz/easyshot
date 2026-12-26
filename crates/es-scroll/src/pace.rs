@@ -7,7 +7,6 @@ const MAX_DELAY_MS: f64 = 80.0;
 // Moving content may never settle, and every tick waits on this.
 const MAX_WAIT_MS: f64 = 200.0;
 const MAX_FAILED_STEPS: u32 = 8;
-/// Once a page has scrolled, this many steps that leave it still mean its end.
 const MAX_STILL_STEPS: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +58,6 @@ impl AutoScrollStop {
         Self::default()
     }
 
-    /// True when the page has ended, or steps keep failing to join.
     pub fn record(&mut self, push: Push) -> bool {
         if matches!(push, Push::Appended(_)) {
             *self = Self {

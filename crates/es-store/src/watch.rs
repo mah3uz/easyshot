@@ -39,8 +39,7 @@ pub struct DirWatcher {
 }
 
 impl DirWatcher {
-    /// Watches the files directly in each of `dirs` that exists. `on_change` runs on a helper
-    /// thread, once per burst of events.
+    /// `on_change` runs on a helper thread.
     pub fn new(dirs: &[PathBuf], on_change: impl Fn() + Send + 'static) -> Result<Self> {
         let present: Vec<PathBuf> = dirs.iter().filter(|d| d.is_dir()).cloned().collect();
         let watcher = watch(&present, |_| true, DIR_DEBOUNCE, on_change)?;

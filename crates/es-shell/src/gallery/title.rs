@@ -28,7 +28,6 @@ pub fn title(
     StyledText::new(name + extension).with_runs(runs)
 }
 
-/// Shortens a name that would push its extension past the last line.
 fn fit(name: &str, extension: &str, width: f32, wrapper: &mut LineWrapper) -> String {
     let mut fits = |name: &str| {
         let text = format!("{name}{extension}");
@@ -47,8 +46,6 @@ fn fit(name: &str, extension: &str, width: f32, wrapper: &mut LineWrapper) -> St
     short(ends[kept.saturating_sub(1)])
 }
 
-/// Moves a break inside a number or word back to the dash, underscore or space before it, when the rest
-/// still fits on the last line.
 fn break_between_parts(
     name: String,
     extension: &str,

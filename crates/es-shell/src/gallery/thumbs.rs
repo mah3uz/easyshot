@@ -101,10 +101,8 @@ pub fn load(
     Some(render_image(es_store::decode::open_image(&thumb).ok()?))
 }
 
-/// The longest side a preview is decoded to.
 const FULL: u32 = 2048;
 
-/// Runs off the main thread: the picture itself, or a video's first frame.
 pub fn full(files: &dyn GalleryFiles, kind: MediaKind, file: &Path) -> Option<Arc<RenderImage>> {
     let image = match kind {
         MediaKind::Screenshot => es_store::decode::open_image(file),

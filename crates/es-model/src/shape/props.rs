@@ -193,7 +193,6 @@ pub struct TextProps {
 }
 
 impl TextProps {
-    /// How far the drawn box reaches past the text; 0 when no box is drawn.
     pub fn box_padding(&self) -> f64 {
         if self.text.is_empty() || (self.fill.is_none() && self.border.is_none()) {
             return 0.0;

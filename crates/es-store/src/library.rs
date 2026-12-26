@@ -36,7 +36,6 @@ pub fn is_managed(paths: &Paths, file: &Path) -> bool {
     file.starts_with(paths.library_dir())
 }
 
-/// The image, its annotation sidecar and its unannotated base, those that exist.
 pub fn capture_files(image: &Path) -> Vec<PathBuf> {
     [image.to_path_buf(), sidecar_path(image), base_path(image)]
         .into_iter()

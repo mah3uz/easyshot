@@ -95,14 +95,12 @@ impl Gallery {
         }
     }
 
-    /// The keyboard's place, marked only where the selection does not already show it.
     pub(super) fn shows_cursor(&self, id: Uuid, window: &Window) -> bool {
         self.selection.cursor() == Some(id)
             && self.focus.is_focused(window)
             && !(self.selection.len() == 1 && self.selection.contains(id))
     }
 
-    /// A right-click outside the selection moves it there; inside, the menu acts on all of it.
     pub fn pick_for_menu(&mut self, id: Uuid, cx: &mut Context<Self>) {
         if !self.selection.contains(id) {
             self.selection.only(id);
@@ -110,7 +108,6 @@ impl Gallery {
         }
     }
 
-    /// Returns how many items the drag carries.
     pub(super) fn begin_drag(&mut self, id: Uuid, cx: &mut Context<Self>) -> usize {
         self.marquee = None;
         self.pick_for_menu(id, cx);

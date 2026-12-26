@@ -6,7 +6,6 @@ use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, WeakEnt
 const GAP: f32 = 16.;
 
 impl Gallery {
-    /// Shows `toast` in the gallery, or on the desktop when the gallery is closed or out of sight.
     pub fn tell(gallery: &WeakEntity<Self>, toast: Toast, cx: &mut App) {
         match gallery.upgrade().filter(|g| g.read(cx).on_screen) {
             Some(gallery) => gallery.update(cx, |this, cx| this.show_toast(&toast, cx)),
@@ -18,7 +17,6 @@ impl Gallery {
         self.on_screen = on_screen;
     }
 
-    /// The message shown in the gallery now.
     pub fn toast(&self) -> Option<&ToastRequest> {
         self.toast.as_ref().map(|(request, _)| request)
     }

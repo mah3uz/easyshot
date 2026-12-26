@@ -106,7 +106,6 @@ pub fn kind_title(kind: MediaKind) -> String {
     }
 }
 
-/// What a drag carries; the files are read when it leaves the window.
 struct DraggedItems {
     view: WeakEntity<Gallery>,
     id: Uuid,
@@ -128,7 +127,6 @@ impl Render for DragCount {
     }
 }
 
-/// Lets `element` be dragged out as files: all that is selected when the item is, else the item alone.
 pub(super) fn draggable(
     element: Stateful<Div>,
     view: &WeakEntity<Gallery>,
@@ -155,7 +153,6 @@ pub(super) fn draggable(
         })
 }
 
-/// Shown over the item under the pointer, and over every item once something is selected.
 pub(super) fn checkbox(
     t: &Tokens,
     id: String,

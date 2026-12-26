@@ -19,7 +19,6 @@ pub enum HistoryEvent {
     Rescanned,
 }
 
-/// Moves one file to the desktop Trash.
 pub type Bin = Arc<dyn Fn(&Path) -> std::result::Result<(), String> + Send + Sync>;
 
 pub struct History {
@@ -39,8 +38,6 @@ impl History {
         })
     }
 
-    /// Captures over the limit go through `bin`, those already over it at once. Without one their
-    /// files stay where they are.
     pub fn with_bin(mut self, bin: Bin, cx: &mut Context<Self>) -> Self {
         self.bin = Some(bin);
         let overdue = self.inner.take_overdue();
@@ -92,7 +89,6 @@ impl History {
         Ok(())
     }
 
-    /// Drops entries whose files are already gone, in one write; returns them for an undo.
     pub fn forget(&mut self, ids: &[Uuid], cx: &mut Context<Self>) -> Result<Vec<HistoryEntry>> {
         let gone = self.inner.forget(ids)?;
         if !gone.is_empty() {
@@ -159,7 +155,6 @@ impl History {
         Ok(())
     }
 
-    /// Picks up files added to or deleted from the library by other programs.
     pub fn rescan(&mut self, cx: &mut Context<Self>) -> Result<bool> {
         let changed = self.inner.rescan()?;
         if changed {

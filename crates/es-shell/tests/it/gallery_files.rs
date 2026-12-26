@@ -26,7 +26,6 @@ fn small() -> Rig {
     rig
 }
 
-/// Where a message goes when the gallery cannot show it.
 fn desktop(rig: &mut Rig) -> Arc<MemorySink> {
     let sink = MemorySink::new();
     let shown = sink.clone();
@@ -77,7 +76,6 @@ fn picked(rig: &mut Rig) -> Vec<usize> {
     })
 }
 
-/// The middle of the picture of grid item `i` in the default window.
 fn at(i: usize) -> Point<Pixels> {
     let cell = (870. - 48. - 64.) / 5.;
     let (row, column) = ((i / 5) as f32, (i % 5) as f32);

@@ -146,7 +146,6 @@ pub fn count(items: &[Item], category: Category) -> usize {
     items.iter().filter(|i| category.admits(i.kind)).count()
 }
 
-/// Search matches the name, ignoring case; ties fall back to newest first.
 pub fn visible(items: &[Item], category: Category, query: &str, sort: SortOrder) -> Vec<Item> {
     let needle = query.trim().to_lowercase();
     let mut shown: Vec<Item> = items

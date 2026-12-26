@@ -29,7 +29,6 @@ pub struct FakeFiles {
     pub shown: Mutex<Vec<PathBuf>>,
     pub trashed: Mutex<Vec<PathBuf>>,
     pub trash_dir: PathBuf,
-    /// Files the Trash refuses.
     pub stuck: Mutex<Vec<PathBuf>>,
 }
 
@@ -311,7 +310,6 @@ impl Rig {
         self.app.settle();
     }
 
-    /// Moves the items to the Trash and waits until they have left the gallery.
     pub fn trash(&mut self, ids: &[uuid::Uuid]) {
         self.trash_and_wait_for(ids, ids);
     }

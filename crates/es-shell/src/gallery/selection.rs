@@ -2,7 +2,6 @@ use super::model::Item;
 use std::collections::HashSet;
 use uuid::Uuid;
 
-/// The picked items, the one the keyboard is on, and where a Shift range starts.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Selection {
     picked: HashSet<Uuid>,
@@ -31,7 +30,6 @@ impl Selection {
         &self.picked
     }
 
-    /// The picked items in the order shown.
     pub fn ids(&self, shown: &[Item]) -> Vec<Uuid> {
         shown
             .iter()
@@ -54,7 +52,6 @@ impl Selection {
         self.anchor = Some(id);
     }
 
-    /// Picks everything from the anchor to `id`; `keep` adds to what is picked instead of replacing it.
     pub fn extend(&mut self, id: Uuid, shown: &[Item], keep: bool) {
         let at = |id: Uuid| shown.iter().position(|i| i.id == id);
         let Some(to) = at(id) else { return };
@@ -73,7 +70,6 @@ impl Selection {
         self.cursor = self.cursor.or(shown.first().map(|i| i.id));
     }
 
-    /// Forgets the keyboard's place too, so no item keeps an outline.
     pub fn clear(&mut self) {
         *self = Self::default();
     }
@@ -89,8 +85,7 @@ impl Selection {
         self.anchor = Some(id);
     }
 
-    /// Lets go of everything no longer shown, so an action never reaches an item out of sight. A keyboard
-    /// position that went moves to the item now in its place.
+    /// An action must never reach an item out of sight.
     pub fn retain(&mut self, before: &[Item], shown: &[Item]) {
         let there: HashSet<Uuid> = shown.iter().map(|i| i.id).collect();
         self.picked.retain(|id| there.contains(id));

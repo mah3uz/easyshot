@@ -38,7 +38,6 @@ pub enum GalleryEvent {
     OpenStudio,
     OpenUrl(String),
     CopyFiles(Vec<PathBuf>),
-    /// Each file with the name its copy gets, extension included.
     SaveCopies(Vec<(PathBuf, String)>),
 }
 
@@ -56,7 +55,6 @@ pub struct Gallery {
     pub(super) category: Category,
     /// Links whose delete has been sent and not yet answered.
     pub(super) deleting: HashSet<String>,
-    /// Items on their way to the Trash.
     pub(super) trashing: HashSet<Uuid>,
     pub(super) sort: SortOrder,
     pub(super) view: ViewMode,
@@ -65,10 +63,8 @@ pub struct Gallery {
     pub(super) layout: Layout,
     pub(super) preview: Option<Preview>,
     pub(super) toast: Option<(ToastRequest, Entity<ToastHost>)>,
-    /// False while the Home window shows its other tab.
     pub(super) on_screen: bool,
     pub(super) marquee: Option<Marquee>,
-    /// Where the items are drawn, without the list's column titles.
     pub(super) area: Rc<Cell<Bounds<Pixels>>>,
     pub(super) thumbs: Thumbs,
     pub(super) error: Option<String>,
@@ -229,7 +225,6 @@ impl Gallery {
         self.view
     }
 
-    /// The item the keyboard is on, when it is picked.
     pub fn selected(&self) -> Option<Uuid> {
         self.selection
             .cursor()
@@ -240,7 +235,6 @@ impl Gallery {
         self.index_of(self.selected()?)
     }
 
-    /// Every picked item, in the order shown.
     pub fn selected_ids(&self) -> Vec<Uuid> {
         self.selection.ids(&self.shown)
     }
@@ -257,7 +251,6 @@ impl Gallery {
         self.layout.columns
     }
 
-    /// How far the items are scrolled down, in pixels.
     pub fn grid_scrolled(&self) -> f32 {
         -self.scroll.offset().y.as_f32()
     }
@@ -295,7 +288,6 @@ impl Gallery {
         cx.notify();
     }
 
-    /// Follows files other programs add to, change in or delete from the media folders.
     fn watch(&mut self, cx: &mut Context<Self>) {
         let dirs = [
             self.paths.library_dir(),
@@ -328,7 +320,6 @@ impl Gallery {
         self.sync(cx);
     }
 
-    /// Drops entries whose file is gone and retries thumbnails that failed.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.thumbs = Thumbs::default();
         self.rescan(cx);
@@ -382,7 +373,6 @@ impl Gallery {
         self.layout = Layout::new(&self.shown, self.spec(width, cx));
     }
 
-    /// Lays the items out again when the width, the preview size or the day has changed.
     pub(super) fn fit(&mut self, width: f32, cx: &App) {
         if self.layout.spec != self.spec(width, cx) {
             self.lay_out(width, cx);
@@ -436,7 +426,6 @@ impl Gallery {
         cx.notify();
     }
 
-    /// Selects from the last item picked to `id`; `keep` adds the range to the selection.
     pub fn select_to(&mut self, id: Uuid, keep: bool, cx: &mut Context<Self>) {
         self.selection.extend(id, &self.shown, keep);
         self.reveal_selection();
@@ -453,7 +442,6 @@ impl Gallery {
         cx.notify();
     }
 
-    /// The item an arrow key lands on. With nothing picked it is the one the keyboard is already on.
     pub(super) fn stepped(&self, step: Step) -> Option<Uuid> {
         let at = self.selection.cursor().and_then(|id| self.index_of(id));
         let page = self.area.get().size.height.as_f32();

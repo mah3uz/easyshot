@@ -10,7 +10,6 @@ use std::rc::Rc;
 use uuid::Uuid;
 
 impl Gallery {
-    /// Changes the name shown for a screenshot; the file keeps its own.
     pub fn rename(&mut self, id: Uuid, name: &str, cx: &mut Context<Self>) {
         let name = name.trim().to_owned();
         if name.is_empty() || self.item(id).is_none_or(|i| i.name == name) {
@@ -25,7 +24,6 @@ impl Gallery {
         }
     }
 
-    /// Asks for a new name for the one screenshot selected.
     pub fn ask_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let [id] = self.selected_ids()[..] else {
             return;

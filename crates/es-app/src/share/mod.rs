@@ -402,7 +402,6 @@ impl Shares {
         true
     }
 
-    /// A share already gone from where it was counts as deleted. A few are sent at a time; the rest wait.
     pub fn delete(&mut self, record: ShareRecord, cx: &mut Context<Self>) {
         self.waiting_deletes.push_back(record);
         self.send_deletes(cx);

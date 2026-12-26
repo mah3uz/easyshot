@@ -170,7 +170,7 @@ impl EditorSession {
         Self::build(opened, text, style_paths, cx)
     }
 
-    /// Opens the document with the look it has, even when that is none.
+    /// A look removed before a crash must stay removed, so recovery skips `opening_look`.
     fn build(
         mut opened: Opened,
         text: Arc<BundledText>,

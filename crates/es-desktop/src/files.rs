@@ -91,7 +91,6 @@ pub async fn show_in_file_manager(endpoint: &Endpoint, path: &Path) -> Result<()
     show_all_in_file_manager(endpoint, &[path.to_path_buf()]).await
 }
 
-/// Without a file manager on the bus only the first file's folder opens.
 pub async fn show_all_in_file_manager(endpoint: &Endpoint, paths: &[PathBuf]) -> Result<()> {
     let Some(first) = paths.first() else {
         return Ok(());

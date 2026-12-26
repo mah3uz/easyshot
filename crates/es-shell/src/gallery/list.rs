@@ -41,7 +41,6 @@ fn column(id: &'static str, label: &str) -> Stateful<Div> {
         .truncate()
 }
 
-/// Sorts by `first`; pressed again, by its reverse.
 fn sort_column(
     gallery: &Gallery,
     t: &Tokens,

@@ -8,7 +8,6 @@ use time::{Date, OffsetDateTime, UtcOffset};
 pub const HEADER_HEIGHT: f32 = 34.;
 pub const LIST_ROW: f32 = 30.;
 pub const LIST_PADDING: f32 = 8.;
-/// The date, size, dimensions and kind columns at the right of a list row, gaps included.
 pub const LIST_META: f32 = 420.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +47,6 @@ pub struct Spec {
     pub view: ViewMode,
     pub size: u32,
     pub width: f32,
-    /// Today's date when the items are grouped by day.
     pub today: Option<Date>,
 }
 
@@ -64,7 +62,6 @@ pub enum Step {
     Last,
 }
 
-/// Where every row and item sits, in the scrolled content's own coordinates.
 pub struct Layout {
     pub spec: Spec,
     pub rows: Vec<Row>,
@@ -137,7 +134,6 @@ impl Layout {
         self.height
     }
 
-    /// The row holding item `index`.
     pub fn row_of(&self, index: usize) -> Option<usize> {
         if index >= self.len {
             return None;
@@ -149,7 +145,6 @@ impl Layout {
         Some(row)
     }
 
-    /// The items in a range of rows.
     pub fn items_in(&self, rows: Range<usize>) -> Range<usize> {
         let mut items = self.rows[rows.start.min(self.rows.len())..rows.end.min(self.rows.len())]
             .iter()
@@ -163,7 +158,6 @@ impl Layout {
         first.start..items.next_back().map_or(first.end, |last| last.end)
     }
 
-    /// The width of one icon-view cell.
     pub fn cell_width(&self) -> f32 {
         let inner = self.spec.width - 2. * GRID_PADDING;
         let gaps = (self.columns - 1) as f32 * GRID_SPACING_X;
@@ -186,7 +180,6 @@ impl Layout {
         }
     }
 
-    /// What a drag box has to touch to pick the item: the preview and name, not the empty sides of a cell.
     fn body(&self, row: usize, column: usize) -> Bounds<Pixels> {
         let cell = self.cell(row, column);
         if self.spec.view == ViewMode::List {
@@ -218,7 +211,6 @@ impl Layout {
         self.found(at, Self::cell)
     }
 
-    /// The item whose picture (or name, in the list) is under `at`: dragging from there drags the file out.
     pub fn handle_at(&self, at: Point<Pixels>) -> Option<usize> {
         self.found(at, |this, row, column| {
             let mut body = this.body(row, column);
@@ -253,7 +245,6 @@ impl Layout {
         hit
     }
 
-    /// The item a key press lands on; `page` is the visible height.
     pub fn step(&self, at: usize, step: Step, page: f32) -> usize {
         let last = self.len.saturating_sub(1);
         let at = at.min(last);

@@ -17,13 +17,11 @@ use gpui_component::Icon;
 use std::sync::Arc;
 use uuid::Uuid;
 
-/// One item shown large over the others.
 pub(super) struct Preview {
     id: Uuid,
     picture: Thumb,
 }
 
-/// A large picture is not kept once it is out of sight.
 fn release(preview: Option<Preview>, cx: &mut Context<Gallery>) {
     if let Some(Preview {
         picture: Thumb::Ready(image),
@@ -39,7 +37,6 @@ impl Gallery {
         self.preview.as_ref().map(|p| p.id)
     }
 
-    /// The large picture has loaded.
     pub fn preview_ready(&self) -> bool {
         matches!(&self.preview, Some(p) if matches!(p.picture, Thumb::Ready(_)))
     }
@@ -86,7 +83,6 @@ impl Gallery {
         .detach();
     }
 
-    /// When the item shown has gone, the one now in its place takes over.
     pub(super) fn follow_preview(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.previewed() else { return };
         if self.shown.iter().any(|i| i.id == id) {

@@ -41,7 +41,6 @@ fn move_out(files: &dyn GalleryFiles, doomed: Doomed) -> Result<Doomed, (Uuid, S
     Ok(doomed)
 }
 
-/// What Undo needs to bring a batch back.
 #[derive(Clone)]
 struct Batch {
     gallery: WeakEntity<Gallery>,
@@ -145,7 +144,6 @@ impl Gallery {
         Some((item, Doomed { id, files }))
     }
 
-    /// Moves the items, each with its edit files, to the Trash and offers to undo it.
     pub fn trash(&mut self, ids: &[Uuid], cx: &mut Context<Self>) {
         let mut doomed = Vec::new();
         let mut videos = false;
@@ -232,7 +230,6 @@ impl Gallery {
         cx.notify();
     }
 
-    /// One item goes at once, since Undo brings it back; several ask first.
     pub fn ask_trash(&mut self, ids: Vec<Uuid>, window: &mut Window, cx: &mut Context<Self>) {
         if ids.len() < 2 {
             return self.trash(&ids, cx);
@@ -266,7 +263,6 @@ impl Gallery {
         self.confirm(ask, move |this, cx| this.trash(&ids, cx), window, cx);
     }
 
-    /// Everything the current view shows, and nothing it does not.
     pub fn ask_delete_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ids: Vec<Uuid> = self.shown.iter().map(|i| i.id).collect();
         if ids.is_empty() {
@@ -285,7 +281,6 @@ impl Gallery {
         self.confirm_trash(title, ids, window, cx);
     }
 
-    /// The Delete key and the Delete buttons, for whatever is selected.
     pub fn delete_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ids = self.selected_ids();
         match (self.section, ids.as_slice()) {
@@ -310,7 +305,6 @@ impl Gallery {
         );
     }
 
-    /// The expired links the current view shows.
     pub(super) fn expired_shares(&self) -> Vec<Uuid> {
         if self.section != Section::Cloud {
             return Vec::new();
@@ -340,7 +334,6 @@ impl Gallery {
         );
     }
 
-    /// Live links are deleted where they are stored; expired ones only leave the list.
     pub fn delete_shares(&mut self, ids: &[Uuid], cx: &mut Context<Self>) {
         let Some(shares) = self.shares.clone() else {
             return;

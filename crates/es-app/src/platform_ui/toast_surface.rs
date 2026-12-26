@@ -18,7 +18,6 @@ use std::rc::Rc;
 const SURFACE: Size = Size::new(420., 132.);
 const TOP_GAP: Pixels = px(12.);
 
-/// The card, on its own surface or inside a window, and its countdown.
 pub struct ToastHost {
     toast: ToastRequest,
     leaving: bool,
@@ -38,7 +37,6 @@ impl ToastHost {
         Self::build(toast, false, close, cx)
     }
 
-    /// A card for a window to place among its own content.
     pub fn inside(
         toast: ToastRequest,
         close: impl Fn(&mut App) + 'static,
