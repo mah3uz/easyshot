@@ -1,10 +1,11 @@
 use crate::error::{Error, Result};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
-use std::path::Path;
-use std::sync::mpsc;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 pub const DEBOUNCE: Duration = Duration::from_millis(150);
+const DIR_DEBOUNCE: Duration = Duration::from_millis(500);
 
 pub struct FileWatcher {
     _watcher: RecommendedWatcher,
@@ -23,28 +24,65 @@ impl FileWatcher {
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."))
             .to_path_buf();
-        let (tx, rx) = mpsc::channel::<()>();
-        let mut watcher = notify::recommended_watcher(move |ev: notify::Result<notify::Event>| {
-            if let Ok(ev) = ev
-                && !ev.kind.is_access()
-                && ev.paths.iter().any(|p| p.file_name() == Some(&name))
-            {
-                let _ = tx.send(());
+        let watcher = watch(
+            &[dir],
+            move |ev| ev.paths.iter().any(|p| p.file_name() == Some(&name)),
+            DEBOUNCE,
+            on_change,
+        )?;
+        Ok(Self { _watcher: watcher })
+    }
+}
+
+pub struct DirWatcher {
+    _watcher: RecommendedWatcher,
+}
+
+impl DirWatcher {
+    /// Watches the files directly in each of `dirs` that exists. `on_change` runs on a helper
+    /// thread, once per burst of events.
+    pub fn new(dirs: &[PathBuf], on_change: impl Fn() + Send + 'static) -> Result<Self> {
+        let present: Vec<PathBuf> = dirs.iter().filter(|d| d.is_dir()).cloned().collect();
+        let watcher = watch(&present, |_| true, DIR_DEBOUNCE, on_change)?;
+        Ok(Self { _watcher: watcher })
+    }
+}
+
+fn watch(
+    dirs: &[PathBuf],
+    wanted: impl Fn(&notify::Event) -> bool + Send + 'static,
+    debounce: Duration,
+    on_change: impl Fn() + Send + 'static,
+) -> Result<RecommendedWatcher> {
+    let (tx, rx) = mpsc::channel::<()>();
+    let mut watcher = notify::recommended_watcher(move |ev: notify::Result<notify::Event>| {
+        if let Ok(ev) = ev
+            && !ev.kind.is_access()
+            && wanted(&ev)
+        {
+            let _ = tx.send(());
+        }
+    })
+    .map_err(|e| Error::Watch(e.to_string()))?;
+    for dir in dirs {
+        watcher
+            .watch(dir, RecursiveMode::NonRecursive)
+            .map_err(|e| Error::Watch(e.to_string()))?;
+    }
+    std::thread::Builder::new()
+        .name("file-watch".into())
+        .spawn(move || {
+            while rx.recv().is_ok() {
+                loop {
+                    match rx.recv_timeout(debounce) {
+                        Ok(()) => {}
+                        Err(RecvTimeoutError::Timeout) => break,
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    }
+                }
+                on_change();
             }
         })
         .map_err(|e| Error::Watch(e.to_string()))?;
-        watcher
-            .watch(&dir, RecursiveMode::NonRecursive)
-            .map_err(|e| Error::Watch(e.to_string()))?;
-        std::thread::Builder::new()
-            .name("config-watch".into())
-            .spawn(move || {
-                while rx.recv().is_ok() {
-                    while rx.recv_timeout(DEBOUNCE).is_ok() {}
-                    on_change();
-                }
-            })
-            .map_err(|e| Error::Watch(e.to_string()))?;
-        Ok(Self { _watcher: watcher })
-    }
+    Ok(watcher)
 }

@@ -4,7 +4,8 @@ use crate::desktop_support;
 use dbus_support::run;
 use desktop_support::{QuietBus, isolated, serve_on};
 use es_desktop::{
-    autostart_file, move_to_trash, restore_from_trash, set_autostart_in, show_items, spawn_reaped,
+    autostart_file, move_to_trash, restore_from_trash, set_autostart_in, show_all_in_file_manager,
+    show_items, spawn_reaped,
 };
 use std::path::Path;
 
@@ -36,6 +37,25 @@ fn show_items_sends_an_encoded_file_uri_to_the_file_manager() {
     .expect("show items");
     let (uris, _) = run(rx.recv()).expect("call");
     assert_eq!(uris, ["file:///home/a%20b/Shots/100%25.png"]);
+}
+
+#[test]
+fn showing_several_files_sends_every_uri_in_one_call() {
+    let bus = QuietBus::start();
+    let (tx, rx) = async_channel::unbounded();
+    let _server = run(serve_on(
+        &bus.address,
+        "org.freedesktop.FileManager1",
+        "/org/freedesktop/FileManager1",
+        FileManager { tx },
+    ));
+    run(show_all_in_file_manager(
+        &bus.endpoint(),
+        &["/shots/a.png".into(), "/shots/b c.png".into()],
+    ))
+    .expect("show all");
+    let (uris, _) = run(rx.recv()).expect("call");
+    assert_eq!(uris, ["file:///shots/a.png", "file:///shots/b%20c.png"]);
 }
 
 #[test]

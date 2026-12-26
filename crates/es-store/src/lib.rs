@@ -36,4 +36,4 @@ pub use export::ExportFormat;
 pub use history::History;
 pub use json::JsonFile;
 pub use paths::Paths;
-pub use watch::FileWatcher;
+pub use watch::{DirWatcher, FileWatcher};

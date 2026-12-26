@@ -16,6 +16,7 @@ pub enum HistoryEvent {
     Annotated(PathBuf),
     LimitChanged,
     VideosChanged,
+    Rescanned,
 }
 
 /// Moves one file to the desktop Trash.
@@ -156,6 +157,16 @@ impl History {
         cx.emit(HistoryEvent::Annotated(file.to_path_buf()));
         cx.notify();
         Ok(())
+    }
+
+    /// Picks up files added to or deleted from the library by other programs.
+    pub fn rescan(&mut self, cx: &mut Context<Self>) -> Result<bool> {
+        let changed = self.inner.rescan()?;
+        if changed {
+            cx.emit(HistoryEvent::Rescanned);
+            cx.notify();
+        }
+        Ok(changed)
     }
 
     /// A video was saved, exported or deleted; the gallery and the tray read the video folders again.

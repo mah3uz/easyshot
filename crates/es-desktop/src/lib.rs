@@ -16,7 +16,8 @@ pub use apps::{AppLabel, app_label, app_label_in, app_name, app_name_in, fallbac
 pub use autostart::{autostart_enabled, autostart_file, set_autostart, set_autostart_in};
 pub use bus::Labels;
 pub use files::{
-    move_to_trash, restore_from_trash, show_in_file_manager, show_items, spawn_reaped,
+    move_to_trash, restore_from_trash, show_all_in_file_manager, show_in_file_manager, show_items,
+    spawn_reaped,
 };
 pub use login::{follow_login_session, watch_login_session};
 pub use noop::{RecordingNotifier, RecordingShortcuts, RecordingSound, RecordingTray};

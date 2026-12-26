@@ -49,6 +49,17 @@ impl History {
         entries.sort_by_key(|e| std::cmp::Reverse(e.created_at));
     }
 
+    /// Reads the library again and says whether the entries changed. The limit is not applied.
+    pub fn rescan(&mut self) -> Result<bool> {
+        let before = self.file.value.entries.clone();
+        self.reconcile();
+        let changed = self.file.value.entries != before;
+        if changed {
+            self.persist()?;
+        }
+        Ok(changed)
+    }
+
     /// Entries that were over the limit when the history opened, handed over once.
     pub fn take_overdue(&mut self) -> Vec<HistoryEntry> {
         std::mem::take(&mut self.overdue)
@@ -97,7 +108,7 @@ impl History {
         self.file
             .value
             .entries
-            .retain(|e| added.iter().all(|a| a.id != e.id));
+            .retain(|e| added.iter().all(|a| a.id != e.id && a.file != e.file));
         self.file.value.entries.extend(added);
         self.file
             .value

@@ -50,11 +50,16 @@ fn file_uri(path: &Path) -> String {
 }
 
 pub async fn show_items(endpoint: &Endpoint, path: &Path) -> Result<()> {
+    show_uris(endpoint, &[file_uri(path)]).await
+}
+
+async fn show_uris(endpoint: &Endpoint, uris: &[String]) -> Result<()> {
+    let uris: Vec<&str> = uris.iter().map(String::as_str).collect();
     let conn = connect(endpoint).await?;
     FileManagerProxy::new(&conn)
         .await
         .map_err(protocol)?
-        .show_items(&[file_uri(path).as_str()], "")
+        .show_items(&uris, "")
         .await
         .map_err(protocol)
 }
@@ -83,11 +88,20 @@ fn open_folder(path: &Path) -> Result<()> {
 }
 
 pub async fn show_in_file_manager(endpoint: &Endpoint, path: &Path) -> Result<()> {
-    match show_items(endpoint, path).await {
+    show_all_in_file_manager(endpoint, &[path.to_path_buf()]).await
+}
+
+/// Without a file manager on the bus only the first file's folder opens.
+pub async fn show_all_in_file_manager(endpoint: &Endpoint, paths: &[PathBuf]) -> Result<()> {
+    let Some(first) = paths.first() else {
+        return Ok(());
+    };
+    let uris: Vec<String> = paths.iter().map(|p| file_uri(p)).collect();
+    match show_uris(endpoint, &uris).await {
         Ok(()) => Ok(()),
         Err(e) => {
             tracing::debug!("FileManager1.ShowItems failed ({e}); opening the folder");
-            open_folder(path)
+            open_folder(first)
         }
     }
 }

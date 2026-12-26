@@ -129,3 +129,15 @@ async fn captures_over_the_limit_go_to_the_trash_with_their_edit_files(cx: &mut 
     );
     assert!(old_file.exists(), "nothing but the Trash takes it");
 }
+
+#[gpui::test]
+fn a_rescan_announces_only_a_change(cx: &mut TestAppContext) {
+    let (dir, history, log) = history(cx, 10);
+    history.update(cx, |h, cx| assert!(!h.rescan(cx).unwrap()));
+    assert!(log.borrow().is_empty());
+
+    let file = Paths::rooted(dir.path()).library_dir().join("new.png");
+    image::RgbaImage::new(2, 2).save(file).unwrap();
+    history.update(cx, |h, cx| assert!(h.rescan(cx).unwrap()));
+    assert_eq!(*log.borrow(), vec![HistoryEvent::Rescanned]);
+}

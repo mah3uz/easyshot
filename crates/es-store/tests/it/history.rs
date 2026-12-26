@@ -236,3 +236,33 @@ fn forgetting_several_leaves_their_files_and_adding_them_back_restores_the_order
     history.add_all(gone).unwrap();
     assert_eq!(names(&history), ["c", "b", "a"]);
 }
+
+#[test]
+fn a_rescan_follows_the_library_without_applying_the_limit() {
+    let (_d, paths) = setup();
+    let a = capture(&paths, "a", 300);
+    let mut history = History::open(&paths, 1).unwrap();
+    assert!(!history.rescan().unwrap());
+
+    capture(&paths, "b", 100);
+    assert!(history.rescan().unwrap());
+    assert_eq!(names(&history), ["b", "a"]);
+
+    std::fs::remove_file(&a).unwrap();
+    assert!(history.rescan().unwrap());
+    assert_eq!(names(&history), ["b"]);
+}
+
+#[test]
+fn adding_a_file_a_rescan_already_found_leaves_one_entry() {
+    let (_d, paths) = setup();
+    let mut history = History::open(&paths, 100).unwrap();
+    let file = capture(&paths, "a", 100);
+    history.rescan().unwrap();
+    let mut entry = es_store::library::entry_for_file(&file).unwrap();
+    entry.id = uuid::Uuid::new_v4();
+    let id = entry.id;
+    history.add(entry).unwrap();
+    let ids: Vec<_> = history.entries().iter().map(|e| e.id).collect();
+    assert_eq!(ids, [id]);
+}

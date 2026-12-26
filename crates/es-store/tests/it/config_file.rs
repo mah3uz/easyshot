@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-use es_store::{ConfigFile, Error, FileWatcher};
+use es_store::{ConfigFile, DirWatcher, Error, FileWatcher};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -183,4 +183,28 @@ fn a_clean_file_and_an_unset_optional_key_report_nothing_and_unknown_keys_stay_o
     cfg.general.play_sound = false;
     file.save(&cfg).unwrap();
     assert!(std::fs::read_to_string(&path).unwrap().contains("typo = 1"));
+}
+
+#[test]
+fn a_burst_in_watched_folders_is_one_call_and_dropping_the_watcher_ends_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing");
+    let (tx, rx) = mpsc::channel();
+    let watcher = DirWatcher::new(&[missing, dir.path().to_path_buf()], move || {
+        let _ = tx.send(());
+    })
+    .unwrap();
+    for i in 0..5 {
+        std::fs::write(dir.path().join(format!("{i}.png")), "x").unwrap();
+    }
+    rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(
+        rx.recv_timeout(Duration::from_millis(900)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    drop(watcher);
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(5)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
 }

@@ -86,6 +86,25 @@ impl GalleryFiles for DesktopFiles {
         })
     }
 
+    fn show_all_in_folder(&self, files: Vec<PathBuf>) -> BoxFuture<'static, FileResult> {
+        let endpoint = self.endpoint.clone();
+        Box::pin(async move {
+            es_desktop::show_all_in_file_manager(&endpoint, &files)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    fn watch(&self, dirs: &[PathBuf], on_change: Box<dyn Fn() + Send>) -> Option<Box<dyn Any>> {
+        match es_store::DirWatcher::new(dirs, on_change) {
+            Ok(watcher) => Some(Box::new(watcher)),
+            Err(error) => {
+                tracing::warn!(%error, "the library folders are not watched");
+                None
+            }
+        }
+    }
+
     fn trash(&self, file: &Path) -> FileResult {
         es_desktop::move_to_trash(file).map_err(|e| e.to_string())
     }
