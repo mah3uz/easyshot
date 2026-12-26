@@ -2,6 +2,7 @@ mod atomic_and_paths;
 mod binds;
 mod commit;
 mod config_file;
+mod copy;
 mod deck;
 mod history;
 mod json_files;

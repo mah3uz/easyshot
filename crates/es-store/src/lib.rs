@@ -5,6 +5,7 @@ pub mod binds;
 pub mod bundle;
 pub mod commit;
 pub mod config;
+pub mod copy;
 pub mod datefmt;
 pub mod deck;
 pub mod decode;
