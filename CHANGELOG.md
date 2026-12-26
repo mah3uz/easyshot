@@ -22,7 +22,7 @@
 
 ### Bug fixes
 
-- A click on an empty spot in the gallery leaves no outline on the item that was selected.
+- Escape or a click on an empty spot in the gallery leaves no outline on the item that was selected.
 - A name that wraps in the gallery's icon view no longer leaves a gap before its extension, and breaks between its parts, not inside a number.
 
 ## 0.3.1 - 2026-12-06T22:19:39+06:00

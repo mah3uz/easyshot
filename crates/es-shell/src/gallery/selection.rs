@@ -73,10 +73,9 @@ impl Selection {
         self.cursor = self.cursor.or(shown.first().map(|i| i.id));
     }
 
-    /// The keyboard stays where it was, so the next arrow key continues from there.
+    /// Forgets the keyboard's place too, so no item keeps an outline.
     pub fn clear(&mut self) {
-        self.picked.clear();
-        self.anchor = None;
+        *self = Self::default();
     }
 
     pub fn set(&mut self, picked: HashSet<Uuid>, cursor: Option<Uuid>) {

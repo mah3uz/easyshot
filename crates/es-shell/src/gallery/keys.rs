@@ -60,7 +60,9 @@ impl Gallery {
         }
         match key {
             "escape" if self.preview.is_some() => self.close_preview(cx),
-            "escape" if !self.selection.is_empty() => self.clear_selection(cx),
+            "escape" if !self.selection.is_empty() || self.selection.cursor().is_some() => {
+                self.clear_selection(cx)
+            }
             "space" => self.toggle_preview(cx),
             "enter" => match self.selection.cursor() {
                 Some(id) => self.activate(id, cx),

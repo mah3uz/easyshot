@@ -186,8 +186,18 @@ fn keys_extend_select_all_and_clear() {
     assert_eq!(picked(&mut rig), (0..=6).collect::<Vec<_>>());
     rig.press("ctrl-a");
     assert_eq!(picked(&mut rig).len(), 22);
+    click(&mut rig, 6, Modifiers::default());
     rig.press("escape");
     assert!(picked(&mut rig).is_empty());
+    rig.press("right");
+    assert_eq!(picked(&mut rig), [0], "Escape forgets the keyboard's place");
+
+    rig.press("ctrl-space");
+    assert!(picked(&mut rig).is_empty());
+    rig.press("ctrl-right");
+    rig.press("escape");
+    rig.press("right");
+    assert_eq!(picked(&mut rig), [0], "with nothing picked too");
 
     rig.press("home");
     rig.press("ctrl-right");
@@ -490,7 +500,7 @@ fn pictures_of_a_selection() {
     rig.update(|g, cx| g.set_view(ViewMode::List, cx));
     rig.update(|g, cx| g.set_sort(SortOrder::NewestFirst, cx));
     rig.picture("gallery-selection-list");
-    rig.press("escape");
+    rig.press("home");
     rig.press("space");
     let gallery = rig.gallery.clone();
     rig.app

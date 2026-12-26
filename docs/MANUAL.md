@@ -492,7 +492,6 @@ total size. The gallery updates on its own when files are added to or removed fr
   the items you want; hold it at the top or bottom edge to scroll. Hold Ctrl or Shift to keep
   what is already selected.
 - Ctrl+A selects everything shown, and Escape or a click on an empty spot clears the selection.
-  After Escape an outline marks where the arrow keys go on from; a click leaves none.
 - A search or another category lets go of the items it hides.
 
 With two or more items selected, the toolbar shows how many and their size, with buttons for
