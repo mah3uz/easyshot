@@ -144,6 +144,13 @@ pub struct CropSet {
     pub rect: Option<UnitRect>,
 }
 
+/// A preset's contents replace the look, or the export settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PresetApply {
+    pub preset: PresetContent,
+}
+
 settings! {
     StyleSet, "style", style;
     CursorSet, "style.cursor", style.cursor;
@@ -185,6 +192,16 @@ impl WatermarkSet {
             w.corner = self.corner.unwrap_or(w.corner);
             w.size = self.size.unwrap_or(w.size);
             w.opacity = self.opacity.unwrap_or(w.opacity);
+        }
+        Ok(())
+    }
+}
+
+impl PresetApply {
+    pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
+        match &self.preset {
+            PresetContent::Look(look) => look.apply(&mut edit.doc),
+            PresetContent::Export(export) => edit.doc.export = export.clone(),
         }
         Ok(())
     }

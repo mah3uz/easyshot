@@ -292,6 +292,7 @@ es-record calls). Videos, posters and exports are written by GStreamer and ffmpe
 | Config | `$XDG_CONFIG_HOME/easyshot/config.toml` |
 | Editor style preset | `$XDG_CONFIG_HOME/easyshot/annotation-style.json` |
 | Background presets | `$XDG_CONFIG_HOME/easyshot/background-presets.json` |
+| Video style and export presets, format `easyshot.studio-preset` (`es_store::studio_presets`, one file each; a newer or damaged one is listed as unusable and not written), and the preset new recordings start with, `easyshot.studio-default`; no part of the app reads or writes them | `$XDG_CONFIG_HOME/easyshot/studio-presets/<uuid>.json`, `studio-default.json` |
 | User gradients | `$XDG_CONFIG_HOME/easyshot/gradients.json` |
 | Skill installs, the folders `agent skill install` wrote and a hash of what it wrote; the daemon refreshes unedited copies at start | `$XDG_STATE_HOME/easyshot/skill-installs.json` |
 | Shares | `$XDG_DATA_HOME/easyshot/shares.json`, the links easyshot made with their delete rights; 0600 |

@@ -307,6 +307,14 @@ fn setting_cases() -> Vec<Case> {
             "ops[0].image: is missing, and there is none yet; give a file path",
         ),
         case(
+            json!({"op": "preset_apply",
+                "preset": {"look": {"style": {"padding": 0.1}, "zoom": {"enabled": false}}}}),
+            json!({"changed": ["zoom", "style"]}),
+            ("/style/padding", 0.1.into()),
+            json!({"op": "preset_apply", "preset": {"look": {"style": {"padding": 0.8}}}}),
+            "ops[0].style.padding: 0.8 is out of range; use a number from 0 to 0.45",
+        ),
+        case(
             json!({"op": "crop_set", "rect": [0.0, 0.05, 1.0, 0.95]}),
             json!({"changed": ["crop"]}),
             ("/crop/h", 0.95.into()),

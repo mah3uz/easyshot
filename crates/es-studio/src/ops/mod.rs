@@ -21,7 +21,7 @@ pub use lanes::{
     ZoomApplyAll, ZoomMove, ZoomRemove, ZoomSet,
 };
 pub use look::{
-    CameraSet, CropSet, CursorSet, GradientChange, KeysSet, RippleChange, StyleSet,
+    CameraSet, CropSet, CursorSet, GradientChange, KeysSet, PresetApply, RippleChange, StyleSet,
     UnitPointChange, WatermarkSet,
 };
 pub use output::{
@@ -105,6 +105,7 @@ ops! {
     "cursor_set": CursorSet,
     "keys_set": KeysSet,
     "watermark_set": WatermarkSet,
+    "preset_apply": PresetApply,
     "mask_add": MaskAdd,
     "mask_set": MaskSet,
     "mask_remove": MaskRemove,

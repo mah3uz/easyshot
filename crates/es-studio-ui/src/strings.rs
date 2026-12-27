@@ -1,3 +1,4 @@
+use es_model::studio::StudioPreset;
 use i18n_embed::{
     LanguageLoader,
     fluent::{FluentLanguageLoader, fluent_language_loader},
@@ -34,3 +35,11 @@ macro_rules! fl {
 }
 
 pub(crate) use fl;
+
+pub fn preset_name(preset: &StudioPreset) -> String {
+    if preset.id.is_nil() {
+        fl!("studio-preset-default")
+    } else {
+        preset.name.clone()
+    }
+}

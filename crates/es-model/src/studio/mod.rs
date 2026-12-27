@@ -4,6 +4,7 @@ mod ids;
 mod look;
 mod output;
 mod plan;
+mod preset;
 mod time;
 mod timeline;
 mod transcript;
@@ -27,6 +28,7 @@ pub use plan::{
     KeysLayer, MaskLayer, MaskPaint, MotionBlur, RippleLayer, ShadowLayer, TitleLayer, VideoLayer,
     WatermarkLayer,
 };
+pub use preset::{Look, PresetContent, StudioDefault, StudioPreset, ZoomFeel};
 pub use time::{FrameRate, InvalidFrameRate, Ticks};
 pub use timeline::{
     Annotation, Clip, CueOrigin, EditRange, InvalidSpeed, MIN_CLIP, Marker, Mask, MaskEffect,

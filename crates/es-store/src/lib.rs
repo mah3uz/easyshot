@@ -28,6 +28,7 @@ pub mod skills;
 pub mod sources;
 pub mod state;
 pub mod streams;
+pub mod studio_presets;
 pub mod temp;
 pub mod thumbs;
 pub mod transcript;

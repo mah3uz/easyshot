@@ -1,0 +1,24 @@
+{
+  "format": "easyshot.studio-preset",
+  "version": 1,
+  "id": "6f1c2a9e-4b7d-4e21-9a3c-0d5e8f7b1a42",
+  "name": "Talks",
+  "look": {
+    "style": {
+      "background": { "type": "wallpaper", "path": "/home/user/Pictures/desk.png" },
+      "padding": 0.1,
+      "corner_radius": 0.02,
+      "shadow": 0.5,
+      "shadow_style": "soft",
+      "inset": 0.01,
+      "aspect": "sixteen_nine",
+      "fit": "fill",
+      "motion_blur": 0.5,
+      "cursor": { "scale": 1.5, "smoothing": "slow" },
+      "keys": { "show": true, "scale": 1.2 },
+      "watermark": { "image": "/home/user/Pictures/logo.png", "corner": "top_left", "size": 0.2, "opacity": 0.5 }
+    },
+    "zoom": { "enabled": false, "speed": "fast" },
+    "camera": { "default_layout": "side_by_side", "shape": "rounded", "size": 0.3, "mirror": true }
+  }
+}

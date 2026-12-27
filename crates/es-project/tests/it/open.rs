@@ -1,7 +1,7 @@
 use crate::recording::{Recording, fixture, movie};
-use es_model::studio::{FrameRate, Ticks};
-use es_model::{AudioTrack, PointerLevel};
-use es_project::{Error, Warning, open};
+use es_model::studio::{FrameRate, Look, Ticks, Watermark, ZoomSpeed};
+use es_model::{AudioTrack, BackgroundStyle, PointerLevel};
+use es_project::{Error, HeldBy, Warning, open, open_with_look};
 use std::fs;
 use std::path::PathBuf;
 
@@ -141,4 +141,42 @@ fn pointer_data_that_cannot_be_read_does_not_stop_the_edit() {
     assert_eq!(project.pointer, PointerLevel::None);
     assert!(matches!(project.warnings[..], [Warning::PointerData(_)]));
     assert_eq!(recording.text("input.json"), "{\"format\":");
+}
+
+#[test]
+fn a_new_recording_takes_the_look_and_an_edited_one_keeps_its_own() {
+    let recording = Recording::new("capture/v3.json", 1);
+    let logo = recording.dir.join("logo.png");
+    fs::write(&logo, "x").unwrap();
+    let mut look = Look::default();
+    look.zoom.speed = ZoomSpeed::Fast;
+    look.style.watermark = Some(Watermark::new(logo));
+
+    let mut project = open_with_look(&recording.dir, &look).unwrap();
+    assert_eq!(project.editor.document().style, look.style);
+    assert_eq!(project.editor.document().zoom.speed, ZoomSpeed::Fast);
+    assert_eq!(project.warnings, []);
+
+    project.file.lock(HeldBy::Window).unwrap();
+    project.file.save(project.editor.document()).unwrap();
+    let again = open_with_look(&recording.dir, &Look::default()).unwrap();
+    assert_eq!(again.editor.document().style, look.style);
+}
+
+#[test]
+fn a_look_is_used_without_a_picture_that_is_gone() {
+    let recording = Recording::new("capture/v3.json", 1);
+    let gone = recording.dir.join("gone.png");
+    let relative = PathBuf::from("screen.mkv");
+    let mut look = Look::default();
+    look.style.padding = 0.2;
+    look.style.background = BackgroundStyle::Wallpaper { path: gone.clone() };
+    look.style.watermark = Some(Watermark::new(relative.clone()));
+
+    let project = open_with_look(&recording.dir, &look).unwrap();
+    let style = &project.editor.document().style;
+    assert_eq!(style.background, Look::default().style.background);
+    assert_eq!((&style.watermark, style.padding), (&None, 0.2));
+    let warned = [Warning::PresetFile(gone), Warning::PresetFile(relative)];
+    assert_eq!(project.warnings, warned);
 }

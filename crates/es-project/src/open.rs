@@ -1,8 +1,8 @@
 use crate::error::{Error, Result, first, reading};
 use crate::first;
 use crate::save::ProjectFile;
-use es_model::studio::{EditDocument, SourceId};
-use es_model::{PointerLevel, RecordingCapture};
+use es_model::studio::{EditDocument, Look, SourceId, VideoStyle};
+use es_model::{BackgroundStyle, PointerLevel, RecordingCapture};
 use es_store::edit::{self, EDIT};
 use es_store::media::FOLDER_SUFFIX;
 use es_store::recording::{self, CAPTURE};
@@ -21,11 +21,21 @@ pub struct Project {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Warning {
-    MissingFile { source: SourceId, path: PathBuf },
+    MissingFile {
+        source: SourceId,
+        path: PathBuf,
+    },
     PointerData(String),
+    /// A picture the preset names is gone, so the look is used without it.
+    PresetFile(PathBuf),
 }
 
 pub fn open(dir: &Path) -> Result<Project> {
+    open_with_look(dir, &Look::default())
+}
+
+/// A recording with no edit yet starts with `look`; an edited one keeps its own.
+pub fn open_with_look(dir: &Path, look: &Look) -> Result<Project> {
     if !dir.is_dir() {
         return Err(Error::NotARecording(dir.to_path_buf()));
     }
@@ -60,9 +70,11 @@ pub fn open(dir: &Path) -> Result<Project> {
             (editor, Some(rev), warnings)
         }
         None => {
-            let document = first::document(dir, &capture)?;
+            let mut document = first::document(dir, &capture)?;
+            let (look, warnings) = without_missing(look);
+            look.apply(&mut document);
             let editor = Editor::new(document).map_err(Error::Invalid)?;
-            (editor, None, Vec::new())
+            (editor, None, warnings)
         }
     };
     let pointer = migrate_input(dir).map_or_else(
@@ -79,6 +91,33 @@ pub fn open(dir: &Path) -> Result<Project> {
         cursor_in_video: capture.cursor_in_video,
         warnings,
     })
+}
+
+/// A preset belongs to no project, so a relative path in it leads nowhere.
+fn without_missing(look: &Look) -> (Look, Vec<Warning>) {
+    let mut look = look.clone();
+    let mut warnings = Vec::new();
+    let mut gone = |path: &Path| {
+        let gone = !(path.is_absolute() && path.is_file());
+        if gone {
+            warnings.push(Warning::PresetFile(path.to_path_buf()));
+        }
+        gone
+    };
+    if let BackgroundStyle::Wallpaper { path } = &look.style.background
+        && gone(path)
+    {
+        look.style.background = VideoStyle::default().background;
+    }
+    if look
+        .style
+        .watermark
+        .as_ref()
+        .is_some_and(|w| gone(&w.image))
+    {
+        look.style.watermark = None;
+    }
+    (look, warnings)
 }
 
 /// Without the first source, the recording's own movie, there is nothing to edit.

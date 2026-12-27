@@ -1,3 +1,4 @@
+use es_model::studio::{Layout, PresetContent, StudioDefault, StudioPreset, ZoomSpeed};
 use es_model::{
     AgentRecord, AnnotationDocument, AudioTrack, BucketKeys, Envelope, FontFamily, FormatKind,
     GradientLibrary, Header, LastRegion, LastTarget, Migrated, PresetLibrary, RecordingCapture,
@@ -396,6 +397,24 @@ fn state_v2_reads_each_kind_of_target() {
     assert_eq!(output, LastTarget::Output("DP-1".into()));
     let written = serde_json::to_value(&env).unwrap();
     assert_eq!(written["last_target"]["window"]["id"], "94");
+}
+
+#[test]
+fn studio_preset_v1_keeps_a_whole_look_and_writes_the_default_choice() {
+    let preset: StudioPreset = load_v1(FormatKind::StudioPreset);
+    assert_eq!(preset.name, "Talks");
+    let PresetContent::Look(look) = preset.content else {
+        panic!("the fixture holds a look");
+    };
+    assert!(look.is_sound());
+    assert!(look.style.watermark.is_some() && look.style.keys.show);
+    assert_eq!(
+        (look.zoom.enabled, look.zoom.speed),
+        (false, ZoomSpeed::Fast)
+    );
+    assert_eq!(look.camera.default_layout, Layout::SideBySide);
+    let chosen: StudioDefault = load_v1(FormatKind::StudioDefault);
+    assert_eq!(chosen.preset, Some(preset.id));
 }
 
 #[test]

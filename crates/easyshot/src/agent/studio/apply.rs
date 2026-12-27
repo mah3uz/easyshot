@@ -1,7 +1,8 @@
 use super::{Failure, Output, failed, invalid, open, project_failure};
 use es_model::BackgroundStyle;
+use es_model::studio::PresetContent;
 use es_project::HeldBy;
-use es_studio::ops::{Answer, Batch, Op};
+use es_studio::ops::{Answer, Batch, Op, PresetApply};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -49,25 +50,43 @@ fn answered(answer: &Answer, dry_run: bool) -> Result<Output, Failure> {
 
 fn check_ops(dir: &Path, batch: &Batch) -> Result<(), Failure> {
     for (i, op) in batch.ops.iter().enumerate() {
-        let (field, path): (&str, Option<&PathBuf>) = match op {
+        let files: Vec<(&str, &PathBuf)> = match op {
             Op::SourceAdd(_) => {
                 return Err(invalid(format!(
                     "ops[{i}].op: source_add is not available; \
                      adding a video is a command of its own, which does not exist yet"
                 )));
             }
-            Op::WatermarkSet(set) => ("image", set.image.as_ref().and_then(Option::as_ref)),
-            Op::MusicSet(set) => ("path", set.path.as_ref().and_then(Option::as_ref)),
-            Op::StyleSet(set) => (
-                "background.wallpaper.path",
-                match &set.background {
-                    Some(BackgroundStyle::Wallpaper { path }) => Some(path),
+            Op::WatermarkSet(set) => {
+                let image = set.image.as_ref().and_then(Option::as_ref);
+                image.map(|p| ("image", p)).into_iter().collect()
+            }
+            Op::MusicSet(set) => {
+                let path = set.path.as_ref().and_then(Option::as_ref);
+                path.map(|p| ("path", p)).into_iter().collect()
+            }
+            Op::StyleSet(set) => match &set.background {
+                Some(BackgroundStyle::Wallpaper { path }) => {
+                    vec![("background.wallpaper.path", path)]
+                }
+                _ => Vec::new(),
+            },
+            Op::PresetApply(PresetApply {
+                preset: PresetContent::Look(look),
+            }) => {
+                let wallpaper = match &look.style.background {
+                    BackgroundStyle::Wallpaper { path } => {
+                        Some(("preset.look.style.background.path", path))
+                    }
                     _ => None,
-                },
-            ),
+                };
+                let watermark = look.style.watermark.as_ref();
+                let watermark = watermark.map(|w| ("preset.look.style.watermark.image", &w.image));
+                wallpaper.into_iter().chain(watermark).collect()
+            }
             _ => continue,
         };
-        if let Some(path) = path {
+        for (field, path) in files {
             usable(dir, path)
                 .map_err(|why| invalid(format!("ops[{i}].{field}: {path:?} {why}")))?;
         }

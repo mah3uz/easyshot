@@ -16,7 +16,7 @@ pub fn open_style(paths: &Paths) -> Result<StyleFile> {
 
 /// A library that does not parse is copied to the `.recovery` file and replaced by an empty one,
 /// so a damaged file never blocks the editor and is never lost.
-fn open_library<T: Serialize + DeserializeOwned + Default>(
+pub(crate) fn open_library<T: Serialize + DeserializeOwned + Default>(
     path: &Path,
     recovery: &Path,
     kind: FormatKind,

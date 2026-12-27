@@ -230,6 +230,17 @@ fn a_path_in_an_op_stays_in_the_project_or_names_a_real_file() {
     }
     for (op, field) in [
         (
+            json!({"op": "preset_apply", "preset": {"look": {"style": {
+                "watermark": {"image": "link.png", "corner": "top_left", "size": 0.2,
+                    "opacity": 1}}}}}),
+            "ops[0].preset.look.style.watermark.image:",
+        ),
+        (
+            json!({"op": "preset_apply", "preset": {"look": {"style": {
+                "background": {"type": "wallpaper", "path": "none.png"}}}}}),
+            "ops[0].preset.look.style.background.path:",
+        ),
+        (
             json!({"op": "music_set", "path": "link.png"}),
             "ops[0].path:",
         ),

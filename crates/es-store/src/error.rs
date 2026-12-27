@@ -21,6 +21,10 @@ pub enum Error {
     NewerVersion { version: u32 },
     #[error("the file does not parse and is kept as it is until it does")]
     Damaged,
+    #[error("the built-in preset cannot be changed")]
+    BuiltInPreset,
+    #[error("only a look can be the default for new recordings")]
+    NotALook,
     #[error("the copy was cancelled")]
     Cancelled,
     #[error("the file needs {needed} bytes and only {free} are free")]

@@ -205,3 +205,34 @@ fn an_editor_opens_only_a_sound_document() {
     assert_eq!(Editor::new(doc).unwrap_err()[0].path, "style.padding");
     let _: Value = serde_json::from_str(&saved(&editor())).unwrap();
 }
+
+#[test]
+fn a_preset_is_one_undo_step_and_leaves_what_belongs_to_the_video() {
+    let mut editor = editor();
+    apply(
+        &mut editor,
+        json!([{"op": "crop_set", "rect": [0.0, 0.1, 1.0, 0.8]}]),
+    )
+    .unwrap();
+    let before = editor.document().clone();
+    let mut look = Look::default();
+    look.style.background = es_model::BackgroundStyle::None;
+    look.zoom.speed = ZoomSpeed::Fast;
+    look.camera.mirror = true;
+    let preset = PresetContent::Look(Box::new(look.clone()));
+    editor
+        .apply(&Batch::new([PresetApply { preset }.into()]))
+        .unwrap();
+    let after = editor.document().clone();
+    assert_eq!(Look::of(&after, std::path::Path::new("")), look);
+    assert_eq!(after.zoom.cues, before.zoom.cues);
+    assert_eq!((after.crop, &after.clips), (before.crop, &before.clips));
+
+    editor.undo().unwrap();
+    let undone = EditDocument {
+        rev: before.rev,
+        ..editor.document().clone()
+    };
+    assert_eq!(undone, before);
+    assert_eq!(editor.undo_step().map(|_| ()), Some(()));
+}

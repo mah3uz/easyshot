@@ -14,3 +14,6 @@ studio-other-problem = easyshot can't use this video's files: { $reason }.
 ## Saving
 studio-save-failed = Your changes are not saved. { $reason }
 studio-conflict = This video's edits were changed outside this window. Use those edits, or keep yours.
+
+## Presets
+studio-preset-default = Default

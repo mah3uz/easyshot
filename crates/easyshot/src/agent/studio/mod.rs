@@ -200,6 +200,9 @@ fn warnings(project: &Project) -> Vec<String> {
             format!("{source}: the file {} is missing", path.display())
         }
         Warning::PointerData(why) => format!("the pointer data cannot be read: {why}"),
+        Warning::PresetFile(path) => {
+            format!("the preset's file {} is missing", path.display())
+        }
     };
     project.warnings.iter().map(text).collect()
 }

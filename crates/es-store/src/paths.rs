@@ -66,6 +66,18 @@ impl Paths {
         self.config.join("background-presets.json.recovery")
     }
 
+    pub fn studio_presets_dir(&self) -> PathBuf {
+        self.config.join("studio-presets")
+    }
+
+    pub fn studio_default_file(&self) -> PathBuf {
+        self.config.join("studio-default.json")
+    }
+
+    pub fn studio_default_recovery_file(&self) -> PathBuf {
+        self.config.join("studio-default.json.recovery")
+    }
+
     /// In the data folder, not config: config folders are often kept in a shared dotfiles repository.
     pub fn bucket_keys_file(&self) -> PathBuf {
         self.data.join("bucket-keys.json")

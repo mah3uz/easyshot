@@ -14,5 +14,6 @@ mod recording;
 mod shares;
 mod sources;
 mod streams;
+mod studio_presets;
 mod temp;
 mod transcript;

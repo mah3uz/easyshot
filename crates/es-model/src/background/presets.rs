@@ -48,17 +48,17 @@ impl PresetLibrary {
         }
     }
 
-    fn name_taken(&self, name: &str, except: Option<Uuid>) -> bool {
-        let lower = name.to_lowercase();
-        self.presets
-            .iter()
-            .any(|p| Some(p.id) != except && p.name.to_lowercase() == lower)
-    }
-
     /// Case-insensitive unique name; a clash gets " 2", " 3", and so on.
     pub fn unique_name(&self, raw: &str, except: Option<Uuid>) -> String {
+        let others = self.presets.iter().filter(|p| Some(p.id) != except);
+        Self::unique_among(raw, others.map(|p| p.name.as_str()))
+    }
+
+    pub fn unique_among<'a>(raw: &str, others: impl Iterator<Item = &'a str>) -> String {
+        let others: Vec<String> = others.map(str::to_lowercase).collect();
+        let taken = |name: &str| others.contains(&name.to_lowercase());
         let base = Self::sanitize_name(raw);
-        if !self.name_taken(&base, except) {
+        if !taken(&base) {
             return base;
         }
         (2..)
@@ -68,7 +68,7 @@ impl PresetLibrary {
                 let head: String = base.chars().take(room).collect();
                 format!("{}{suffix}", head.trim_end())
             })
-            .find(|candidate| !self.name_taken(candidate, except))
+            .find(|candidate| !taken(candidate))
             .unwrap_or(base)
     }
 
