@@ -96,6 +96,7 @@ pub fn full() -> EditDocument {
                 duration: ms(60_000),
                 width: 2560,
                 height: 1440,
+                rotation: 0,
                 fps: FrameRate::FPS_60,
                 offsets: Offsets {
                     mic: ms(-120),
@@ -109,8 +110,9 @@ pub fn full() -> EditDocument {
                 path: "/videos/intro.mp4".into(),
                 camera_path: None,
                 duration: ms(20_000),
-                width: 1920,
-                height: 1080,
+                width: 1080,
+                height: 1920,
+                rotation: 90,
                 fps: ntsc,
                 offsets: Offsets::default(),
             },
@@ -251,6 +253,7 @@ fn a_file_with_unknown_words_or_another_timebase_does_not_open() {
         ("/zoom/cues/0/focus", json!({"type": "elsewhere"})),
         ("/masks/0/effect", json!({"type": "blur"})),
         ("/sources/0/fps", json!({"num": 0, "den": 1})),
+        ("/sources/1/rotation", json!(-90)),
         ("/export/format", json!("avi")),
     ] {
         let mut v = good.clone();

@@ -44,6 +44,8 @@ pub enum Problem {
     },
     #[error("{value} is outside {min} to {max}")]
     NumberOutOfRange { value: f64, min: f64, max: f64 },
+    #[error("a picture is turned by 0, 90, 180 or 270 degrees, not {0}")]
+    BadRotation(u16),
     #[error("the rectangle is empty or leaves the picture")]
     BadRect,
     #[error("overlaps {0}")]
@@ -191,6 +193,10 @@ impl Checker {
             self.time(format!("{path}.duration"), s.duration, Ticks(1), Ticks::MAX);
             self.number(format!("{path}.width"), s.width.into(), 1.0, 32768.0);
             self.number(format!("{path}.height"), s.height.into(), 1.0, 32768.0);
+            if !matches!(s.rotation, 0 | 90 | 180 | 270) {
+                let problem = Problem::BadRotation(s.rotation);
+                self.fail(format!("{path}.rotation"), problem);
+            }
             let o = s.offsets;
             for (name, offset) in [("mic", o.mic), ("system", o.system), ("camera", o.camera)] {
                 let path = format!("{path}.offsets.{name}");

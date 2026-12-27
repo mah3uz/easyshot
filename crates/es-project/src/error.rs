@@ -1,4 +1,4 @@
-use es_model::studio::CheckError;
+use es_model::studio::{CheckError, SourceId, Ticks};
 use es_store::edit::Holder;
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -16,6 +16,35 @@ pub enum Error {
         path: PathBuf,
         source: es_media::Error,
     },
+    #[error("{0} is a folder, not a video")]
+    Folder(PathBuf),
+    #[error("{0} is not a video")]
+    NotAVideo(PathBuf),
+    #[error("{0} has no picture")]
+    SoundOnly(PathBuf),
+    #[error("{0} is a GIF, which cannot be edited")]
+    Gif(PathBuf),
+    #[error("{0} belongs to another project; copy it instead of linking it")]
+    InProject(PathBuf),
+    #[error("{path} cannot be read: {source}")]
+    File {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("the copy was cancelled")]
+    Cancelled,
+    #[error("there is no source {0}")]
+    NoSuchSource(SourceId),
+    #[error("the new file is {found} long and the project uses {needed} of it")]
+    Shorter { needed: Ticks, found: Ticks },
+    #[error("the new file is {width} by {height}, another shape")]
+    OtherShape { width: u32, height: u32 },
+    #[error("the new file has {found} sound tracks and the project uses {needed}")]
+    FewerSoundTracks { needed: u32, found: usize },
+    #[error("{0} is outside the video")]
+    OutsideVideo(Ticks),
+    #[error(transparent)]
+    Edit(es_studio::ops::ApplyError),
     #[error("the project is open for editing elsewhere")]
     Locked(Option<Holder>),
     #[error("the project is not locked for editing")]
@@ -35,6 +64,15 @@ pub enum Error {
     Invalid(Vec<CheckError>),
     #[error(transparent)]
     Store(es_store::Error),
+}
+
+impl From<es_store::Error> for Error {
+    fn from(e: es_store::Error) -> Self {
+        match e {
+            es_store::Error::Cancelled => Error::Cancelled,
+            e => Error::Store(e),
+        }
+    }
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -80,6 +80,19 @@ fn a_fast_clip_is_long_enough_in_the_video_too() {
 }
 
 #[test]
+fn a_picture_is_turned_by_quarter_turns_only() {
+    assert_eq!(
+        broken(|d| d.sources[0].rotation = 45),
+        one("sources[0].rotation", Problem::BadRotation(45))
+    );
+    for rotation in [0, 90, 180, 270] {
+        let mut turned = full();
+        turned.sources[0].rotation = rotation;
+        assert_eq!(turned.check(), Ok(()));
+    }
+}
+
+#[test]
 fn every_kind_of_item_needs_an_id_of_its_own_that_was_given_out() {
     fn twice<T: Clone>(list: &mut Vec<T>) {
         let last = list[list.len() - 1].clone();

@@ -299,6 +299,7 @@ es-record calls). Videos, posters and exports are written by GStreamer and ffmpe
 | Speech models (`es_store::models`, checked by hash before they get their name; nothing in the app downloads one) | `$XDG_DATA_HOME/easyshot/models/whisper/`, a download under way as `.part` |
 | Recording data streams, formats `easyshot.pointer`, `.clicks`, `.keys`, `.focus` and `.markers` (`es_store::streams`, which can also make the first three from `input.json`); no part of the app reads or writes them | `pointer.jsonl`, `clicks.jsonl`, `keys.jsonl`, `focus.jsonl`, `markers.jsonl` in the recording's folder |
 | Video edits, format `easyshot.edit` (`es_store::edit`, written only while holding the lock; opened through es-project) | `edit.json` and the lock `edit.lock` in the recording's folder |
+| Outside videos copied into a project (`es_store::sources`) | `sources/` in the project's folder; a linked one stays where it is |
 | Recovery journal | `$XDG_STATE_HOME/easyshot/recovery/<session>.json`, edited base `<session>.base-<uuid>.png` |
 | State | `$XDG_STATE_HOME/easyshot/state.json` |
 | Logs, crash reports | `$XDG_STATE_HOME/easyshot/{log,crash}/` |

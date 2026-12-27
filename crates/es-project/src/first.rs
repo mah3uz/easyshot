@@ -1,7 +1,9 @@
 use crate::error::{Error, Result};
+use crate::sources::shown;
 use es_media::Info;
 use es_model::studio::{
-    Clip, EditDocument, FrameRate, Offsets, SoundTrack, Source, SourceKind, SourceSpan, Ticks,
+    Clip, EditDocument, FrameRate, Offsets, SoundTrack, Source, SourceId, SourceKind, SourceSpan,
+    Ticks,
 };
 use es_model::{AudioTrack, RecordingCapture};
 use es_store::media::PROJECT_VIDEOS;
@@ -16,17 +18,7 @@ pub(crate) fn document(dir: &Path, capture: &RecordingCapture) -> Result<EditDoc
         fps,
         ..EditDocument::default()
     };
-    let source = Source {
-        id: doc.next_id.mint(),
-        kind: SourceKind::Recorded,
-        path,
-        camera_path: None,
-        duration: info.duration,
-        width: info.width,
-        height: info.height,
-        fps,
-        offsets: Offsets::default(),
-    };
+    let source = source(doc.next_id.mint(), SourceKind::Recorded, path, &info, fps);
     let whole = SourceSpan {
         source: source.id,
         start: Ticks::ZERO,
@@ -44,6 +36,28 @@ pub(crate) fn document(dir: &Path, capture: &RecordingCapture) -> Result<EditDoc
         .collect();
     doc.sources.push(source);
     Ok(doc)
+}
+
+pub(crate) fn source(
+    id: SourceId,
+    kind: SourceKind,
+    path: PathBuf,
+    info: &Info,
+    fps: FrameRate,
+) -> Source {
+    let (width, height) = shown(info.width, info.height, info.rotation);
+    Source {
+        id,
+        kind,
+        path,
+        camera_path: None,
+        duration: info.duration,
+        width,
+        height,
+        rotation: info.rotation,
+        fps,
+        offsets: Offsets::default(),
+    }
 }
 
 fn movie(dir: &Path, capture: &RecordingCapture) -> Result<PathBuf> {

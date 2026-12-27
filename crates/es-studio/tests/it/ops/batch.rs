@@ -318,6 +318,7 @@ fn the_end_of_a_source_can_be_given_as_it_is_echoed() {
         duration: Ticks(900_060),
         width: 1,
         height: 1,
+        rotation: 0,
         fps: FrameRate::FPS_30,
         offsets: Offsets::default(),
     };

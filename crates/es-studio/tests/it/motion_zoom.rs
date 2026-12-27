@@ -25,6 +25,7 @@ pub fn document(duration: i64) -> EditDocument {
         duration: ms(duration),
         width: 1920,
         height: 1080,
+        rotation: 0,
         fps: FrameRate::FPS_60,
         offsets: Offsets::default(),
     });

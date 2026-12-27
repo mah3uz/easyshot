@@ -15,6 +15,7 @@ es-media.workspace = true
 es-store.workspace = true
 es-studio.workspace = true
 thiserror.workspace = true
+time.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

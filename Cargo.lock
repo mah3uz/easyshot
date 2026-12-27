@@ -2347,6 +2347,7 @@ dependencies = [
  "es-studio",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
 ]
 
 [[package]]

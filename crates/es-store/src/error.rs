@@ -21,6 +21,10 @@ pub enum Error {
     NewerVersion { version: u32 },
     #[error("the file does not parse and is kept as it is until it does")]
     Damaged,
+    #[error("the copy was cancelled")]
+    Cancelled,
+    #[error("the file needs {needed} bytes and only {free} are free")]
+    NoSpace { needed: u64, free: u64 },
     #[error("watch error: {0}")]
     Watch(String),
     #[error(transparent)]

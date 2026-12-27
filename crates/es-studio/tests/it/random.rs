@@ -100,6 +100,7 @@ pub fn empty(fps: FrameRate) -> EditDocument {
             duration: Ticks(seconds * Ticks::PER_SECOND + seconds),
             width: 1920,
             height: 1080,
+            rotation: 0,
             fps: FrameRate::FPS_60,
             offsets: Offsets::default(),
         });

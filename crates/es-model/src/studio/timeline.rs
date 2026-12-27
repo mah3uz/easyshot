@@ -38,11 +38,20 @@ pub struct Source {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub camera_path: Option<PathBuf>,
     pub duration: Ticks,
+    /// As shown: after the file is turned by `rotation`.
     pub width: u32,
     pub height: u32,
+    /// Degrees clockwise to turn a stored frame: 0, 90, 180 or 270.
+    #[serde(default, skip_serializing_if = "upright")]
+    #[schemars(extend("enum" = [0, 90, 180, 270]))]
+    pub rotation: u16,
     pub fps: FrameRate,
     #[serde(default)]
     pub offsets: Offsets,
+}
+
+fn upright(rotation: &u16) -> bool {
+    *rotation == 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

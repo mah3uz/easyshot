@@ -20,6 +20,7 @@ pub struct AudioTrack {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Info {
+    pub container: String,
     pub duration: Ticks,
     /// As stored: `rotation` is not applied.
     pub width: u32,
@@ -200,6 +201,7 @@ pub fn probe(path: &Path) -> Result<Info> {
         return Err(Error::Damaged("no frame size".to_owned()));
     };
     Ok(Info {
+        container: found.container,
         duration: Ticks(((end - times[0]) * Ticks::PER_SECOND as f64).round() as i64),
         width,
         height,

@@ -32,8 +32,9 @@
       "kind": "imported",
       "path": "/videos/intro.mp4",
       "duration": 1800000,
-      "width": 1920,
-      "height": 1080,
+      "width": 1080,
+      "height": 1920,
+      "rotation": 90,
       "fps": {
         "num": 30000,
         "den": 1001

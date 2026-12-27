@@ -12,5 +12,6 @@ mod models;
 mod naming;
 mod recording;
 mod shares;
+mod sources;
 mod streams;
 mod temp;

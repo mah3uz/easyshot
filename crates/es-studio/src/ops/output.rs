@@ -68,6 +68,9 @@ pub struct SourceAdd {
     pub duration: Ticks,
     pub width: u32,
     pub height: u32,
+    /// Degrees clockwise the stored picture is turned; width and height are as shown.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rotation: u16,
     #[serde(with = "As::<Fps>")]
     pub fps: FrameRate,
     /// What each sound track of the file holds, in the file's order; null when unknown.
@@ -184,6 +187,10 @@ pub struct RangeSet {
     pub range: Option<Ends>,
 }
 
+fn is_zero(rotation: &u16) -> bool {
+    *rotation == 0
+}
+
 impl SourceAdd {
     pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
         let source = Source {
@@ -194,6 +201,7 @@ impl SourceAdd {
             duration: self.duration,
             width: self.width,
             height: self.height,
+            rotation: self.rotation,
             fps: self.fps,
             offsets: Offsets::default(),
         };

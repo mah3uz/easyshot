@@ -25,6 +25,7 @@ pub mod recording;
 pub mod retention;
 pub mod shares;
 pub mod skills;
+pub mod sources;
 pub mod state;
 pub mod streams;
 pub mod temp;

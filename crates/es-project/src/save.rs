@@ -34,6 +34,10 @@ impl ProjectFile {
         Ok(())
     }
 
+    pub fn is_locked(&self) -> bool {
+        self.lock.is_some()
+    }
+
     pub fn unlock(&mut self) {
         self.lock = None;
     }
