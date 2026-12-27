@@ -6,6 +6,7 @@ retries = 1
 
 [test-groups]
 sway-seat = { max-threads = 1 }
+gpu = { max-threads = 8 }
 
 [[profile.default.overrides]]
 filter = 'test(/(^|::)platform_/)'
@@ -15,3 +16,8 @@ test-group = 'sway-seat'
 [[profile.default.overrides]]
 filter = 'package(es-engine) & test(frames_keep_to_the_clock)'
 threads-required = 'num-test-threads'
+
+# Each opens the GPU for itself, and one test on every core fills its memory, after which all of them wait.
+[[profile.default.overrides]]
+filter = 'package(es-studio-ui) | package(es-compose) | (package(es-engine) - test(frames_keep_to_the_clock)) | (package(easyshot) & test(studio))'
+test-group = 'gpu'
