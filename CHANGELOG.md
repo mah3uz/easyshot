@@ -9,6 +9,7 @@
 ### Bug fixes
 
 - Accents and vowel signs in text on a picture sit on their letter, in Bengali, Arabic and any text with combining marks.
+- The X in the image editor's title bar asks before closing with unsaved changes.
 
 ## 0.4.0 - 2026-12-26T14:20:13+06:00
 

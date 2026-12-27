@@ -37,6 +37,11 @@ impl EditorWindow {
             );
         TitleBar::new()
             .h(TITLE_BAR_HEIGHT)
+            .on_close_window(cx.listener(|w, _, window, cx| {
+                if w.should_close(window, cx) {
+                    window.remove_window();
+                }
+            }))
             .child(side().child(hold("history-hold").child(history)))
             .child(
                 div()
