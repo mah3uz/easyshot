@@ -6,6 +6,10 @@
 
 - Show or hide the cursor in any recording, from the recording panel, Settings or `agent record start --no-cursor`.
 
+### Bug fixes
+
+- Accents and vowel signs in text on a picture sit on their letter, in Bengali, Arabic and any text with combining marks.
+
 ## 0.4.0 - 2026-12-26T14:20:13+06:00
 
 ### New

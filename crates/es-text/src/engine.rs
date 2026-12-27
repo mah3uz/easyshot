@@ -4,7 +4,7 @@ use std::sync::Arc;
 use cosmic_text::{
     Align, Buffer, CacheKey, CacheKeyFlags, FontSystem, Metrics, Shaping, SwashCache, Wrap,
 };
-use kurbo::{BezPath, Rect, Size};
+use kurbo::{BezPath, Point, Rect, Size, Vec2};
 use swash::zeno::Command;
 
 use crate::fonts::{FontSet, attrs, installed_families, resolve};
@@ -153,7 +153,7 @@ impl TextEngine {
             top: f64,
             baseline: f64,
             width: f64,
-            glyphs: Vec<(std::ops::Range<usize>, f64, f64, CacheKey)>,
+            glyphs: Vec<(std::ops::Range<usize>, f64, Vec2, f64, CacheKey)>,
         }
         let mut raws: Vec<Raw> = Vec::new();
         let mut first_font = None;
@@ -180,7 +180,8 @@ impl TextEngine {
                 );
                 glyphs.push((
                     base + g.start..base + g.end,
-                    f64::from(g.x + g.x_offset),
+                    f64::from(g.x),
+                    Vec2::new(f64::from(g.x_offset), -f64::from(g.y_offset)) * size,
                     f64::from(g.w),
                     key,
                 ));
@@ -224,11 +225,12 @@ impl TextEngine {
                 TextAlign::Middle => (box_w - r.width) / 2.0,
                 TextAlign::End => box_w - r.width,
             };
-            for (range, x, advance, key) in r.glyphs {
+            for (range, x, offset, advance, key) in r.glyphs {
                 glyphs.push(PlacedGlyph {
                     line: li,
                     range,
                     x: x + shift,
+                    offset,
                     advance,
                     key,
                 });
@@ -270,12 +272,12 @@ impl TextEngine {
     fn build_outline(&mut self, layout: &TextLayout) -> Outline {
         let mut path = BezPath::new();
         for g in &layout.glyphs {
-            let baseline = layout.lines[g.line].baseline;
+            let origin = Point::new(g.x, layout.lines[g.line].baseline) + g.offset;
             let Some(cmds) = self.swash.get_outline_commands(&mut self.fonts, g.key) else {
                 continue;
             };
             let pt = |v: swash::zeno::Vector| {
-                kurbo::Point::new(g.x + f64::from(v.x), baseline - f64::from(v.y))
+                Point::new(origin.x + f64::from(v.x), origin.y - f64::from(v.y))
             };
             for c in cmds {
                 match *c {

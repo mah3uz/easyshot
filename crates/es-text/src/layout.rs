@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use cosmic_text::CacheKey;
-use kurbo::{BezPath, Rect, Size};
+use kurbo::{BezPath, Rect, Size, Vec2};
 
 use crate::TextStyle;
 
@@ -20,6 +20,7 @@ pub struct PlacedGlyph {
     pub line: usize,
     pub range: Range<usize>,
     pub x: f64,
+    pub(crate) offset: Vec2,
     pub advance: f64,
     pub(crate) key: CacheKey,
 }
