@@ -1,3 +1,4 @@
+mod cache;
 mod chain;
 mod decoder;
 #[cfg(test)]
@@ -5,12 +6,17 @@ mod decoder;
 mod drop_test;
 mod encoders;
 mod index;
+mod peaks;
 mod probe;
+mod thumbs;
 
+pub use cache::LaneError;
 pub use decoder::{Decoder, Frame, Pending, Playback};
 pub use encoders::{Encoder, working_encoders, working_encoders_of};
 pub use index::FrameIndex;
+pub use peaks::{Peak, Peaks};
 pub use probe::{AudioTrack, ColorRange, Info, probe};
+pub use thumbs::{Thumb, Thumbs};
 
 use std::path::PathBuf;
 
