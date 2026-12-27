@@ -14,7 +14,7 @@ depends=(
   'vulkan-icd-loader' 'fontconfig' 'freetype2' 'dbus' 'alsa-lib' 'hicolor-icon-theme'
   'gstreamer' 'gst-plugins-base-libs' 'gst-plugins-good' 'gst-libav'
 )
-makedepends=('rustup')
+makedepends=('rustup' 'cmake' 'clang')
 optdepends=(
   'gpu-screen-recorder: fastest screen recording'
   'wf-recorder: screen recording on wlroots compositors'
