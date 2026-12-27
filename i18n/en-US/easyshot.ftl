@@ -1,3 +1,4 @@
+agent-hint-project-locked = The project is being edited elsewhere. Close it there, then try again.
 agent-hint-no-daemon = easyshot isn't running. Start it with `systemctl --user start easyshot`.
 agent-hint-access-off = Agent access is off. Turn it on in Settings › Agents, or run `easyshot agent enable`.
 agent-hint-access-denied = You didn't allow this request, so nothing was done.

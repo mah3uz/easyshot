@@ -5,6 +5,10 @@ pub fn no_daemon() -> String {
     fl!("agent-hint-no-daemon")
 }
 
+pub fn project_locked() -> String {
+    fl!("agent-hint-project-locked")
+}
+
 pub fn file_missing(path: &Path) -> String {
     fl!("agent-hint-file-missing", path = path.display().to_string())
 }

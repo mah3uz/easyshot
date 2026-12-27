@@ -15,6 +15,7 @@ mod run;
 mod skill;
 mod skill_install;
 mod skill_refresh;
+mod studio;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +28,7 @@ pub use record::RecordCommand;
 pub use run::{run, usage_error};
 pub use skill::{SkillCall, SkillCommand, run_skill};
 pub use skill_refresh::{SkillNote, notes as skill_notes, refresh_installs, with_notes};
+pub use studio::{StudioCall, StudioVerb, run_studio};
 
 use clap::{Args, Subcommand, ValueEnum};
 use es_protocol::AgentRoute;
@@ -70,6 +72,9 @@ pub enum AgentCommand {
     Annotate(AnnotateArgs),
     /// Serve the agent commands as a Model Context Protocol server on standard input and output
     Mcp,
+    /// Open, read and edit a video project
+    #[command(subcommand, hide = true)]
+    Studio(StudioVerb),
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +106,16 @@ impl AgentArgs {
         }
     }
 
+    pub fn studio(&self) -> Option<StudioCall> {
+        match &self.command {
+            AgentCommand::Studio(verb) => Some(StudioCall {
+                verb: verb.clone(),
+                json: self.json,
+            }),
+            _ => None,
+        }
+    }
+
     pub fn is_mcp(&self) -> bool {
         matches!(self.command, AgentCommand::Mcp)
     }
@@ -121,7 +136,9 @@ impl AgentArgs {
             AgentCommand::Export(args) => (AgentRoute::Export(args.spec()), args.wait()),
             AgentCommand::Ocr(args) => (AgentRoute::Ocr(args.spec()), true),
             AgentCommand::Record(c) => (AgentRoute::Record(c.route()), true),
-            AgentCommand::Skill(_) | AgentCommand::Annotate(_) => return None,
+            AgentCommand::Skill(_) | AgentCommand::Annotate(_) | AgentCommand::Studio(_) => {
+                return None;
+            }
             AgentCommand::Mcp => return None,
         };
         Some(AgentCall {

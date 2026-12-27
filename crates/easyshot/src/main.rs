@@ -64,8 +64,16 @@ fn print_registration(shell: clap_complete::Shell) -> std::io::Result<()> {
     std::io::Write::write_all(&mut std::io::stdout(), script.as_bytes())
 }
 
+fn completion_command() -> clap::Command {
+    // The completer still offers a hidden command once its prefix matches nothing else.
+    let unnamed = |agent: clap::Command| agent.mut_subcommand("studio", |studio| studio.name(""));
+    Cli::command()
+        .mut_subcommand("agent", unnamed)
+        .mut_subcommand("ai", unnamed)
+}
+
 fn main() -> ExitCode {
-    clap_complete::CompleteEnv::with_factory(Cli::command).complete();
+    clap_complete::CompleteEnv::with_factory(completion_command).complete();
     let matches = match Cli::command()
         .version(env!("EASYSHOT_VERSION"))
         .long_version(long_version())

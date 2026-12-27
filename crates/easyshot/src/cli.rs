@@ -154,6 +154,7 @@ pub enum Request {
     Agent(crate::agent::AgentCall),
     Skill(crate::agent::SkillCall),
     Annotate(crate::agent::AnnotateCall),
+    Studio(crate::agent::StudioCall),
     AgentMcp,
     Daemon,
     Completions(clap_complete::Shell),
@@ -245,6 +246,9 @@ impl Cli {
                 bundle: *bundle,
             },
             Command::Agent(args) | Command::Ai(args) => {
+                if let Some(studio) = args.studio() {
+                    return Ok(Request::Studio(studio));
+                }
                 match (args.skill(), args.annotate(), args.call()) {
                     (Some(skill), ..) => Request::Skill(skill),
                     (None, Some(annotate), _) => Request::Annotate(annotate),

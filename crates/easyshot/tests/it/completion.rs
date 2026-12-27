@@ -60,6 +60,15 @@ fn assert_offers(shell: &str, cwd: &Path, words: &[&str], expected: &[&str], abs
 }
 
 #[test]
+fn the_unreleased_studio_is_never_offered() {
+    for shell in SHELLS {
+        for words in [["agent", ""], ["agent", "stu"], ["ai", "stu"]] {
+            assert_offers(shell, Path::new("/"), &words, &[], &["studio"]);
+        }
+    }
+}
+
+#[test]
 fn settings_offers_every_page() {
     let pages: Vec<_> = es_protocol::SettingsPage::ALL
         .iter()

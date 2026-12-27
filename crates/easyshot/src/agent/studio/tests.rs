@@ -1,0 +1,330 @@
+#![allow(clippy::unwrap_used)]
+
+use super::*;
+use crate::cli::Cli;
+use clap::{CommandFactory, Parser};
+use es_model::{AudioTrack, RecordingCapture};
+use es_store::edit::{EditLock, HeldBy, LockAttempt};
+use std::fs;
+use std::process::Command;
+use tempfile::TempDir;
+
+struct Fixture {
+    root: TempDir,
+    dir: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> Fixture {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("demo.easyshot");
+        fs::create_dir(&dir).unwrap();
+        let status = Command::new("ffmpeg")
+            .args(["-v", "error", "-nostdin", "-f", "lavfi", "-i"])
+            .arg("testsrc2=s=320x180:r=30:d=2")
+            .args(["-f", "lavfi", "-i", "sine=d=2", "-pix_fmt", "yuv420p"])
+            .arg(dir.join("screen.mkv"))
+            .status()
+            .expect("ffmpeg is needed for these tests");
+        assert!(status.success());
+        let capture = RecordingCapture {
+            fps: 30,
+            audio_tracks: vec![AudioTrack::Mic],
+            ..RecordingCapture::default()
+        };
+        es_store::recording::write(&dir, &capture).unwrap();
+        Fixture { root, dir }
+    }
+
+    fn run(&self, verb: StudioVerb) -> (i32, Value) {
+        let call = StudioCall { verb, json: true };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = run_studio(&call, &mut out, &mut err);
+        let out = String::from_utf8(out).unwrap();
+        assert_eq!((out.lines().count(), err.len()), (1, 0), "{out}");
+        (code, serde_json::from_str(&out).unwrap())
+    }
+
+    fn file(&self, name: &str, text: &str) -> PathBuf {
+        let path = self.root.path().join(name);
+        fs::write(&path, text).unwrap();
+        path
+    }
+
+    fn apply(&self, ops: Value, dry_run: bool, base_rev: Option<u64>) -> (i32, Value) {
+        let mut batch = json!({});
+        batch["ops"] = ops;
+        let ops = self.file("ops.json", &batch.to_string());
+        self.run(StudioVerb::Apply {
+            project: self.dir.clone(),
+            ops,
+            dry_run,
+            base_rev,
+        })
+    }
+
+    fn open(&self) -> (i32, Value) {
+        self.run(StudioVerb::Open {
+            project: self.dir.clone(),
+        })
+    }
+
+    fn describe(&self, detail: Detail) -> String {
+        let (code, reply) = self.run(StudioVerb::Describe {
+            project: self.dir.clone(),
+            detail,
+        });
+        assert_eq!(code, 0, "{reply}");
+        reply["outline"].as_str().unwrap().to_owned()
+    }
+
+    fn check(&self) -> (i32, Value) {
+        self.run(StudioVerb::Check {
+            project: self.dir.clone(),
+        })
+    }
+
+    fn markers(&self) -> Vec<String> {
+        let project = es_project::open(&self.dir).unwrap();
+        let markers = &project.editor.document().markers;
+        markers.iter().map(|m| m.name.clone()).collect()
+    }
+
+    fn saved(&self) -> bool {
+        self.dir.join("edit.json").exists()
+    }
+}
+
+fn marker(name: &str) -> Value {
+    json!({"op": "marker_add", "time": {"source": "src_1", "at": 1}, "name": name})
+}
+
+#[test]
+fn open_reports_the_facts_and_writes_no_edit() {
+    let f = Fixture::new();
+    let (code, reply) = f.open();
+    assert_eq!(code, 0, "{reply}");
+    assert_eq!(
+        (&reply["kind"], &reply["rev"], &reply["edited"]),
+        (&json!("studio"), &json!(0), &json!(false))
+    );
+    assert_eq!(
+        (&reply["width"], &reply["fps"]),
+        (&json!(320), &json!(30.0))
+    );
+    assert_eq!(reply["sound_tracks"][0]["role"], "mic");
+    assert!(!f.saved());
+
+    let gone = f.run(StudioVerb::Open {
+        project: f.root.path().join("none.easyshot"),
+    });
+    assert_eq!((gone.0, &gone.1["error"]["code"]), (5, &json!("not_found")));
+    let plain = f.run(StudioVerb::Open {
+        project: f.root.path().to_path_buf(),
+    });
+    assert_eq!(plain.0, 4, "{}", plain.1);
+}
+
+#[test]
+fn a_newer_edit_is_unsupported() {
+    let f = Fixture::new();
+    f.apply(json!([marker("a")]), false, None);
+    let path = f.dir.join("edit.json");
+    let text = fs::read_to_string(&path).unwrap();
+    let mut newer: Value = serde_json::from_str(&text).unwrap();
+    newer["version"] = json!(999);
+    fs::write(&path, newer.to_string()).unwrap();
+    let (code, reply) = f.run(StudioVerb::Describe {
+        project: f.dir.clone(),
+        detail: Detail::Summary,
+    });
+    assert_eq!((code, &reply["error"]["code"]), (6, &json!("unsupported")));
+    assert_eq!(f.apply(json!([marker("b")]), false, None).0, 6);
+    assert_eq!(fs::read_to_string(&path).unwrap(), newer.to_string());
+}
+
+#[test]
+fn applies_add_up_and_a_dry_run_or_a_failed_batch_writes_nothing() {
+    let f = Fixture::new();
+    let (code, dry) = f.apply(json!([marker("a")]), true, None);
+    assert_eq!(
+        (code, &dry["rev"], &dry["dry_run"]),
+        (0, &json!(1), &json!(true))
+    );
+    assert!(!f.saved());
+
+    let broken = json!([marker("a"), {"op": "split", "time": {"source": "src_9", "at": 1}}]);
+    let (code, reply) = f.apply(broken, false, None);
+    let message = reply["error"]["message"].as_str().unwrap();
+    assert_eq!(code, 4);
+    assert!(message.starts_with("ops[1].time.source"), "{message}");
+    assert!(!f.saved());
+
+    assert_eq!(f.apply(json!([marker("a")]), false, None).1["rev"], 1);
+    let (code, second) = f.apply(json!([marker("b")]), false, Some(1));
+    assert_eq!((code, &second["rev"]), (0, &json!(2)));
+    assert_eq!(f.markers(), ["a", "b"]);
+    assert_eq!(f.open().1["edited"], true);
+
+    let (code, stale) = f.apply(json!([marker("c")]), false, Some(1));
+    assert_eq!(code, 4);
+    assert!(
+        stale["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("base_rev")
+    );
+    assert_eq!(f.markers(), ["a", "b"]);
+}
+
+#[test]
+fn what_is_saved_before_the_lock_is_kept() {
+    let f = Fixture::new();
+    let batch = |name| Batch::from_json(&json!({"ops": [marker(name)]}).to_string()).unwrap();
+    let mut other = Some(batch("theirs"));
+    let done = apply::apply(&f.dir, &batch("ours"), false, || {
+        if let Some(other) = other.take() {
+            apply::apply(&f.dir, &other, false, || {}).unwrap();
+        }
+    });
+    assert_eq!(done.unwrap().value["rev"], 2);
+    assert_eq!(f.markers(), ["theirs", "ours"]);
+}
+
+#[test]
+fn a_held_lock_says_who_and_since_when() {
+    let f = Fixture::new();
+    let lock = EditLock::take(&f.dir, HeldBy::Window).unwrap();
+    assert!(matches!(lock, LockAttempt::Taken(_)));
+    let (code, reply) = f.apply(json!([marker("a")]), false, None);
+    let message = reply["error"]["message"].as_str().unwrap();
+    assert_eq!(code, 1);
+    assert!(message.contains("held by the window since 2"), "{message}");
+    assert!(reply["error"]["hint"].is_string());
+    assert!(!f.saved());
+}
+
+#[test]
+fn a_path_in_an_op_stays_in_the_project_or_names_a_real_file() {
+    let f = Fixture::new();
+    let outside = f.file("outside.png", "x");
+    fs::write(f.dir.join("inside.png"), "x").unwrap();
+    std::os::unix::fs::symlink(&outside, f.dir.join("link.png")).unwrap();
+    let watermark = |p: &Path| json!({"op": "watermark_set", "image": p});
+
+    for bad in [
+        Path::new("../outside.png"),
+        Path::new("link.png"),
+        Path::new("none.png"),
+        &f.root.path().join("none.png"),
+        f.root.path(),
+    ] {
+        let (code, reply) = f.apply(json!([marker("a"), watermark(bad)]), true, None);
+        let message = reply["error"]["message"].as_str().unwrap();
+        assert_eq!(code, 4, "{bad:?}");
+        assert!(message.starts_with("ops[1].image:"), "{message}");
+    }
+    for good in [Path::new("inside.png"), &outside] {
+        let (code, reply) = f.apply(json!([watermark(good)]), true, None);
+        assert_eq!(code, 0, "{good:?} {reply}");
+    }
+    for (op, field) in [
+        (
+            json!({"op": "music_set", "path": "link.png"}),
+            "ops[0].path:",
+        ),
+        (
+            json!({"op": "style_set", "background": {"wallpaper": {"path": "link.png"}}}),
+            "ops[0].background.wallpaper.path:",
+        ),
+        (
+            json!({"op": "source_add", "kind": "imported", "path": "inside.png", "duration": 1,
+                "width": 2, "height": 2, "fps": {"num": 30, "den": 1}}),
+            "ops[0].op: source_add is not available",
+        ),
+    ] {
+        let (code, reply) = f.apply(json!([op]), true, None);
+        let message = reply["error"]["message"].as_str().unwrap();
+        assert_eq!(code, 4);
+        assert!(message.starts_with(field), "{message}");
+    }
+}
+
+#[test]
+fn ops_over_the_size_limit_or_missing_are_refused() {
+    let f = Fixture::new();
+    for (ops, expected) in [
+        (f.file("big.json", &" ".repeat((1 << 20) + 1)), 4),
+        (f.root.path().join("none.json"), 5),
+    ] {
+        let (code, reply) = f.run(StudioVerb::Apply {
+            project: f.dir.clone(),
+            ops,
+            dry_run: false,
+            base_rev: None,
+        });
+        assert_eq!(code, expected, "{reply}");
+    }
+}
+
+#[test]
+fn the_outline_of_a_full_document_stays_short_and_holds_text_as_data() {
+    let f = Fixture::new();
+    let long = format!("one\n\u{1b}two \"three\" {}", "x".repeat(200));
+    let mut ops: Vec<Value> = (0..60).map(|_| marker(&long)).collect();
+    for i in 0..30 {
+        let at = f64::from(i) * 0.06;
+        ops.push(json!({"op": "zoom_add",
+            "range": {"source": "src_1", "start": at, "end": at + 0.05}}));
+    }
+    assert_eq!(f.apply(Value::from(ops), false, None).0, 0);
+
+    let short = f.describe(Detail::Summary);
+    assert!(short.lines().count() <= 40, "{short}");
+    assert!(short.contains("Markers (60): marker_"), "{short}");
+    assert!(short.contains("and 54 more"), "{short}");
+    assert!(!short.contains('\u{1b}'));
+    assert!(short.contains("\"one  two 'three' xxx"), "{short}");
+    assert!(!short.contains(&"x".repeat(41)), "{short}");
+
+    let full = f.describe(Detail::Full);
+    let listed = |prefix: &str| full.lines().filter(|l| l.starts_with(prefix)).count();
+    assert_eq!((listed("  marker_"), listed("  zoom_")), (60, 30), "{full}");
+}
+
+#[test]
+fn check_lists_what_is_wrong() {
+    let f = Fixture::new();
+    f.apply(json!([marker("a")]), false, None);
+    let (code, good) = f.check();
+    assert_eq!((code, &good["valid"]), (0, &json!(true)), "{good}");
+
+    let path = f.dir.join("edit.json");
+    let mut bad: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    bad["style"]["padding"] = json!(9);
+    bad["style"]["shadow"] = json!(9);
+    fs::write(&path, bad.to_string()).unwrap();
+    let (code, reply) = f.check();
+    assert_eq!((code, &reply["valid"]), (1, &json!(false)), "{reply}");
+    assert_eq!(reply["errors"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn schema_is_printed_for_the_two_names_only() {
+    let f = Fixture::new();
+    for what in [SchemaOf::Edit, SchemaOf::Ops] {
+        let (code, reply) = f.run(StudioVerb::Schema { what });
+        assert_eq!(code, 0);
+        assert!(reply["schema"]["properties"].is_object(), "{reply}");
+    }
+    assert!(Cli::try_parse_from(["easyshot", "agent", "studio", "schema", "both"]).is_err());
+}
+
+#[test]
+fn help_does_not_name_the_command() {
+    let mut cli = Cli::command();
+    let agent = cli.find_subcommand_mut("agent").unwrap();
+    let help = agent.render_long_help().to_string();
+    assert!(help.contains("annotate"), "{help}");
+    assert!(!help.contains("studio"), "{help}");
+}

@@ -66,7 +66,7 @@ pub(super) struct Done {
     pub ops: usize,
 }
 
-fn invalid(message: impl Into<String>) -> Failure {
+pub(super) fn invalid(message: impl Into<String>) -> Failure {
     Failure {
         code: ErrorCode::InvalidArguments,
         message: message.into(),
@@ -74,7 +74,7 @@ fn invalid(message: impl Into<String>) -> Failure {
     }
 }
 
-fn missing(path: &Path) -> Failure {
+pub(super) fn missing(path: &Path) -> Failure {
     Failure {
         code: ErrorCode::NotFound,
         message: format!("{}: no such file", path.display()),
@@ -82,7 +82,7 @@ fn missing(path: &Path) -> Failure {
     }
 }
 
-fn failed(message: impl Into<String>) -> Failure {
+pub(super) fn failed(message: impl Into<String>) -> Failure {
     Failure {
         code: ErrorCode::Failed,
         message: message.into(),
@@ -146,7 +146,7 @@ pub(super) fn saved_style() -> StylePreset {
         .unwrap_or_default()
 }
 
-fn read_ops(path: &Path) -> Result<String, Failure> {
+pub(super) fn read_ops(path: &Path) -> Result<String, Failure> {
     let mut text = String::new();
     let read = if path == Path::new("-") {
         std::io::stdin()

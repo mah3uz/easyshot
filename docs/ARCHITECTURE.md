@@ -159,7 +159,8 @@ Layer 3  GPUI
   es-testkit   dev-only: shared headless-window test helper; never a normal dependency  → gpui, es-geom
 ```
 
-The app does not use es-studio, es-compose, es-media, es-whisper or es-project.
+The app does not use es-compose or es-whisper. Only the hidden `easyshot agent studio` command,
+which needs no daemon, uses es-project, es-studio and es-media.
 
 Layer-3 crates may depend on any layer 0–2 crate; the arrows list only the layer-3 edges.
 

@@ -70,6 +70,7 @@ pub enum ReplyKind {
     Ocr,
     Recording,
     Annotate,
+    Studio,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
