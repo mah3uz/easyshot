@@ -138,6 +138,12 @@ impl Editor {
         Some(info)
     }
 
+    /// Puts the rev and the id counter past those of a document this one is to replace.
+    pub fn replaces(&mut self, other: &EditDocument) {
+        self.doc.rev = self.doc.rev.max(other.rev).saturating_add(1);
+        self.doc.next_id = self.doc.next_id.max(other.next_id);
+    }
+
     fn go_to(&mut self, step: Step) -> Step {
         // The newer counter stays, or an undo would let an id be given out twice.
         let doc = EditDocument {

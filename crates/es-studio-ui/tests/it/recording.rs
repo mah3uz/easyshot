@@ -1,0 +1,68 @@
+use es_model::studio::EditDocument;
+use es_project::{HeldBy, Project, open};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use tempfile::TempDir;
+
+pub struct Recording {
+    _root: TempDir,
+    pub dir: PathBuf,
+}
+
+pub fn fixture(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/formats")
+        .join(name);
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+impl Recording {
+    pub fn new() -> Recording {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("demo.easyshot");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("capture.json"), fixture("capture/v1.json")).unwrap();
+        let status = Command::new("ffmpeg")
+            .args(["-v", "error", "-nostdin", "-f", "lavfi", "-i"])
+            .args(["testsrc2=s=320x180:r=30:d=2", "-pix_fmt", "yuv420p"])
+            .arg(dir.join("screen.mkv"))
+            .status()
+            .expect("ffmpeg is needed for these tests");
+        assert!(status.success());
+        Recording { _root: root, dir }
+    }
+
+    pub fn on_disk(&self) -> Option<EditDocument> {
+        let file = es_store::edit::read(&self.dir).unwrap();
+        file.map(|f| f.document)
+    }
+
+    pub fn text(&self) -> String {
+        fs::read_to_string(self.dir.join("edit.json")).unwrap()
+    }
+
+    pub fn agent(&self) -> Project {
+        let mut project = open(&self.dir).unwrap();
+        project.file.lock(HeldBy::Agent).unwrap();
+        project
+    }
+
+    pub fn is_locked(&self) -> bool {
+        let mut project = open(&self.dir).unwrap();
+        project.file.lock(HeldBy::Agent).is_err()
+    }
+
+    /// Writes as a program that does not know the lock would.
+    pub fn overwrite(&self, document: &EditDocument) {
+        let envelope = es_model::Envelope::new(es_model::FormatKind::Edit, document);
+        let text = serde_json::to_string(&envelope).unwrap();
+        fs::write(self.dir.join("edit.json"), text).unwrap();
+    }
+
+    pub fn allow_writing(&self, yes: bool) {
+        let mode = if yes { 0o700 } else { 0o500 };
+        fs::set_permissions(&self.dir, fs::Permissions::from_mode(mode)).unwrap();
+    }
+}

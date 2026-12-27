@@ -2521,6 +2521,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "es-studio-ui"
+version = "0.4.0"
+dependencies = [
+ "bitflags 2.13.2",
+ "es-model",
+ "es-project",
+ "es-store",
+ "es-studio",
+ "futures",
+ "gpui-pre",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "rust-embed",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "es-testkit"
 version = "0.4.0"
 dependencies = [

@@ -153,6 +153,7 @@ Layer 3  GPUI
   es-app       Services global, PlatformEvent pump, RouteDispatcher, Jobs, Windows,
                CaptureCoordinator, platform_ui seams, toasts, errors::present            → layers 0–2, es-ui
   es-editor    EditorSession entities, canvas, toolbar, inspector, footer                → es-app, es-ui, es-anno, es-render, es-text, es-store, es-ocr
+  es-studio-ui StudioSession: one open video project's edits, undo, selection and saving → es-model, es-store, es-studio, es-project
   es-overlays  selector, window mode, loupe, countdown, scroll UI, deck, pins, bars,
                recording UI, trim player                                                 → es-app, es-ui, es-render, es-scroll, es-store
   es-shell     settings, gallery, onboarding, tray model                                 → es-app, es-ui
@@ -160,7 +161,7 @@ Layer 3  GPUI
   es-testkit   dev-only: shared headless-window test helper; never a normal dependency  → gpui, es-geom
 ```
 
-The app does not use es-compose, es-engine or es-whisper. Only the hidden `easyshot agent studio` command,
+The app does not use es-compose, es-engine, es-studio-ui or es-whisper. Only the hidden `easyshot agent studio` command,
 which needs no daemon, uses es-project, es-studio and es-media.
 
 Layer-3 crates may depend on any layer 0–2 crate; the arrows list only the layer-3 edges.

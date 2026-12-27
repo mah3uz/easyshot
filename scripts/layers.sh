@@ -6,7 +6,7 @@ declare -A layer
 for c in es-geom es-model es-protocol; do layer[$c]=0; done
 for c in es-text es-anno es-render es-scroll es-ocr es-studio; do layer[$c]=1; done
 for c in es-store es-share es-wayland es-desktop es-record es-compose es-media es-whisper es-project es-engine es-backend; do layer[$c]=2; done
-for c in es-ui es-app es-editor es-overlays es-shell es-testkit easyshot; do layer[$c]=3; done
+for c in es-ui es-app es-editor es-studio-ui es-overlays es-shell es-testkit easyshot; do layer[$c]=3; done
 
 layers_json=$(for c in "${!layer[@]}"; do printf '%s %s\n' "$c" "${layer[$c]}"; done |
     jq -Rn '[inputs | split(" ") | {key: .[0], value: (.[1] | tonumber)}] | from_entries')

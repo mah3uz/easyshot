@@ -1,0 +1,29 @@
+[package]
+name = "es-studio-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+es-model.workspace = true
+es-project.workspace = true
+es-store.workspace = true
+es-studio.workspace = true
+gpui.workspace = true
+bitflags.workspace = true
+futures.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+i18n-embed.workspace = true
+i18n-embed-fl.workspace = true
+rust-embed.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
+tempfile.workspace = true

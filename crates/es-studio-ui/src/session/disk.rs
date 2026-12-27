@@ -1,0 +1,286 @@
+use super::load::{self, explain};
+use super::{StudioEvent, StudioSession};
+use crate::strings::fl;
+use es_model::studio::{EditDocument, IdCounter};
+use es_project::{Error, ProjectFile, Result};
+use futures::channel::oneshot;
+use gpui::{AppContext, Context, SharedString, Task};
+use std::ops::ControlFlow;
+use std::sync::Arc;
+use std::time::Duration;
+
+pub const AUTOSAVE_DELAY: Duration = Duration::from_secs(2);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SaveState {
+    Saved,
+    Unsaved,
+    Saving,
+    Failed(SharedString),
+    Conflict,
+}
+
+impl SaveState {
+    pub fn message(&self) -> Option<SharedString> {
+        match self {
+            SaveState::Failed(why) => Some(why.clone()),
+            SaveState::Conflict => Some(fl!("studio-conflict").into()),
+            SaveState::Saved | SaveState::Unsaved | SaveState::Saving => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Closing {
+    Go,
+    /// The last edits are not on disk; dropping the session now loses them.
+    Ask(SaveState),
+}
+
+pub(super) struct Disk {
+    /// Away while a background job has it, so no second job can start.
+    file: Option<ProjectFile>,
+    pub saved_rev: u64,
+    state: SaveState,
+    save_again: bool,
+    pub taking_theirs: bool,
+    autosave: Option<Task<()>>,
+    waiting: Vec<oneshot::Sender<()>>,
+}
+
+impl Disk {
+    pub fn new(file: ProjectFile, saved_rev: u64) -> Self {
+        Disk {
+            file: Some(file),
+            saved_rev,
+            state: SaveState::Saved,
+            save_again: false,
+            taking_theirs: false,
+            autosave: None,
+            waiting: Vec::new(),
+        }
+    }
+
+    fn put_back(&mut self, file: ProjectFile) {
+        self.file = Some(file);
+        self.waiting.clear();
+    }
+}
+
+impl StudioSession {
+    pub fn save_state(&self) -> Option<&SaveState> {
+        self.editing.as_ref().map(|editing| &editing.disk.state)
+    }
+
+    fn set_save_state(&mut self, state: SaveState, cx: &mut Context<Self>) {
+        let Some(editing) = &mut self.editing else {
+            return;
+        };
+        if editing.disk.state != state {
+            editing.disk.state = state;
+            cx.emit(StudioEvent::SaveStateChanged);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn schedule_save(&mut self, cx: &mut Context<Self>) {
+        let Some(editing) = &mut self.editing else {
+            return;
+        };
+        editing.disk.autosave = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(AUTOSAVE_DELAY).await;
+            let _ = this.update(cx, |session, cx| session.save_now(cx));
+        }));
+        if editing.disk.state == SaveState::Saved {
+            self.set_save_state(SaveState::Unsaved, cx);
+        }
+    }
+
+    pub fn save_now(&mut self, cx: &mut Context<Self>) {
+        let (Some(editing), Some(document)) = (&mut self.editing, &self.document) else {
+            return;
+        };
+        if !editing.is_unsaved() || editing.disk.state == SaveState::Conflict {
+            return;
+        }
+        let Some(mut file) = editing.disk.file.take() else {
+            editing.disk.save_again = true;
+            return;
+        };
+        let document = Arc::clone(document);
+        let saving = cx.background_spawn(async move {
+            let result = file.save(&document);
+            (file, document.rev, result)
+        });
+        // Detached: a save that has started ends, and frees the lock, even if the session goes.
+        cx.spawn(async move |this, cx| {
+            let (file, rev, result) = saving.await;
+            let _ = this.update(cx, |session, cx| session.saved(file, rev, result, cx));
+        })
+        .detach();
+        self.set_save_state(SaveState::Saving, cx);
+    }
+
+    fn saved(&mut self, file: ProjectFile, rev: u64, result: Result<()>, cx: &mut Context<Self>) {
+        let Some(editing) = &mut self.editing else {
+            return;
+        };
+        editing.disk.put_back(file);
+        let again = std::mem::take(&mut editing.disk.save_again);
+        let state = match result {
+            Ok(()) => {
+                editing.disk.saved_rev = rev;
+                if editing.is_unsaved() {
+                    SaveState::Unsaved
+                } else {
+                    SaveState::Saved
+                }
+            }
+            Err(Error::Conflict { .. }) => SaveState::Conflict,
+            Err(error) => {
+                tracing::warn!(%error, "video edits not saved");
+                let reason = explain(&error).to_string();
+                let message: SharedString = fl!("studio-save-failed", reason = reason).into();
+                cx.emit(StudioEvent::Problem(message.clone()));
+                SaveState::Failed(message)
+            }
+        };
+        self.set_save_state(state, cx);
+        if again {
+            self.save_now(cx);
+        }
+    }
+
+    pub fn take_theirs(&mut self, cx: &mut Context<Self>) {
+        let Some(mut file) = self.settle_conflict() else {
+            return;
+        };
+        if let Some(editing) = &mut self.editing {
+            editing.disk.taking_theirs = true;
+        }
+        let loading = cx.background_spawn(async move {
+            let contents = load::load_again(&mut file);
+            (file, contents)
+        });
+        cx.spawn(async move |this, cx| {
+            let (file, contents) = loading.await;
+            let _ = this.update(cx, |session, cx| match contents {
+                Ok(contents) => {
+                    session.edit(contents, file, cx);
+                    cx.emit(StudioEvent::SaveStateChanged);
+                }
+                Err(error) => session.still_in_conflict(file, &error, cx),
+            });
+        })
+        .detach();
+    }
+
+    pub fn keep_mine(&mut self, cx: &mut Context<Self>) {
+        let Some(mut file) = self.settle_conflict() else {
+            return;
+        };
+        self.set_save_state(SaveState::Saving, cx);
+        let reading = cx.background_spawn(async move {
+            let theirs = file.reread();
+            (file, theirs)
+        });
+        cx.spawn(async move |this, cx| {
+            let (file, theirs) = reading.await;
+            let _ = this.update(cx, |session, cx| match theirs.and_then(can_be_replaced) {
+                Ok(theirs) => session.replace(file, theirs.as_ref(), cx),
+                Err(error) => session.still_in_conflict(file, &error, cx),
+            });
+        })
+        .detach();
+    }
+
+    fn settle_conflict(&mut self) -> Option<ProjectFile> {
+        let disk = &mut self.editing.as_mut()?.disk;
+        disk.file.take_if(|_| disk.state == SaveState::Conflict)
+    }
+
+    fn replace(
+        &mut self,
+        file: ProjectFile,
+        theirs: Option<&EditDocument>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editing) = &mut self.editing else {
+            return;
+        };
+        editing.disk.put_back(file);
+        editing.disk.save_again = false;
+        if let Some(theirs) = theirs {
+            editing.editor.replaces(theirs);
+        }
+        self.show_edited(cx);
+        self.save_now(cx);
+    }
+
+    fn still_in_conflict(&mut self, file: ProjectFile, error: &Error, cx: &mut Context<Self>) {
+        let Some(editing) = &mut self.editing else {
+            return;
+        };
+        editing.disk.put_back(file);
+        editing.disk.save_again = false;
+        editing.disk.taking_theirs = false;
+        self.set_save_state(SaveState::Conflict, cx);
+        cx.emit(StudioEvent::Problem(explain(error)));
+    }
+
+    /// Ask again just before dropping the session: an edit can arrive after `close` has answered.
+    pub fn can_close(&self) -> bool {
+        self.editing
+            .as_ref()
+            .is_none_or(|editing| editing.disk.file.is_some() && !editing.is_unsaved())
+    }
+
+    pub fn close(&mut self, cx: &mut Context<Self>) -> Task<Closing> {
+        cx.spawn(async move |this, cx| {
+            let mut tried = false;
+            loop {
+                match this.update(cx, |session, cx| session.closing(tried, cx)) {
+                    Ok(ControlFlow::Continue(job_done)) => {
+                        let _ = job_done.await;
+                        tried = true;
+                    }
+                    Ok(ControlFlow::Break(answer)) => return answer,
+                    Err(_) => return Closing::Go,
+                }
+            }
+        })
+    }
+
+    fn closing(
+        &mut self,
+        tried: bool,
+        cx: &mut Context<Self>,
+    ) -> ControlFlow<Closing, oneshot::Receiver<()>> {
+        if self.can_close() {
+            return ControlFlow::Break(Closing::Go);
+        }
+        if let Some(Disk {
+            file: Some(_),
+            state,
+            ..
+        }) = self.editing.as_ref().map(|e| &e.disk)
+            && (*state == SaveState::Conflict || (tried && matches!(state, SaveState::Failed(_))))
+        {
+            return ControlFlow::Break(Closing::Ask(state.clone()));
+        }
+        self.save_now(cx);
+        let (job_done, waiting) = oneshot::channel();
+        if let Some(editing) = &mut self.editing {
+            editing.disk.waiting.push(job_done);
+        }
+        ControlFlow::Continue(waiting)
+    }
+}
+
+/// One more than the highest rev would make a file that never opens again.
+fn can_be_replaced(theirs: Option<EditDocument>) -> Result<Option<EditDocument>> {
+    match theirs {
+        Some(doc) if doc.rev >= IdCounter::MAX => Err(Error::RevNotRaised(doc.rev)),
+        theirs => Ok(theirs),
+    }
+}

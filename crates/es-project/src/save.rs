@@ -42,6 +42,19 @@ impl ProjectFile {
         self.lock = None;
     }
 
+    /// What is on disk now becomes what the next save may replace.
+    pub fn reread(&mut self) -> Result<Option<EditDocument>> {
+        let lock = self.lock.as_ref().ok_or(Error::NotLocked)?;
+        let on_disk = lock.read().map_err(reading(EDIT))?;
+        if let Some(version) = on_disk.as_ref().and_then(|f| f.newer) {
+            let file = EDIT;
+            return Err(Error::Newer { file, version });
+        }
+        let on_disk = on_disk.map(|f| f.document);
+        self.rev = on_disk.as_ref().map(|d| d.rev);
+        Ok(on_disk)
+    }
+
     pub fn save(&mut self, document: &EditDocument) -> Result<()> {
         let lock = self.lock.as_ref().ok_or(Error::NotLocked)?;
         document.check().map_err(Error::Invalid)?;

@@ -35,6 +35,7 @@ es-backend = { path = "crates/es-backend" }
 es-ui = { path = "crates/es-ui" }
 es-app = { path = "crates/es-app" }
 es-editor = { path = "crates/es-editor" }
+es-studio-ui = { path = "crates/es-studio-ui" }
 es-overlays = { path = "crates/es-overlays" }
 es-shell = { path = "crates/es-shell" }
 es-testkit = { path = "crates/es-testkit" }

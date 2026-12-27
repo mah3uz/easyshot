@@ -1,0 +1,294 @@
+mod changes;
+mod disk;
+mod item;
+mod load;
+
+pub use changes::Changes;
+pub use disk::{AUTOSAVE_DELAY, Closing, SaveState};
+pub use item::Item;
+
+use crate::strings::fl;
+use disk::Disk;
+use es_model::PointerLevel;
+use es_model::studio::EditDocument;
+use es_project::{HeldBy, Holder, ProjectFile, Warning};
+use es_studio::ops::{Answer, ApplyError, Batch, Editor, StepInfo};
+use gpui::{AppContext, Context, EventEmitter, SharedString};
+use load::{Contents, Facts, Loaded};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum StudioEvent {
+    StateChanged,
+    DocumentChanged(Changes),
+    SelectionChanged,
+    SaveStateChanged,
+    Problem(SharedString),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum State {
+    Opening,
+    Ready,
+    ReadOnly(ReadOnly),
+    Failed(SharedString),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReadOnly {
+    Held(Option<Holder>),
+    Newer { file: &'static str, version: u32 },
+}
+
+impl ReadOnly {
+    pub fn message(&self) -> SharedString {
+        match self {
+            ReadOnly::Held(Some(holder)) => match holder.by {
+                HeldBy::Window => fl!("studio-held-window"),
+                HeldBy::Agent => fl!("studio-held-agent"),
+            },
+            ReadOnly::Held(None) => fl!("studio-held-unknown"),
+            ReadOnly::Newer { .. } => fl!("studio-newer"),
+        }
+        .into()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum EditError {
+    #[error("the project cannot be edited now")]
+    NotEditable,
+    #[error(transparent)]
+    Refused(#[from] ApplyError),
+}
+
+struct Editing {
+    editor: Editor,
+    drag: Option<String>,
+    drags: u64,
+    disk: Disk,
+}
+
+impl Editing {
+    fn new(editor: Editor, file: ProjectFile) -> Self {
+        let disk = Disk::new(file, editor.document().rev);
+        Editing {
+            editor,
+            drag: None,
+            drags: 0,
+            disk,
+        }
+    }
+
+    fn is_unsaved(&self) -> bool {
+        self.disk.saved_rev != self.editor.document().rev
+    }
+}
+
+pub struct StudioSession {
+    dir: PathBuf,
+    state: State,
+    /// `Some` exactly while the state is `Ready`.
+    editing: Option<Editing>,
+    document: Option<Arc<EditDocument>>,
+    facts: Facts,
+    selection: BTreeSet<Item>,
+}
+
+impl EventEmitter<StudioEvent> for StudioSession {}
+
+impl StudioSession {
+    pub fn open(dir: PathBuf, cx: &mut Context<Self>) -> Self {
+        let session = StudioSession {
+            dir,
+            state: State::Opening,
+            editing: None,
+            document: None,
+            facts: Facts::default(),
+            selection: BTreeSet::new(),
+        };
+        session.load(cx);
+        session
+    }
+
+    pub fn try_again(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.state, State::ReadOnly(_) | State::Failed(_)) {
+            self.set_state(State::Opening, cx);
+            self.load(cx);
+        }
+    }
+
+    fn load(&self, cx: &mut Context<Self>) {
+        let dir = self.dir.clone();
+        let loading = cx.background_spawn(async move { load::load(&dir) });
+        cx.spawn(async move |this, cx| {
+            let loaded = loading.await;
+            let _ = this.update(cx, |session, cx| session.loaded(loaded, cx));
+        })
+        .detach();
+    }
+
+    fn loaded(&mut self, loaded: es_project::Result<Loaded>, cx: &mut Context<Self>) {
+        match loaded {
+            Ok(Loaded::Editable(contents, file)) => {
+                self.edit(contents, file, cx);
+                self.set_state(State::Ready, cx);
+            }
+            Ok(Loaded::ReadOnly(why, document, facts)) => {
+                self.facts = facts;
+                self.show(document, cx);
+                self.set_state(State::ReadOnly(why), cx);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "video project not opened");
+                self.show(None, cx);
+                self.set_state(State::Failed(load::explain(&error)), cx);
+            }
+        }
+    }
+
+    fn edit(&mut self, contents: Contents, file: ProjectFile, cx: &mut Context<Self>) {
+        let document = contents.editor.document().clone();
+        self.facts = contents.facts;
+        self.editing = Some(Editing::new(contents.editor, file));
+        self.show(Some(document), cx);
+    }
+
+    fn set_state(&mut self, state: State, cx: &mut Context<Self>) {
+        self.state = state;
+        cx.emit(StudioEvent::StateChanged);
+        cx.notify();
+    }
+
+    fn show(&mut self, document: Option<EditDocument>, cx: &mut Context<Self>) {
+        let changes = match (&self.document, &document) {
+            (Some(before), Some(after)) => Changes::between(before, after),
+            (None, None) => return,
+            _ => Changes::all(),
+        };
+        self.document = document.map(Arc::new);
+        cx.emit(StudioEvent::DocumentChanged(changes));
+        self.select(self.selection.clone(), cx);
+        cx.notify();
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn state(&self) -> &State {
+        &self.state
+    }
+
+    pub fn document(&self) -> Option<&Arc<EditDocument>> {
+        self.document.as_ref()
+    }
+
+    pub fn pointer(&self) -> PointerLevel {
+        self.facts.pointer
+    }
+
+    pub fn cursor_in_video(&self) -> bool {
+        self.facts.cursor_in_video
+    }
+
+    pub fn warnings(&self) -> &[Warning] {
+        &self.facts.warnings
+    }
+
+    pub fn selection(&self) -> &BTreeSet<Item> {
+        &self.selection
+    }
+
+    pub fn select(&mut self, items: impl IntoIterator<Item = Item>, cx: &mut Context<Self>) {
+        let there = |item: &Item| self.document.as_ref().is_some_and(|doc| item.is_in(doc));
+        let selection: BTreeSet<Item> = items.into_iter().filter(there).collect();
+        if selection != self.selection {
+            self.selection = selection;
+            cx.emit(StudioEvent::SelectionChanged);
+            cx.notify();
+        }
+    }
+
+    pub fn apply(&mut self, batch: &Batch, cx: &mut Context<Self>) -> Result<Answer, EditError> {
+        let editing = self.editable()?;
+        editing.drag = None;
+        let answer = editing.editor.apply(batch)?;
+        self.changed(cx);
+        Ok(answer)
+    }
+
+    /// Each batch starts from the document as it was before the drag, not from the last move.
+    pub fn drag(&mut self, batch: &Batch, cx: &mut Context<Self>) -> Result<Answer, EditError> {
+        let editing = self.editable()?;
+        let mut batch = batch.clone();
+        let answer = if let Some(drag) = &editing.drag {
+            batch.client_id = Some(drag.clone());
+            batch.base_rev = Some(editing.editor.document().rev);
+            editing.editor.replace_last(&batch)?
+        } else {
+            let drag = format!("drag-{}", editing.drags);
+            batch.client_id = Some(drag.clone());
+            batch.base_rev = None;
+            let answer = editing.editor.apply(&batch)?;
+            editing.drags += 1;
+            editing.drag = Some(drag);
+            answer
+        };
+        self.changed(cx);
+        Ok(answer)
+    }
+
+    pub fn end_drag(&mut self) {
+        if let Some(editing) = &mut self.editing {
+            editing.drag = None;
+        }
+    }
+
+    pub fn undo(&mut self, cx: &mut Context<Self>) -> Option<StepInfo> {
+        self.step(Editor::undo, cx)
+    }
+
+    pub fn redo(&mut self, cx: &mut Context<Self>) -> Option<StepInfo> {
+        self.step(Editor::redo, cx)
+    }
+
+    fn step(
+        &mut self,
+        go: fn(&mut Editor) -> Option<StepInfo>,
+        cx: &mut Context<Self>,
+    ) -> Option<StepInfo> {
+        let editing = self.editable().ok()?;
+        editing.drag = None;
+        let step = go(&mut editing.editor)?;
+        self.changed(cx);
+        Some(step)
+    }
+
+    pub fn undo_step(&self) -> Option<&StepInfo> {
+        self.editing.as_ref()?.editor.undo_step()
+    }
+
+    pub fn redo_step(&self) -> Option<&StepInfo> {
+        self.editing.as_ref()?.editor.redo_step()
+    }
+
+    fn editable(&mut self) -> Result<&mut Editing, EditError> {
+        self.editing
+            .as_mut()
+            .filter(|editing| !editing.disk.taking_theirs)
+            .ok_or(EditError::NotEditable)
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.show_edited(cx);
+        self.schedule_save(cx);
+    }
+
+    fn show_edited(&mut self, cx: &mut Context<Self>) {
+        let document = self.editing.as_ref().map(|e| e.editor.document().clone());
+        self.show(document, cx);
+    }
+}
