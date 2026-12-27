@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use es_geom::Size;
+use es_geom::{BezPath, Size};
 use es_model::shape::{self, TextProps};
 use es_text::{FontFamily, TextAlign, TextEngine, TextLayout, TextStyle};
 
@@ -39,6 +39,10 @@ impl BundledText {
     pub fn layout(&self, props: &TextProps) -> Arc<TextLayout> {
         self.engine()
             .measure(&props.text, &style(props), wrap(props))
+    }
+
+    pub fn outline_part(&self, layout: &TextLayout, keep: impl Fn(usize) -> bool) -> BezPath {
+        self.engine().outline_part(layout, keep)
     }
 
     fn engine(&self) -> MutexGuard<'_, TextEngine> {

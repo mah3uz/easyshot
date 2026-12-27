@@ -1,12 +1,11 @@
 use crate::support::{Film, compositor, draw, layer, plan, whole};
 use es_compose::{ComposeError, FrameFormat, Nv12, RING};
-use es_geom::{Point, Rect, Rgba};
+use es_geom::{Point, Rect};
 use es_model::background::Alignment;
-use es_model::shape::{AnnoShape, FontFamily, TextProps};
+use es_model::shape::{AnnoShape, RedactionProps, ShapeKind};
 use es_model::studio::{
-    Anchor, AnnotationId, AnnotationLayer, CaptionLayer, CursorLayer, FramePlan, HighlightLayer,
-    ItemId, KeysLayer, MaskLayer, MaskPaint, MotionBlur, SourceId, Ticks, TitleLayer,
-    WatermarkLayer,
+    Anchor, AnnotationId, AnnotationLayer, CursorLayer, FramePlan, HighlightLayer, ItemId,
+    KeysLayer, MaskLayer, MaskPaint, MotionBlur, SourceId, Ticks,
 };
 
 const SIZE: (u32, u32) = (32, 32);
@@ -22,7 +21,7 @@ fn a_layer_that_cannot_be_drawn_is_named_instead_of_left_out() {
         at: Alignment::Center,
     };
     type Change = fn(&mut FramePlan, Anchor);
-    let changes: [(&str, Change); 10] = [
+    let changes: [(&str, Change); 7] = [
         ("motion blur", |p, _| {
             p.screen[0].blur = MotionBlur {
                 radial: 0.1,
@@ -41,10 +40,10 @@ fn a_layer_that_cannot_be_drawn_is_named_instead_of_left_out() {
                 dim: 0.5,
             })
         }),
-        ("annotations", |p, _| {
+        ("a mask as an annotation", |p, _| {
             p.annotations.push(AnnotationLayer {
                 id: AnnotationId::from_number(1),
-                shape: AnnoShape::default(),
+                shape: AnnoShape::new(0.0, 0.0, ShapeKind::Redaction(RedactionProps::default())),
                 page_origin: Point::ZERO,
                 page_scale: 1.0,
                 opacity: 1.0,
@@ -67,34 +66,6 @@ fn a_layer_that_cannot_be_drawn_is_named_instead_of_left_out() {
                 keys: vec!["Ctrl".into()],
                 anchor,
                 height: 20.0,
-                opacity: 1.0,
-            })
-        }),
-        ("captions", |p, anchor| {
-            p.captions = Some(CaptionLayer {
-                lines: Vec::new(),
-                anchor,
-                font_family: FontFamily::default(),
-                font_size: 20.0,
-                color: Rgba::new(1.0, 1.0, 1.0, 1.0),
-                spoken_color: Rgba::new(1.0, 1.0, 1.0, 1.0),
-                background: Rgba::new(0.0, 0.0, 0.0, 1.0),
-                opacity: 1.0,
-            })
-        }),
-        ("a title", |p, anchor| {
-            p.title = Some(TitleLayer {
-                text: TextProps::default(),
-                anchor,
-                text_scale: 1.0,
-                opacity: 1.0,
-            })
-        }),
-        ("a watermark", |p, anchor| {
-            p.watermark = Some(WatermarkLayer {
-                image: "/logo.png".into(),
-                anchor,
-                width: 10.0,
                 opacity: 1.0,
             })
         }),

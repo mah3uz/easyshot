@@ -30,9 +30,6 @@ impl Background {
         style: &BackgroundStyle,
         size: (u32, u32),
     ) -> Option<&wgpu::Texture> {
-        if *style == BackgroundStyle::None {
-            return None;
-        }
         let fresh = |p: &Painted| p.size == size && p.style == *style;
         if !self.painted.as_ref().is_some_and(fresh) {
             let mut pixels = Pixmap::new(size.0, size.1)?;

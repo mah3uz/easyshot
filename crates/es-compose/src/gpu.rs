@@ -144,6 +144,15 @@ impl Gpu {
         );
     }
 
+    pub fn uniforms(&self, size: usize) -> wgpu::Buffer {
+        self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: size as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
     pub fn bind(
         &self,
         pipeline: &wgpu::RenderPipeline,

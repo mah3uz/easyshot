@@ -1,11 +1,18 @@
 use crate::error::ComposeError;
 use crate::picture::{Nv12, to_rgb};
 use es_model::background::BackgroundStyle;
-use es_model::studio::{FramePlan, MotionBlur, VideoLayer};
+use es_model::shape::ShapeKind;
+use es_model::studio::{
+    AnnotationLayer, CaptionLayer, FramePlan, MotionBlur, TitleLayer, VideoLayer, WatermarkLayer,
+};
 
 pub(crate) enum Step<'a> {
     Background(&'a BackgroundStyle),
     Video(&'a VideoLayer),
+    Annotation(&'a AnnotationLayer),
+    Caption(&'a CaptionLayer),
+    Title(&'a TitleLayer),
+    Watermark(&'a WatermarkLayer),
 }
 
 pub(crate) fn draw_order(plan: &FramePlan) -> Result<Vec<Step<'_>>, ComposeError> {
@@ -37,13 +44,24 @@ pub(crate) fn draw_order(plan: &FramePlan) -> Result<Vec<Step<'_>>, ComposeError
     }
     absent("masks", masks.is_empty())?;
     absent("a highlight", highlight.is_none())?;
-    absent("annotations", annotations.is_empty())?;
+    if annotations.iter().any(|a| {
+        matches!(
+            a.shape.kind,
+            ShapeKind::Redaction(_) | ShapeKind::Highlight(_)
+        )
+    }) {
+        return Err(ComposeError::Unsupported("a mask as an annotation"));
+    }
+    // The image editor draws every highlighter stroke under the other items.
+    let (under, over): (Vec<_>, Vec<_>) =
+        annotations.iter().partition(|a| a.shape.is_highlighter());
+    steps.extend(under.into_iter().chain(over).map(Step::Annotation));
     absent("the cursor", cursor.is_none())?;
     absent("the camera", camera.is_empty())?;
     absent("shown keys", keys.is_none())?;
-    absent("captions", captions.is_none())?;
-    absent("a title", title.is_none())?;
-    absent("a watermark", watermark.is_none())?;
+    steps.extend(captions.iter().map(Step::Caption));
+    steps.extend(title.iter().map(Step::Title));
+    steps.extend(watermark.iter().map(Step::Watermark));
     Ok(steps)
 }
 

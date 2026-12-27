@@ -1,7 +1,9 @@
+mod captions;
 mod colour;
 mod oracle;
 mod refusals;
 mod ring;
 mod sampling;
 mod speed;
+mod sprites;
 mod support;

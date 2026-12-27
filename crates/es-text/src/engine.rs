@@ -116,6 +116,12 @@ impl TextEngine {
         outline
     }
 
+    pub fn outline_part(&mut self, layout: &TextLayout, keep: impl Fn(usize) -> bool) -> BezPath {
+        let mut part = layout.clone();
+        part.glyphs.retain(|g| keep(g.range.start));
+        self.build_outline(&part).path
+    }
+
     fn compute(&mut self, text: &str, style: &TextStyle, wrap: Option<f64>) -> TextLayout {
         let size = style.size.max(1.0);
         let lh = line_height(style);

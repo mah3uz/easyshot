@@ -141,7 +141,7 @@ Layer 2  IO and system mechanisms — no GPUI
   es-desktop   freedesktop over D-Bus: Command service/client, tray, notifications,
                portals, trash, autostart, sound (feature)                                → es-protocol
   es-record    recorder providers, the window recorder (GStreamer), audio devices, input streams, project folder, clip export        → es-store, es-model, es-protocol, es-geom
-  es-compose   draws one frame of an edited video from a FramePlan, with wgpu            → es-geom, es-model, es-text, es-render
+  es-compose   draws one frame of an edited video from a FramePlan, with wgpu            → es-geom, es-model, es-anno, es-text, es-render
   es-media     decoding, exact seeking and facts about a video file (GStreamer)          → es-model
   es-whisper   speech to text with whisper.cpp in a child process: engine, worker, client, model downloads → es-model, es-store
   es-project   opening, locking and saving one video project: a recording folder and its edits → es-model, es-store, es-studio, es-media

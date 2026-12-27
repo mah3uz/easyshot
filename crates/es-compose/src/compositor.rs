@@ -5,6 +5,7 @@ use crate::picture::{Nv12, Picture};
 use crate::readback::{FrameFormat, Layout, OutputFrame, RING, Ring};
 use crate::scene::{LAYER_BYTES, Step, draw_order, layer_uniforms};
 use crate::self_test;
+use crate::sprites::{Clip, Placed, SPRITE_BYTES, Sprites};
 use es_model::studio::FramePlan;
 
 const CANVAS: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
@@ -13,6 +14,7 @@ pub struct Compositor {
     gpu: Gpu,
     pipelines: Pipelines,
     background: Background,
+    sprites: Sprites,
     slots: Vec<LayerSlot>,
     canvas: Option<Canvas>,
     ring: Ring,
@@ -21,9 +23,20 @@ pub struct Compositor {
 struct Pipelines {
     background: wgpu::RenderPipeline,
     layer: wgpu::RenderPipeline,
+    sprite: wgpu::RenderPipeline,
+    multiply: wgpu::RenderPipeline,
     luma: wgpu::RenderPipeline,
     chroma: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
+}
+
+enum Draw {
+    Background(wgpu::BindGroup),
+    Video(usize),
+    Sprite {
+        bind: wgpu::BindGroup,
+        multiply: bool,
+    },
 }
 
 struct LayerSlot {
@@ -70,6 +83,7 @@ impl Compositor {
             gpu,
             pipelines,
             background: Background::default(),
+            sprites: Sprites::default(),
             slots: Vec::new(),
             canvas: None,
             ring: Ring::default(),
@@ -90,6 +104,7 @@ impl Compositor {
         if matches!(submitted, Err(ComposeError::Gpu(_))) {
             // A texture the GPU refused must not be drawn with again.
             self.background.forget();
+            self.sprites.forget();
             self.slots.clear();
             self.canvas = None;
         }
@@ -109,12 +124,41 @@ impl Compositor {
         let size = (plan.width, plan.height);
         let layout = self.layout(format, size)?;
 
-        let mut background = None;
+        let clip = Clip::to_zoomed(plan.screen.last());
+        let mut draws = Vec::new();
         let mut used = 0;
         for step in steps {
             match step {
                 Step::Background(style) => {
-                    background = self.background.texture(&self.gpu, style, size);
+                    if let Some(texture) = self.background.texture(&self.gpu, style, size) {
+                        draws.push(Draw::Background(self.gpu.bind(
+                            &self.pipelines.background,
+                            &[wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: wgpu::BindingResource::TextureView(&view(texture)),
+                            }],
+                        )));
+                    }
+                }
+                Step::Annotation(layer) => {
+                    let placed = self.sprites.annotation(&self.gpu, layer, clip)?;
+                    draws.extend(placed.map(|p| self.sprite(&p, size)));
+                }
+                Step::Caption(layer) => {
+                    let placed = self.sprites.caption(&self.gpu, layer, plan.width)?;
+                    draws.extend(placed.map(|p| self.sprite(&p, size)));
+                }
+                Step::Title(layer) => {
+                    let text = self.sprites.title(&self.gpu, layer)?;
+                    let cover = self
+                        .background
+                        .texture(&self.gpu, &plan.background, size)
+                        .map(|page| Placed::cover(page, layer.opacity));
+                    draws.extend(cover.into_iter().chain(text).map(|p| self.sprite(&p, size)));
+                }
+                Step::Watermark(layer) => {
+                    let placed = self.sprites.watermark(&self.gpu, layer)?;
+                    draws.extend(placed.map(|p| self.sprite(&p, size)));
                 }
                 Step::Video(layer) => {
                     let picture = pictures
@@ -136,6 +180,7 @@ impl Compositor {
                             &picture.image,
                             &uniforms,
                         );
+                        draws.push(Draw::Video(used));
                         used += 1;
                     }
                 }
@@ -151,22 +196,17 @@ impl Compositor {
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         {
             let mut pass = begin(&mut encoder, &canvas.page);
-            if let Some(texture) = background {
-                let bind = self.gpu.bind(
-                    &self.pipelines.background,
-                    &[wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&view(texture)),
-                    }],
-                );
-                pass.set_pipeline(&self.pipelines.background);
-                pass.set_bind_group(0, &bind, &[]);
-                pass.draw(0..3, 0..1);
-            }
-            pass.set_pipeline(&self.pipelines.layer);
-            for slot in &self.slots[..used] {
-                pass.set_bind_group(0, &slot.bind, &[]);
-                pass.draw(0..4, 0..1);
+            let pipelines = &self.pipelines;
+            for draw in &draws {
+                let (pipeline, bind, corners) = match draw {
+                    Draw::Background(bind) => (&pipelines.background, bind, 3),
+                    Draw::Video(slot) => (&pipelines.layer, &self.slots[*slot].bind, 4),
+                    Draw::Sprite { bind, multiply } if *multiply => (&pipelines.multiply, bind, 4),
+                    Draw::Sprite { bind, .. } => (&pipelines.sprite, bind, 4),
+                };
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(0, bind, &[]);
+                pass.draw(0..corners, 0..1);
             }
         }
         let sources: &[&wgpu::Texture] = match format {
@@ -178,6 +218,31 @@ impl Compositor {
         };
         self.ring
             .submit(&self.gpu, encoder, sources, layout, format)
+    }
+
+    fn sprite(&self, placed: &Placed, canvas: (u32, u32)) -> Draw {
+        let uniforms = self.gpu.uniforms(SPRITE_BYTES);
+        self.gpu
+            .queue
+            .write_buffer(&uniforms, 0, &placed.uniforms(canvas));
+        let pipeline = if placed.multiply {
+            &self.pipelines.multiply
+        } else {
+            &self.pipelines.sprite
+        };
+        let texture = view(&placed.texture);
+        let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
+        let bind = self.gpu.bind(
+            pipeline,
+            &[
+                entry(5, uniforms.as_entire_binding()),
+                entry(6, wgpu::BindingResource::TextureView(&texture)),
+            ],
+        );
+        Draw::Sprite {
+            bind,
+            multiply: placed.multiply,
+        }
     }
 
     pub fn finish(&mut self) -> Result<Option<OutputFrame>, ComposeError> {
@@ -242,15 +307,23 @@ impl Pipelines {
             let triangle = wgpu::PrimitiveTopology::TriangleList;
             pipeline("vs_full", fragment, triangle, format, None)
         };
+        let quad = |vertex, fragment, blend| {
+            let strip = wgpu::PrimitiveTopology::TriangleStrip;
+            pipeline(vertex, fragment, strip, CANVAS, Some(blend))
+        };
+        let over = wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING;
+        let multiply = wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::Dst,
+                ..over.color
+            },
+            ..over
+        };
         Self {
             background: full("fs_background", CANVAS),
-            layer: pipeline(
-                "vs_layer",
-                "fs_layer",
-                wgpu::PrimitiveTopology::TriangleStrip,
-                CANVAS,
-                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-            ),
+            layer: quad("vs_layer", "fs_layer", over),
+            sprite: quad("vs_sprite", "fs_sprite", over),
+            multiply: quad("vs_sprite", "fs_sprite", multiply),
             luma: full("fs_luma", wgpu::TextureFormat::R8Unorm),
             chroma: full("fs_chroma", wgpu::TextureFormat::Rg8Unorm),
             sampler: gpu.device.create_sampler(&wgpu::SamplerDescriptor {
@@ -287,12 +360,7 @@ impl LayerSlot {
         let size = (image.width, image.height);
         let luma = gpu.sampled(size, wgpu::TextureFormat::R8Unorm);
         let chroma = gpu.sampled(image.chroma_size(), wgpu::TextureFormat::Rg8Unorm);
-        let uniforms = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: LAYER_BYTES as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let uniforms = gpu.uniforms(LAYER_BYTES);
         let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
         let bind = gpu.bind(
             &pipelines.layer,

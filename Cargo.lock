@@ -2166,6 +2166,7 @@ dependencies = [
  "es-render",
  "es-text",
  "futures",
+ "kurbo 0.13.1",
  "tempfile",
  "thiserror 2.0.21",
  "tiny-skia 0.12.0",

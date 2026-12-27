@@ -121,6 +121,59 @@ fn fs_layer(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     return vec4f(color, card + shadow * (1.0 - card)) * layer.opacity;
 }
 
+struct Sprite {
+    canvas: vec2f,
+    opacity: f32,
+    solid: f32,
+    corner: vec2f,
+    texels: f32,
+    clip_radius: f32,
+    clip_center: vec2f,
+    clip_half: vec2f,
+}
+
+@group(0) @binding(5) var<uniform> sprite: Sprite;
+@group(0) @binding(6) var sheet: texture_2d<f32>;
+
+@vertex
+fn vs_sprite(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    let corner = vec2f(f32(i & 1u), f32(i >> 1u));
+    let size = vec2f(textureDimensions(sheet)) / sprite.texels;
+    let p = (sprite.corner - 1.0 + corner * (size + 2.0)) / sprite.canvas * 2.0 - 1.0;
+    return vec4f(p.x, -p.y, 0.0, 1.0);
+}
+
+fn catmull_rom(t: f32) -> vec4f {
+    let u = 1.0 - t;
+    return 0.5 * vec4f(
+        -t * u * u,
+        2.0 + t * t * (3.0 * t - 5.0),
+        2.0 + u * u * (3.0 * u - 5.0),
+        -u * t * t,
+    );
+}
+
+@fragment
+fn fs_sprite(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let at = (pos.xy - sprite.corner) * sprite.texels - 0.5;
+    let base = floor(at);
+    let across = catmull_rom(at.x - base.x);
+    let down = catmull_rom(at.y - base.y);
+    let size = vec2i(textureDimensions(sheet));
+    var color = vec4f(0.0);
+    for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+            let texel = vec2i(base) + vec2i(x, y) - 1;
+            if all(texel >= vec2i(0)) && all(texel < size) {
+                color += textureLoad(sheet, texel, 0) * across[x] * down[y];
+            }
+        }
+    }
+    let alpha = max(clamp(color.a, 0.0, 1.0), sprite.solid);
+    let clip = cover(pos.xy - sprite.clip_center, sprite.clip_half, sprite.clip_radius);
+    return vec4f(clamp(color.rgb, vec3f(0.0), vec3f(alpha)), alpha) * sprite.opacity * clip;
+}
+
 const WEIGHTS = vec3f(0.2126, 0.7152, 0.0722);
 
 @fragment
