@@ -1,6 +1,6 @@
 # es-studio
 
-Video editing without IO: which source moment each output frame shows, the changes an edit document accepts, and the zooms, camera, cursor and key chips of each frame.
+Video editing without IO: which source moment each output frame shows, the changes an edit document accepts, the zooms, camera, cursor and key chips of each frame, and the timeline's sound, cut and sped up with its pitch kept.
 
 May depend on: es-geom, es-model, es-render (the frame shadow).
 
