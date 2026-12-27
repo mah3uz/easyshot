@@ -95,7 +95,7 @@ pub static CATALOGUE: &[ShortcutEntry] = &[
     editor!("image-flip-horizontal", None),
     editor!("image-flip-vertical", None),
     editor!("video-save", Some("Ctrl+S")),
-    editor!("video-export", None),
+    editor!("video-export", Some("Ctrl+E")),
     editor!("video-share", None),
     editor!("video-play", Some("Space")),
     editor!("video-pause", Some("K")),

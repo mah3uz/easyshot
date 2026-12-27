@@ -1,3 +1,4 @@
+pub mod export;
 pub mod keys;
 pub mod playback;
 pub mod session;
@@ -5,6 +6,7 @@ mod strings;
 pub mod timeline;
 pub mod window;
 
+pub use export::Export;
 pub use session::{
     AUTOSAVE_DELAY, Changes, Closing, EditError, Item, ReadOnly, SaveState, State, StudioEvent,
     StudioSession,

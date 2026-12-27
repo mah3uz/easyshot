@@ -139,3 +139,93 @@ studio-menu-speed = Speed
 studio-menu-mute = Mute When Sped Up
 studio-menu-hide-cursor = Hide Cursor
 studio-menu-cursor-in-video = Hide Cursor (it is part of the video)
+
+## Export: the button and its panel
+studio-export = Export
+studio-export-a11y = Export this video
+studio-export-title = Export Video
+studio-step-export = Export Settings
+studio-export-format = Format
+studio-export-mp4 = MP4
+studio-export-webm = WebM
+studio-export-gif = GIF
+studio-export-codec = WebM codec
+studio-export-av1 = AV1
+studio-export-vp9 = VP9 (slow)
+studio-export-size = Size
+studio-export-720 = 720p
+studio-export-1080 = 1080p
+studio-export-4k = 4K
+studio-export-fps = Frames per second
+studio-export-quality = Quality
+studio-export-small = Small
+studio-export-balanced = Balanced
+studio-export-high = High
+studio-export-chapters = Chapters
+studio-export-gif-limits = A GIF has no sound. It is made at 720p with 15 frames a second.
+studio-export-name = Name
+studio-export-folder-a11y = Saved in { $folder }
+studio-export-outcome = { $width } × { $height }, { $length }
+studio-export-needs-h264 = MP4 needs an ffmpeg with x264.
+studio-export-needs-webm = WebM needs an ffmpeg with SVT-AV1 or VP9.
+studio-export-needs-av1 = AV1 needs an ffmpeg with SVT-AV1.
+studio-export-needs-vp9 = VP9 needs an ffmpeg with libvpx.
+studio-export-first-chapter = Start
+
+## Export: while it runs
+studio-export-sound = Sound
+studio-export-picture = Picture
+studio-export-finishing = Finishing
+studio-export-stopping = Stopping…
+studio-export-progress-a11y = Exporting: { $step }, { $share }
+studio-export-cancel = Cancel Export
+
+## Export: how it ended
+studio-export-done = Exported
+studio-export-show = Show in Folder
+studio-export-again = Export Again
+studio-export-copy-chapters = Copy Chapters
+studio-export-copied = Copied
+studio-export-nvenc-failed = The graphics card could not encode it, so the processor did.
+studio-export-no-chapters = Chapters are left out: a GIF cannot have them.
+studio-export-no-cover = The cover frame is left out: only an MP4 can have one.
+studio-export-cover-cut = The cover frame is left out: it is not in this video.
+studio-export-same-chapter = { $chapters ->
+    [one] The chapter “{ $name }” is left out: another starts at the same moment.
+   *[other] { $chapters } chapters are left out: others start at the same moments.
+}
+studio-bytes-kb = { $size } KB
+studio-bytes-mb = { $size } MB
+studio-bytes-gb = { $size } GB
+
+## Export: why it failed
+studio-export-failed = Export Failed
+studio-export-bad-edits = This video's edits are damaged, so it can't be exported.
+studio-export-empty = There are no clips to export.
+studio-export-range-start = The part to export starts in a piece that was cut out.
+studio-export-range-end = The part to export ends in a piece that was cut out.
+studio-export-range-order = The part to export ends before it starts.
+studio-export-no-folder = The folder { $folder } is not there.
+studio-export-exists = There is already a file called { $name }.
+studio-export-missing-at = { $name } is missing. The video needs it at { $time }.
+studio-export-unreadable-at = { $name } can't be read at { $time } in the video.
+studio-export-unreadable = { $name } can't be read.
+studio-export-no-gpu = easyshot found no graphics card or driver that can draw this video.
+studio-export-gpu-stopped = The graphics card stopped answering at { $time } in the video.
+studio-export-undrawable = The picture at { $time } in the video can't be drawn.
+studio-export-needs-tool = Install { $tool } to export videos.
+studio-export-no-sound = { $name } has no sound in it.
+studio-export-tool-failed = ffmpeg stopped before the file was finished.
+studio-export-incomplete = Some frames were missing from the file, so it was not kept.
+studio-export-no-space = The disk is full.
+studio-export-no-access = easyshot is not allowed to save in this folder.
+studio-export-not-written = The file could not be saved.
+studio-export-cancelled = The export was cancelled.
+
+## Closing while a video is exported
+studio-closing-export = This video is still being exported.
+studio-closing-export-loses = Closing now stops the export, and no file is made.
+studio-export-keep = Keep Exporting
+studio-export-stop = Stop and Close
+studio-closing-stopping = Stopping the export…
+studio-closing-stopping-wait = This window closes as soon as it has stopped.

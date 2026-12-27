@@ -3,6 +3,7 @@ use crate::strings::fl;
 use crate::{Closing, SaveState};
 use es_ui::components::{ButtonKind, Dialog, EditorButton};
 use futures::channel::oneshot;
+use futures::future::{Either, select};
 use gpui::{AnyElement, Context, FocusHandle, IntoElement, ParentElement, Task, Window};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,10 +12,18 @@ pub enum Answer {
     CloseAnyway,
     SaveAgain,
     KeepMine,
+    StopExport,
+}
+
+#[derive(Clone, PartialEq)]
+enum Question {
+    Unsaved(SaveState),
+    Exporting,
+    Stopping,
 }
 
 pub(super) struct Asking {
-    state: SaveState,
+    question: Question,
     answer: oneshot::Sender<Answer>,
     focus: FocusHandle,
     is_new: bool,
@@ -52,6 +61,9 @@ impl StudioWindow {
             let closing =
                 this.update(cx, |this, cx| this.session.update(cx, |s, cx| s.close(cx)))?;
             let Closing::Ask(state) = closing.await else {
+                if !Self::end_export(this, cx).await? {
+                    return Ok(false);
+                }
                 let stopped = this.update(cx, |this, cx| {
                     this.closing = true;
                     this.playback.update(cx, |p, cx| p.stop(cx))
@@ -62,10 +74,13 @@ impl StudioWindow {
                 }
                 continue;
             };
-            let answer = this.update(cx, |this, cx| this.ask(state, cx))?;
+            let answer = this.update(cx, |this, cx| this.ask(Question::Unsaved(state), cx))?;
             match answer.await.unwrap_or(Answer::Cancel) {
-                Answer::Cancel => return Ok(false),
+                Answer::Cancel | Answer::StopExport => return Ok(false),
                 Answer::CloseAnyway => {
+                    if !Self::end_export(this, cx).await? {
+                        return Ok(false);
+                    }
                     let stopped =
                         this.update(cx, |this, cx| this.playback.update(cx, |p, cx| p.stop(cx)))?;
                     stopped.await;
@@ -81,10 +96,52 @@ impl StudioWindow {
         }
     }
 
-    fn ask(&mut self, state: SaveState, cx: &mut Context<Self>) -> oneshot::Receiver<Answer> {
+    /// `false` when the window is to stay: the export goes on, or its failure has yet to be seen.
+    async fn end_export(
+        this: &gpui::WeakEntity<Self>,
+        cx: &mut gpui::AsyncApp,
+    ) -> gpui::Result<bool> {
+        let going_on = this.read_with(cx, |this, cx| {
+            let export = this.export.read(cx);
+            Some((export.ending()?, export.is_stopping()))
+        })?;
+        let Some((ended, is_stopping)) = going_on else {
+            return Ok(true);
+        };
+        if !is_stopping {
+            let answer = this.update(cx, |this, cx| this.ask(Question::Exporting, cx))?;
+            match select(answer, ended.clone()).await {
+                Either::Left((Ok(Answer::StopExport), _)) => {
+                    this.update(cx, |this, cx| this.export.update(cx, |e, cx| e.cancel(cx)))?;
+                }
+                Either::Left(_) => return Ok(false),
+                Either::Right(_) => {
+                    return this.update(cx, |this, cx| {
+                        this.asking = None;
+                        cx.notify();
+                        let has_failed = this.export.read(cx).failure().is_some();
+                        if has_failed {
+                            this.export.update(cx, |e, cx| e.show_result(cx));
+                        }
+                        !has_failed
+                    });
+                }
+            }
+        }
+        let _waiting = this.update(cx, |this, cx| this.ask(Question::Stopping, cx))?;
+        let _ = ended.await;
+        this.update(cx, |this, cx| {
+            this.asking = None;
+            cx.notify();
+        })?;
+        Ok(true)
+    }
+
+    fn ask(&mut self, question: Question, cx: &mut Context<Self>) -> oneshot::Receiver<Answer> {
+        self.export.update(cx, |export, cx| export.close(cx));
         let (answer, answered) = oneshot::channel();
         self.asking = Some(Asking {
-            state,
+            question,
             answer,
             focus: cx.focus_handle(),
             is_new: true,
@@ -98,7 +155,8 @@ impl StudioWindow {
     }
 
     pub fn answer(&mut self, answer: Answer, cx: &mut Context<Self>) {
-        if let Some(asking) = self.asking.take() {
+        let can_answer = |asking: &mut Asking| asking.question != Question::Stopping;
+        if let Some(asking) = self.asking.take_if(can_answer) {
             let _ = asking.answer.send(answer);
             cx.notify();
         }
@@ -113,23 +171,48 @@ impl StudioWindow {
         if std::mem::take(&mut asking.is_new) {
             window.focus(&asking.focus, cx);
         }
-        let message = asking.state.message()?;
-        let is_conflict = asking.state == SaveState::Conflict;
+        let (question, focus) = (asking.question.clone(), asking.focus.clone());
         let button = |id, label: String, answer, kind| {
             EditorButton::new(id)
                 .kind(kind)
                 .label(label)
                 .on_click(cx.listener(move |this, _, _, cx| this.answer(answer, cx)))
         };
-        let dialog = Dialog::new("close-question", fl!("studio-close-a11y"))
-            .focus(&asking.focus)
-            .message(message)
-            .child(button(
-                "close-cancel",
-                fl!("studio-cancel"),
-                Answer::Cancel,
-                ButtonKind::Bordered,
-            ));
+        let dialog = Dialog::new("close-question", fl!("studio-close-a11y")).focus(&focus);
+        let state = match question {
+            Question::Unsaved(state) => state,
+            Question::Exporting => {
+                let dialog = dialog
+                    .message(fl!("studio-closing-export"))
+                    .detail(fl!("studio-closing-export-loses"))
+                    .child(button(
+                        "close-stop",
+                        fl!("studio-export-stop"),
+                        Answer::StopExport,
+                        ButtonKind::Bordered,
+                    ))
+                    .child(button(
+                        "close-keep",
+                        fl!("studio-export-keep"),
+                        Answer::Cancel,
+                        ButtonKind::Prominent,
+                    ));
+                return Some(dialog.into_any_element());
+            }
+            Question::Stopping => {
+                let dialog = dialog
+                    .message(fl!("studio-closing-stopping"))
+                    .detail(fl!("studio-closing-stopping-wait"));
+                return Some(dialog.into_any_element());
+            }
+        };
+        let is_conflict = state == SaveState::Conflict;
+        let dialog = dialog.message(state.message()?).child(button(
+            "close-cancel",
+            fl!("studio-cancel"),
+            Answer::Cancel,
+            ButtonKind::Bordered,
+        ));
         let dialog = if is_conflict {
             dialog
                 .child(button(

@@ -229,3 +229,13 @@ fn a_dropped_or_unknown_stored_format_falls_back_to_png() {
     assert_eq!(jpeg_quality_percent(7.0), 100);
     assert_eq!(jpeg_quality_percent(f64::NAN), 90);
 }
+
+#[test]
+fn a_typed_name_is_kept_as_typed_and_fits_the_disk() {
+    let typed = |name| typed_name(name, "mp4");
+    assert_eq!(typed("Talk {date} 14.23").unwrap(), "Talk {date} 14.23.mp4");
+    assert_eq!(typed("a/b: demo.MP4").unwrap(), "ab demo.MP4");
+    assert_eq!(typed(" .. / "), None);
+    let long = typed(&"আ".repeat(200)).unwrap();
+    assert!(long.len() < 240 && long.ends_with("আ.mp4"), "{long}");
+}

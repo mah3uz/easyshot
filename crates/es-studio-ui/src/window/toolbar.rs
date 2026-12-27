@@ -1,4 +1,5 @@
 use super::{StudioWindow, TITLE_BAR_HEIGHT};
+use crate::export::Export;
 use crate::keys::{CHOICE, Command};
 use crate::playback::{Playback, PlaybackEvent, Quality};
 use crate::strings::fl;
@@ -18,13 +19,17 @@ use gpui::{
 use gpui_component::TitleBar;
 
 const BUTTON: Pixels = px(28.);
-const BESIDE_THE_NAME: Pixels = px(740.);
+/// In a narrower window the words before the preview's choices go, to leave the name some room.
+const ROOMY: Pixels = px(1440.);
+const BESIDE_THE_NAME: Pixels = px(1130.);
+const BESIDE_THE_NAME_CLOSE: Pixels = px(980.);
 
 pub struct Toolbar {
     studio: WeakEntity<StudioWindow>,
     session: Entity<StudioSession>,
     playback: Entity<Playback>,
     timeline: Entity<Timeline>,
+    export: Entity<Export>,
     inspector_open: bool,
     _subscriptions: [Subscription; 3],
 }
@@ -35,6 +40,7 @@ impl Toolbar {
         session: Entity<StudioSession>,
         playback: Entity<Playback>,
         timeline: Entity<Timeline>,
+        export: Entity<Export>,
         cx: &mut Context<Self>,
     ) -> Self {
         let subscriptions = [
@@ -51,6 +57,7 @@ impl Toolbar {
             session,
             playback,
             timeline,
+            export,
             inspector_open: true,
             _subscriptions: subscriptions,
         }
@@ -135,10 +142,16 @@ impl Toolbar {
                 })
                 .child(words)
         });
+        let width = window.viewport_size().width;
+        let beside = if width < ROOMY {
+            BESIDE_THE_NAME_CLOSE
+        } else {
+            BESIDE_THE_NAME
+        };
         div()
             .relative()
             .flex_none()
-            .max_w(window.viewport_size().width - BESIDE_THE_NAME)
+            .max_w(width - beside)
             .child(
                 div()
                     .truncate()
@@ -150,11 +163,12 @@ impl Toolbar {
             .into_any_element()
     }
 
-    fn quality(&self, cx: &Context<Self>) -> impl IntoElement {
+    fn quality(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         let t = tokens(cx).clone();
         let playback = self.playback.clone();
         let studio = self.studio.clone();
         let chosen = self.playback.read(cx).quality();
+        let is_roomy = window.viewport_size().width >= ROOMY;
         let segments = Quality::ALL.map(|quality| {
             let (label, help) = match quality {
                 Quality::Auto => (fl!("studio-quality-auto"), fl!("studio-quality-auto-help")),
@@ -180,13 +194,19 @@ impl Toolbar {
             .items_center()
             .gap(px(8.))
             .key_context(CHOICE)
+            .when(is_roomy, |d| {
+                d.child(
+                    div()
+                        .typeset(t.type_scale.footer)
+                        .text_color(t.text_secondary)
+                        .child(fl!("studio-quality")),
+                )
+            })
             .child(
                 div()
-                    .typeset(t.type_scale.footer)
-                    .text_color(t.text_secondary)
-                    .child(fl!("studio-quality")),
+                    .w(px(if is_roomy { 220. } else { 208. }))
+                    .child(choice),
             )
-            .child(div().w(px(220.)).child(choice))
     }
 }
 
@@ -249,7 +269,9 @@ impl Render for Toolbar {
             )
             .child(self.title(window, cx))
             .child(side().justify_end().pr(px(12.)).when(has_document, |d| {
-                d.child(hold("right-hold").child(self.quality(cx)))
+                let quality = self.quality(window, cx);
+                let hold = hold("right-hold").gap(px(12.));
+                d.child(hold.child(quality).child(self.export.clone()))
             }))
     }
 }

@@ -89,3 +89,33 @@ fn with_reduce_motion_the_thumb_jumps() {
         "it is on Four at once: {at}"
     );
 }
+
+struct Picks {
+    selected: usize,
+}
+
+impl Render for Picks {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let this = cx.entity();
+        let segments = [
+            Segment::text("One"),
+            Segment::text("Two").disabled("Two is missing."),
+            Segment::text("Three"),
+        ];
+        div().size_full().child(
+            Segmented::new("picks", "Picks", segments)
+                .selected(self.selected)
+                .on_select(move |i, _, cx| this.update(cx, |this, _| this.selected = i)),
+        )
+    }
+}
+
+#[test]
+fn a_disabled_segment_is_passed_over_by_clicks_and_arrows() {
+    let (mut app, host) = support::open(40., |_, _| Picks { selected: 0 });
+    let selected = |app: &mut App| app.cx.update(|cx| host.read(cx).selected);
+    support::click(&mut app, WIDTH / 2., 16.);
+    assert_eq!(selected(&mut app), 0);
+    support::key(&mut app, "right");
+    assert_eq!(selected(&mut app), 2);
+}

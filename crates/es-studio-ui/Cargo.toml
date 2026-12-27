@@ -10,6 +10,7 @@ authors.workspace = true
 workspace = true
 
 [dependencies]
+es-compose.workspace = true
 es-engine.workspace = true
 es-media.workspace = true
 es-model.workspace = true
@@ -33,7 +34,6 @@ rust-embed.workspace = true
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
-es-compose.workspace = true
 es-testkit.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

@@ -12,6 +12,7 @@ pub use states::Fix;
 pub use toolbar::Toolbar;
 pub use transport::{Transport, clock};
 
+use crate::export::Export;
 use crate::keys::{CONTEXT, Command, Run};
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
@@ -42,6 +43,7 @@ pub struct StudioWindow {
     toolbar: Entity<Toolbar>,
     transport: Entity<Transport>,
     timeline_view: Entity<Timeline>,
+    export: Entity<Export>,
     focus: FocusHandle,
     inspector: Pane,
     timeline: Pane,
@@ -70,14 +72,16 @@ impl StudioWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let session = cx.new(|cx| StudioSession::open(dir, paths, cx));
+        let session = cx.new(|cx| StudioSession::open(dir, paths.clone(), cx));
         let canvas = cx.new(|_| Canvas::default());
         let playback = cx.new(|cx| Playback::new(session.clone(), canvas.clone(), output, cx));
         let this = cx.weak_entity();
         let timeline = cx.new(|cx| Timeline::new(session.clone(), playback.clone(), cx));
+        let export = cx.new(|cx| Export::new(this.clone(), session.clone(), paths, cx));
         let toolbar = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());
-            Toolbar::new(this.clone(), session, playback, timeline.clone(), cx)
+            let (timeline, export) = (timeline.clone(), export.clone());
+            Toolbar::new(this.clone(), session, playback, timeline, export, cx)
         });
         let transport =
             cx.new(|cx| Transport::new(this.clone(), playback.clone(), timeline.clone(), cx));
@@ -112,6 +116,7 @@ impl StudioWindow {
             toolbar,
             transport,
             timeline_view: timeline.clone(),
+            export,
             focus,
             inspector: Pane::new(false, cx),
             timeline: Pane::new(true, cx),
@@ -147,6 +152,10 @@ impl StudioWindow {
         &self.timeline_view
     }
 
+    pub fn export(&self) -> &Entity<Export> {
+        &self.export
+    }
+
     pub fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         if self.closing {
             return;
@@ -172,6 +181,11 @@ impl StudioWindow {
             }
             Command::Save => self.session.update(cx, |s, cx| s.save_now(cx)),
             Command::ToggleInspector => self.toggle(Place::Inspector, window, cx),
+            Command::Export => self.export.update(cx, |e, cx| e.toggle(window, cx)),
+            Command::StartExport => self.export.update(cx, |e, cx| e.start(cx)),
+            Command::StepBack if self.export.read(cx).is_open() => {
+                self.export.update(cx, |e, cx| e.close(cx));
+            }
             Command::StepBack => timeline.update(cx, |t, cx| t.step_back(cx)),
             Command::Split => timeline.update(cx, |t, cx| t.split_here(cx)),
             Command::ToggleSplitTool => timeline.update(cx, |t, cx| t.toggle_split_tool(cx)),

@@ -7,6 +7,8 @@ use uuid::Uuid;
 pub const DEFAULT_TEMPLATE: &str = "easyshot_{date}-{time}";
 const MAX_NAME_CHARS: usize = 200;
 const MAX_UNIQUE_SUFFIX: u32 = 10_000;
+/// A file system counts a name in bytes, up to 255; the rest is for a number and the extension.
+const MAX_TYPED_BYTES: usize = 230;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -158,6 +160,20 @@ pub fn file_name(template: &str, ext: &str, ctx: &Context) -> String {
         return base;
     }
     format!("{base}.{ext}")
+}
+
+/// A name typed by hand, where braces are only braces. `None` when nothing that can be a name is left.
+pub fn typed_name(name: &str, ext: &str) -> Option<String> {
+    let mut base = sanitize(name);
+    base.truncate(base.floor_char_boundary(MAX_TYPED_BYTES));
+    let has_ext = Path::new(&base)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext));
+    match has_ext {
+        _ if base.is_empty() => None,
+        true => Some(base),
+        false => Some(format!("{base}.{ext}")),
+    }
 }
 
 /// Names one new capture. Spends one `{counter}` number from `state`, and only when the template uses it.

@@ -154,6 +154,7 @@ pub struct EditorButton {
     disabled: bool,
     busy: bool,
     padding_x: Option<Pixels>,
+    height: Option<Pixels>,
     preview: Interaction,
     on_click: Option<ClickHandler>,
 }
@@ -172,6 +173,7 @@ impl EditorButton {
             disabled: false,
             busy: false,
             padding_x: None,
+            height: None,
             preview: Interaction::Rest,
             on_click: None,
         }
@@ -229,6 +231,11 @@ impl EditorButton {
         self
     }
 
+    pub fn height(mut self, height: Pixels) -> Self {
+        self.height = Some(height);
+        self
+    }
+
     pub fn preview(mut self, state: Interaction) -> Self {
         self.preview = state;
         self
@@ -259,6 +266,7 @@ impl RenderOnce for EditorButton {
             .or_else(|| self.label.clone())
             .unwrap_or_default();
         let icon_only = self.label.is_none();
+        let height = self.height.unwrap_or(m.button_height);
         div()
             .id(self.id)
             .relative()
@@ -267,8 +275,8 @@ impl RenderOnce for EditorButton {
             .items_center()
             .justify_center()
             .gap(px(5.))
-            .h(m.button_height)
-            .when(icon_only, |d| d.min_w(m.button_height))
+            .h(height)
+            .when(icon_only, |d| d.min_w(height))
             .px(self.padding_x.unwrap_or(m.button_padding_x))
             .rounded(m.button_radius)
             .border(m.hairline)

@@ -22,6 +22,7 @@ pub struct Segment {
     label: SharedString,
     icon: Option<IconName>,
     help: Option<SharedString>,
+    disabled: bool,
 }
 
 impl Segment {
@@ -30,6 +31,7 @@ impl Segment {
             label: label.into(),
             icon: None,
             help: None,
+            disabled: false,
         }
     }
 
@@ -39,6 +41,7 @@ impl Segment {
             label: label.into(),
             icon: Some(icon),
             help: None,
+            disabled: false,
         }
     }
 
@@ -46,6 +49,12 @@ impl Segment {
     pub fn help(mut self, help: impl Into<SharedString>) -> Self {
         self.help = Some(help.into());
         self
+    }
+
+    /// An option that cannot be picked now; `reason` is its tooltip.
+    pub fn disabled(mut self, reason: impl Into<SharedString>) -> Self {
+        self.disabled = true;
+        self.help(reason)
     }
 }
 
@@ -161,8 +170,15 @@ impl RenderOnce for Segmented {
             .border_color(selected_border)
             .bg(t.selected_segment);
         let interactive = !self.disabled && self.on_select.is_some();
+        let can_pick: Vec<bool> = self.segments.iter().map(|s| !s.disabled).collect();
         let segments = self.segments.into_iter().enumerate().map(|(i, segment)| {
             let on = i == selected;
+            let interactive = interactive && !segment.disabled;
+            let text = match (segment.disabled, on) {
+                (true, _) => t.text_tertiary,
+                (false, true) => t.text,
+                (false, false) => t.text_secondary,
+            };
             let fill = match (on, pinned(i)) {
                 (false, Interaction::Hover | Interaction::Pressed) => hover_fill,
                 _ => transparent_black(),
@@ -180,7 +196,7 @@ impl RenderOnce for Segmented {
                 .px(px(6.))
                 .rounded(segment_radius)
                 .bg(fill)
-                .text_color(if on { t.text } else { t.text_secondary })
+                .text_color(text)
                 .accessible(Role::RadioButton, segment.label.clone())
                 .toggled(on)
                 .aria_position_in_set(i + 1)
@@ -220,8 +236,8 @@ impl RenderOnce for Segmented {
             .when_some(on_key, |d, on_select| {
                 d.on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let next = match event.keystroke.key.as_str() {
-                        "left" | "up" => selected.checked_sub(1),
-                        "right" | "down" => Some(selected + 1).filter(|&n| n < count),
+                        "left" | "up" => (0..selected).rev().find(|&n| can_pick[n]),
+                        "right" | "down" => (selected + 1..count).find(|&n| can_pick[n]),
                         _ => return,
                     };
                     cx.stop_propagation();

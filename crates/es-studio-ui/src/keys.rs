@@ -8,7 +8,9 @@ use std::rc::Rc;
 pub const CONTEXT: &str = "StudioWindow";
 pub(crate) const CHOICE: &str = "StudioChoice";
 pub(crate) const CLIPS: &str = "StudioClips";
-const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice";
+pub(crate) const PANEL: &str = "StudioPanel";
+const NOT_IN_A_PANEL: &str = "StudioWindow && !StudioPanel";
+const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice && !StudioPanel";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -40,6 +42,8 @@ pub enum Command {
     MoveClipEarlier,
     MoveClipLater,
     ClipMenu,
+    Export,
+    StartExport,
 }
 
 impl Command {
@@ -70,7 +74,9 @@ impl Command {
             | Self::MoveClipEarlier
             | Self::MoveClipLater
             | Self::ClipMenu => CLIPS,
-            _ => CONTEXT,
+            Self::StartExport => PANEL,
+            Self::Export | Self::Undo | Self::Redo | Self::Save | Self::StepBack => CONTEXT,
+            _ => NOT_IN_A_PANEL,
         }
     }
 }
@@ -105,6 +111,7 @@ pub fn command_for(id: &str) -> Option<Command> {
         "video-fit" => Command::Fit,
         "video-move-earlier" => Command::MoveClipEarlier,
         "video-move-later" => Command::MoveClipLater,
+        "video-export" => Command::Export,
         _ => return None,
     })
 }
@@ -118,6 +125,7 @@ pub const EXTRAS: &[(&str, Command)] = &[
     ("shift-tab", Command::PreviousClip),
     ("menu", Command::ClipMenu),
     ("shift-f10", Command::ClipMenu),
+    ("enter", Command::StartExport),
 ];
 
 pub fn bindings(overrides: &BTreeMap<String, String>) -> Vec<(String, Command)> {
@@ -170,6 +178,12 @@ impl StudioWindow {
                 return true;
             }
             return false;
+        }
+        if command == Command::StartExport {
+            return self
+                .export()
+                .clone()
+                .update(cx, |export, cx| export.on_enter(window, cx));
         }
         if self.timeline().read(cx).keeps_keys(command) {
             return true;

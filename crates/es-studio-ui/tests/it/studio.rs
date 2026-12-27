@@ -2,7 +2,9 @@ use crate::recording::Recording;
 use crate::session::mark;
 use es_compose::{ComposeError, Compositor};
 use es_engine::player::Output;
-use es_studio::ops::{Batch, DeleteClip, Op};
+use es_model::studio::{SourceId, Ticks};
+use es_studio::ops::{Batch, DeleteClip, MarkerAdd, Moment, Op};
+use es_studio_ui::Export;
 use es_studio_ui::keys::bind;
 use es_studio_ui::playback::Playback;
 use es_studio_ui::timeline::Timeline;
@@ -36,6 +38,19 @@ pub fn gpu(test: &str) -> Option<()> {
         }
         Err(e) => panic!("{e}"),
     }
+}
+
+pub fn marker_at(second: f64, name: &str) -> Op {
+    let source: SourceId = "src_1".parse().unwrap();
+    let time = Moment {
+        source: source.into(),
+        at: Ticks::from_seconds(second).unwrap(),
+    };
+    Op::from(MarkerAdd {
+        time,
+        name: name.into(),
+        r#as: None,
+    })
 }
 
 impl Studio {
@@ -104,6 +119,16 @@ impl Studio {
         self.update(|this, _, cx| f(this.playback().read(cx), cx))
     }
 
+    pub fn export<R>(
+        &mut self,
+        f: impl FnOnce(&mut Export, &mut Window, &mut Context<Export>) -> R,
+    ) -> R {
+        self.update(|this, window, cx| {
+            let export = this.export().clone();
+            export.update(cx, |export, cx| f(export, window, cx))
+        })
+    }
+
     pub fn state(&mut self) -> State {
         self.session(|s, _| s.state().clone())
     }
@@ -152,6 +177,15 @@ impl Studio {
             is_held: false,
             prefer_character_input: false,
         }));
+    }
+
+    /// As a keyboard sends it: a key that nothing is bound to goes on as text.
+    pub fn type_key(&mut self, key: &'static str) {
+        let (handle, keystroke) = (self.app.window.into(), Keystroke::parse(key).unwrap());
+        let _ = self.app.cx.update_window(handle, |_, window, cx| {
+            window.dispatch_keystroke(keystroke, cx)
+        });
+        self.app.settle();
     }
 
     pub fn click(&mut self, position: Point<Pixels>, modifiers: Modifiers) {
