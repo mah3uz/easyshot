@@ -5,7 +5,9 @@ use es_media::Encoder;
 use es_model::studio::{ExportFormat, ExportSettings, ExportSize, FrameRate};
 use es_studio_ui::window::{Answer, Place};
 use es_studio_ui::{AUTOSAVE_DELAY, Export, State};
-use gpui::{AppContext, Context, Empty, IntoElement, Modifiers, Render, Window, point, px};
+use gpui::{
+    AppContext, Context, Empty, IntoElement, Modifiers, Pixels, Point, Render, Window, point, px,
+};
 use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -355,6 +357,33 @@ fn the_button_opens_the_panel_and_a_click_on_it_or_outside_closes_it() {
         assert_eq!(studio.export(|e, _, _| e.is_open()), is_open);
     }
     studio.end();
+}
+
+#[test]
+fn enter_exports_and_space_plays_again_after_a_click_in_the_window() {
+    needs_gpu!("enter_exports_and_space_plays_again_after_a_click_in_the_window");
+    let places: [fn(&mut Studio) -> Point<Pixels>; 4] = [
+        |_| point(px(500.), px(300.)),
+        |_| point(px(500.), px(19.)),
+        |studio| studio.timeline(|t, _| t.place(20)),
+        |studio| studio.timeline(|t, _| t.clip_place(20)),
+    ];
+    for (n, place) in places.into_iter().enumerate() {
+        let recording = Recording::new();
+        let mut studio = Studio::open(&recording);
+        studio.wait_for_lanes();
+        let at = place(&mut studio);
+        studio.click(at, Modifiers::default());
+        studio.key("ctrl-e");
+        assert!(studio.export(|e, _, _| e.is_open()), "place {n}");
+        studio.key("enter");
+        assert!(studio.export(|e, _, _| e.now().is_some()), "place {n}");
+        finish(&mut studio);
+        studio.key("escape");
+        studio.key("space");
+        studio.until("playing", |p| p.is_playing());
+        studio.end();
+    }
 }
 
 #[test]

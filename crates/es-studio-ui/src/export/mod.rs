@@ -159,6 +159,10 @@ impl Export {
         self.own.clone().or_else(saved)
     }
 
+    pub(crate) fn has_focus(&self, window: &Window) -> bool {
+        self.is_open && self.focus.is_focused(window)
+    }
+
     pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_open {
             self.close(cx);

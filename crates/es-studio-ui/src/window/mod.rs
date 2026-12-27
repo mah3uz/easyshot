@@ -110,7 +110,12 @@ impl StudioWindow {
                     cx.notify();
                 }
             }),
-            cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
+            cx.on_focus_lost(window, |this, window, cx| {
+                // The panel has the focus a frame before it is drawn.
+                if !this.export.read(cx).has_focus(window) {
+                    window.focus(&this.focus, cx);
+                }
+            }),
         ];
         let mut this = StudioWindow {
             session,
