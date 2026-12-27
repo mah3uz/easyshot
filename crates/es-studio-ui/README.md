@@ -22,6 +22,13 @@ to the next zoom, and to make the sound once a drag has ended. A slider's drag, 
 step, which any press of the mouse ends; every other choice is a step of its own. A chosen image or
 music file is linked by its full path, not copied into the project.
 
+`Sources` is the files the video is made of. Videos that are chosen or dropped are read off the UI
+thread into a copy of the document, and all that can be used come into the real one as one undo step;
+they are linked, not copied. The timeline says where they go. `Sources` also looks for files that are
+gone, when the project opens, when the window becomes active and when an edit names another file, and
+puts a found file in place of a lost one in every undo step. Whoever borrows the project file from the
+session with `lend` gives it back; nothing is saved meanwhile.
+
 `Export` is the Export button, its panel and the export that runs. The choices are edits of the
 document, one undo step a visit; the export has a thread of its own and the document as it was when
 it started. Closing the window while it runs asks first, and waits for the thread to end, so no

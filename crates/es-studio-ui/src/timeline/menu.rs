@@ -108,7 +108,7 @@ impl Timeline {
         self.show_menu(menu, at, false, window, cx);
     }
 
-    fn show_menu(
+    pub(super) fn show_menu(
         &mut self,
         menu: Entity<PopupMenu>,
         at: Point<Pixels>,

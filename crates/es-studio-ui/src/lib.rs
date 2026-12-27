@@ -4,6 +4,7 @@ pub mod inspector;
 pub mod keys;
 pub mod playback;
 pub mod session;
+pub mod sources;
 mod strings;
 pub mod timeline;
 pub mod window;
@@ -14,5 +15,6 @@ pub use session::{
     AUTOSAVE_DELAY, Changes, Closing, EditError, Item, ReadOnly, SaveState, State, StudioEvent,
     StudioSession,
 };
+pub use sources::Sources;
 pub use strings::preset_name;
 pub use window::StudioWindow;

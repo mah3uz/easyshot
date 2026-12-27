@@ -11,6 +11,8 @@ mod inspector_zoom;
 mod looks;
 mod recording;
 mod session;
+mod sources;
+mod sources_looks;
 mod studio;
 mod timeline;
 mod timeline_edits;

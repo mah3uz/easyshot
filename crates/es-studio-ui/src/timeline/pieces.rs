@@ -12,7 +12,8 @@ use es_ui::icons::IconName;
 use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
     AnyElement, Bounds, Corners, CursorStyle, Div, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Styled, canvas, div, fill, point, prelude::FluentBuilder, px, size,
+    ParentElement, Pixels, Styled, canvas, div, fill, pattern_slash, point, prelude::FluentBuilder,
+    px, size,
 };
 use gpui_component::Icon;
 
@@ -20,6 +21,7 @@ pub const RADIUS: Pixels = px(6.);
 const BADGE: f64 = 16.;
 const BESIDE_A_HANDLE: f64 = 11.;
 const ROOM_FOR_A_SPEED: f64 = 34.;
+const ROOM_FOR_MISSING: f64 = 60.;
 const MARK: f64 = 16.;
 const QUIETEST: f64 = 2.;
 
@@ -32,6 +34,7 @@ pub struct Shown<'a> {
     pub right: f64,
     pub is_selected: bool,
     pub is_lifted: bool,
+    pub is_missing: bool,
     pub colour: Option<Hsla>,
 }
 
@@ -105,6 +108,21 @@ pub fn strip(shown: &Shown, placed: Vec<Placed>) -> impl IntoElement {
     .size_full()
 }
 
+pub fn gone(shown: &Shown, t: &Tokens) -> impl IntoElement {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(radius(shown))
+        .bg(t.window.opacity(0.6))
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(radius(shown))
+                .bg(pattern_slash(t.destructive.opacity(0.45), 2., 7.)),
+        )
+}
+
 fn badge(t: &Tokens) -> Div {
     div()
         .h(px(BADGE as f32))
@@ -126,6 +144,8 @@ pub fn badges(shown: &Shown, t: &Tokens) -> impl IntoElement {
         room -= if has_room { width + 4. } else { 0. };
         has_room
     };
+    let is_missing = shown.is_missing && fits(BADGE);
+    let is_named = is_missing && fits(ROOM_FOR_MISSING);
     let has_speed = clip.speed_percent != Speed::NORMAL && fits(ROOM_FOR_A_SPEED);
     let has_no_cursor = clip.hide_cursor && fits(BADGE);
     div()
@@ -134,6 +154,23 @@ pub fn badges(shown: &Shown, t: &Tokens) -> impl IntoElement {
         .left(px((-shown.left).max(0.) as f32 + BESIDE_A_HANDLE as f32))
         .flex()
         .gap(px(4.))
+        .when(is_missing, |d| {
+            let words = fl!("studio-clip-missing");
+            d.child(
+                badge(t)
+                    .id("clip-missing")
+                    .min_w(px(BADGE as f32))
+                    .gap(px(3.))
+                    .when(is_named, |d| d.px(px(5.)))
+                    .tip(words.clone())
+                    .child(
+                        Icon::new(IconName::TriangleAlert)
+                            .size(px(10.))
+                            .text_color(t.destructive),
+                    )
+                    .when(is_named, |d| d.child(words)),
+            )
+        })
         .when(has_speed, |d| {
             d.child(badge(t).px(px(5.)).child(speed_label(clip.speed_percent)))
         })

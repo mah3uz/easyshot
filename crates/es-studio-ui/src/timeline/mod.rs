@@ -2,6 +2,7 @@ mod arrange;
 mod edit;
 mod flags;
 mod gesture;
+mod incoming;
 mod lanes;
 mod layout;
 mod marks;
@@ -17,6 +18,7 @@ mod slide;
 mod trim;
 
 pub use edit::Tool;
+pub use incoming::{Found, Incoming, Spot};
 pub use lanes::Drawn;
 pub(crate) use media::later;
 pub use points::{Flag, Points};
@@ -24,7 +26,7 @@ pub use points::{Flag, Points};
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
 use crate::{Changes, State, StudioEvent, StudioSession};
-use es_model::studio::{ClipId, MarkerId};
+use es_model::studio::{ClipId, MarkerId, SourceId};
 use es_studio::TimeMap;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::Tip;
@@ -32,10 +34,10 @@ use es_ui::theme::tokens;
 use es_ui::tokens::{Tokens, Typeset};
 use gesture::Gesture;
 use gpui::{
-    AppContext, Bounds, Context, CursorStyle, Entity, FocusHandle, InteractiveElement, IntoElement,
-    Modifiers, MouseMoveEvent, ParentElement, Pixels, Point, Render, ScrollEvent, SharedString,
-    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task, Window, canvas, div,
-    point, prelude::FluentBuilder, px,
+    AppContext, Bounds, Context, CursorStyle, Entity, ExternalPaths, FocusHandle,
+    InteractiveElement, IntoElement, Modifiers, MouseMoveEvent, ParentElement, Pixels, Point,
+    Render, ScrollEvent, SharedString, StatefulInteractiveElement, StyleRefinement, Styled,
+    Subscription, Task, Window, canvas, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::Icon;
 use lanes::Lanes;
@@ -45,6 +47,7 @@ use playhead::Playhead;
 pub(crate) use rows::{Kind, rows};
 use rows::{RULER, Row, TICKS};
 use scale::Scale;
+use std::collections::HashSet;
 
 const NAMES: Pixels = px(124.);
 const LINE: Pixels = px(40.);
@@ -80,6 +83,9 @@ pub struct Timeline {
     naming: Option<Naming>,
     refused: Option<SharedString>,
     forgetting: Option<Task<()>>,
+    missing: HashSet<SourceId>,
+    why_no_more: Option<SharedString>,
+    arriving: Option<usize>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -129,6 +135,9 @@ impl Timeline {
             naming: None,
             refused: None,
             forgetting: None,
+            missing: HashSet::new(),
+            why_no_more: None,
+            arriving: None,
             _subscriptions: subscriptions,
         };
         this.document_changed(Changes::all(), cx);
@@ -375,8 +384,12 @@ impl Render for Timeline {
                 div()
                     .flex_none()
                     .h(px(RULER as f32))
+                    .flex()
+                    .items_center()
+                    .px(px(6.))
                     .border_b(t.metrics.hairline)
-                    .border_color(t.border),
+                    .border_color(t.border)
+                    .child(self.add_button(cx)),
             )
             .child(self.names(&t, &rows, down));
         let lanes = div()
@@ -400,8 +413,11 @@ impl Render for Timeline {
             .child(self.playhead.clone().cached(over))
             .children(self.name_field(&t));
         div()
+            .id("timeline-files")
             .size_full()
             .flex()
+            .on_drag_move(cx.listener(|this, e, _, cx| this.files_over(e, cx)))
+            .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| this.drop_files(files, cx)))
             .when(!rows.is_empty(), |d| d.child(names))
             .child(lanes)
             .children(self.menu())

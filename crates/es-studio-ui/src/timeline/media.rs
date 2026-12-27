@@ -195,6 +195,23 @@ impl Media {
         })
     }
 
+    /// As with `stop`, what this gives is dropped off the UI thread.
+    pub fn forget(
+        &mut self,
+        doc: &EditDocument,
+        sources: &HashSet<SourceId>,
+    ) -> impl Send + 'static + use<> {
+        let of = sources.iter().filter_map(|id| doc.source(*id));
+        let paths: HashSet<&PathBuf> = of.map(|s| &s.path).collect();
+        let thumbs = self
+            .thumbs
+            .extract_if(|movie, _| paths.contains(&movie.path));
+        let thumbs: Vec<Thumbs> = thumbs.filter_map(|(_, lane)| lane.opened()).collect();
+        let peaks = self.peaks.extract_if(|(path, _), _| paths.contains(path));
+        let peaks: Vec<Peaks> = peaks.filter_map(|(_, lane)| lane.opened()).collect();
+        (thumbs, peaks)
+    }
+
     /// Dropping what this gives waits for programs to end, which is not for the UI thread.
     pub fn stop(&mut self) -> impl Send + 'static + use<> {
         let thumbs = std::mem::take(&mut self.thumbs).into_values();

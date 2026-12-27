@@ -160,7 +160,8 @@ impl Render for Playhead {
             };
             let rows = timeline.rows(cx);
             let bottom = px((rows::bottom(&rows) - timeline.down(&rows)) as f32);
-            let landing = timeline.landing().map(|frame| (x(frame), bottom));
+            let landing = timeline.landing().or_else(|| timeline.arriving(cx));
+            let landing = landing.map(|frame| (x(frame), bottom));
             Shown {
                 head,
                 split,

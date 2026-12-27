@@ -2,6 +2,7 @@ mod changes;
 mod disk;
 mod item;
 mod load;
+mod relink;
 
 pub use changes::Changes;
 pub use disk::{AUTOSAVE_DELAY, Closing, SaveState};
@@ -312,7 +313,7 @@ impl StudioSession {
     fn editable(&mut self) -> Result<&mut Editing, EditError> {
         self.editing
             .as_mut()
-            .filter(|editing| !editing.disk.taking_theirs)
+            .filter(|editing| !editing.disk.reloading)
             .ok_or(EditError::NotEditable)
     }
 

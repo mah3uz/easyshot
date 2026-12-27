@@ -44,6 +44,7 @@ impl StudioWindow {
     /// Also the path for quitting the app: `true` once nothing can be lost and the player has ended.
     pub fn request_close(&mut self, cx: &mut Context<Self>) -> Task<bool> {
         self.frames.update(cx, |frames, _| frames.stop());
+        self.sources.update(cx, |s, cx| s.cancel_adding(cx));
         cx.spawn(async move |this, cx| {
             let may_close = Self::settle(&this, cx).await.unwrap_or(true);
             if !may_close {

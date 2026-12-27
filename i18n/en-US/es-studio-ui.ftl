@@ -136,6 +136,52 @@ studio-speed-too-short = Too short for this speed. A clip is at least { $seconds
 studio-trimmed-a11y = { $change }, now { $length } long
 studio-cursor-hidden = Cursor hidden
 
+## Adding videos
+studio-add-video = Add Video
+studio-add-video-help = Add video files to this video
+studio-add-at-end = At the End…
+studio-add-at-playhead = At the Playhead…
+studio-choose-videos = Choose Videos to Add
+studio-step-add = { $videos ->
+    [one] Add Video
+   *[other] Add { $videos } Videos
+}
+studio-adding = Adding { $name }
+studio-adding-count = { $number } of { $videos }
+studio-adding-cancel = Stop adding videos
+studio-adding-wait = Wait until the last files are in.
+studio-adding-needs = Install { $tool } to add videos.
+studio-drop-at-end = Add to the end
+studio-not-added = The videos could not be added: { $reason }.
+studio-not-a-file = { $name } is a folder, not a video.
+studio-not-a-video = { $name } is not a video.
+studio-no-picture = { $name } has sound only, no picture.
+studio-gif = { $name } is a GIF, which can't be edited.
+studio-in-project = { $name } belongs to another recording. Copy it out of that folder first.
+studio-not-used = { $name } can't be used: { $reason }.
+
+## Files that are missing
+studio-clip-missing = Missing
+studio-clip-missing-a11y = { $clip }, its file is missing
+studio-missing-source = { $name } is missing. Its part of the video is black, and an export stops there.
+studio-missing-wallpaper = The background image { $name } is missing, so a plain gradient takes its place.
+studio-missing-watermark = The watermark image { $name } is missing. The video can't be shown or exported without it.
+studio-missing-music = The music { $name } is missing. The video has no sound and can't be exported without it.
+studio-missing-more = { $files ->
+    [one] One more file is missing.
+   *[other] { $files } more files are missing.
+}
+studio-find-file = Find File…
+studio-choose-another = Choose Another…
+studio-remove = Remove
+studio-choose-lost-video = Find the Missing Video
+studio-misfit-shorter = { $name } doesn't fit: it is { $found } seconds long, and this video uses { $needed } seconds of it.
+studio-misfit-shape = { $name } doesn't fit: it is { $width } × { $height }, which is another shape.
+studio-misfit-tracks = { $name } doesn't fit: this video uses { $needed ->
+    [one] a sound track
+   *[other] { $needed } sound tracks
+} of it, and it has { $found }.
+
 ## The part to export, and markers
 studio-range-start = The export starts here, at { $at }
 studio-range-end = The export ends here, at { $at }

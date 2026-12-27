@@ -1,5 +1,6 @@
 use super::StudioWindow;
 use crate::playback::SoundState;
+use crate::sources::Bar;
 use crate::strings::fl;
 use crate::{ReadOnly, SaveState, State};
 use es_ui::a11y::{Accessible, Role};
@@ -8,8 +9,8 @@ use es_ui::icons::IconName;
 use es_ui::theme::tokens;
 use es_ui::tokens::Typeset;
 use gpui::{
-    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
-    div, px,
+    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Stateful, Styled, div, px,
 };
 use gpui_component::{Icon, Sizable, spinner::Spinner};
 
@@ -23,6 +24,9 @@ pub enum Fix {
     SoundAgain,
     Undo,
     Dismiss,
+    FindFile,
+    ChooseAnother,
+    Remove,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -43,7 +47,9 @@ impl MadeFrom {
 
 struct Notice {
     message: SharedString,
+    misfit: Option<SharedString>,
     is_wrong: bool,
+    is_busy: bool,
     fixes: Vec<Fix>,
 }
 
@@ -57,6 +63,16 @@ fn centred() -> Div {
         .justify_center()
         .gap(px(14.))
         .p(px(32.))
+}
+
+fn misfit_line(words: SharedString, cx: &Context<StudioWindow>) -> Stateful<Div> {
+    let t = tokens(cx).clone();
+    div()
+        .id("misfit")
+        .accessible(Role::Alert, words.clone())
+        .typeset(t.type_scale.footer)
+        .text_color(t.destructive)
+        .child(words)
 }
 
 impl StudioWindow {
@@ -86,6 +102,9 @@ impl StudioWindow {
                 self.made_from.said();
                 cx.notify();
             }
+            Fix::FindFile => self.sources.update(cx, |s, cx| s.find_file(cx)),
+            Fix::ChooseAnother => self.sources.update(cx, |s, cx| s.choose_another(cx)),
+            Fix::Remove => self.sources.update(cx, |s, cx| s.remove(cx)),
         }
     }
 
@@ -108,6 +127,9 @@ impl StudioWindow {
             Fix::KeepMine => ("keep-mine", fl!("studio-keep-mine")),
             Fix::Undo => ("undo-empty", fl!("studio-undo")),
             Fix::Dismiss => ("made-from-ok", fl!("studio-made-from-ok")),
+            Fix::FindFile => ("find-file", fl!("studio-find-file")),
+            Fix::ChooseAnother => ("choose-another", fl!("studio-choose-another")),
+            Fix::Remove => ("remove-missing", fl!("studio-remove")),
         };
         EditorButton::new(id)
             .kind(ButtonKind::Bordered)
@@ -123,6 +145,9 @@ impl StudioWindow {
             _ => None,
         };
         if let Some(why) = blocked {
+            let lost = self.sources.read(cx).bar(cx);
+            let find = |bar: &Bar| self.fix_button(Fix::FindFile, cx).disabled(bar.is_busy);
+            let finding = lost.as_ref().map(find);
             let close = EditorButton::new("close")
                 .kind(ButtonKind::Bordered)
                 .label(fl!("studio-close"))
@@ -131,9 +156,14 @@ impl StudioWindow {
                 .flex()
                 .gap(px(8.))
                 .child(close)
-                .child(self.fix_button(Fix::OpenAgain, cx));
+                .child(self.fix_button(Fix::OpenAgain, cx))
+                .children(finding);
+            let misfit = lost.as_ref().and_then(|bar| bar.misfit.clone());
             return Some(
                 self.words(Some(IconName::TriangleAlert), why, cx)
+                    .children(
+                        misfit.map(|words| misfit_line(words, cx).max_w(px(440.)).text_center()),
+                    )
                     .child(buttons)
                     .into_any_element(),
             );
@@ -192,7 +222,9 @@ impl StudioWindow {
         let wrong = |message, fixes: &[Fix]| {
             Some(Notice {
                 message,
+                misfit: None,
                 is_wrong: true,
+                is_busy: false,
                 fixes: fixes.to_vec(),
             })
         };
@@ -212,8 +244,20 @@ impl StudioWindow {
             };
             return Some(Notice {
                 message: why.message(),
+                misfit: None,
                 is_wrong: false,
+                is_busy: false,
                 fixes,
+            });
+        }
+        let has_opened = session.document().is_some();
+        if let Some(bar) = self.sources.read(cx).bar(cx).filter(|_| has_opened) {
+            return Some(Notice {
+                message: bar.message,
+                misfit: bar.misfit,
+                is_wrong: true,
+                is_busy: bar.is_busy,
+                fixes: bar.fixes,
             });
         }
         if let Some(problem) = self.playback_problem(cx) {
@@ -223,7 +267,9 @@ impl StudioWindow {
             SoundState::Failed(why) => wrong(why.clone(), &[Fix::SoundAgain]),
             SoundState::Ready | SoundState::Preparing(_) => self.says_made_from().then(|| Notice {
                 message: fl!("studio-made-from").into(),
+                misfit: None,
                 is_wrong: false,
+                is_busy: false,
                 fixes: vec![Fix::Dismiss],
             }),
         }
@@ -242,7 +288,7 @@ impl StudioWindow {
         let fixes: Vec<_> = notice
             .fixes
             .iter()
-            .map(|fix| self.fix_button(*fix, cx))
+            .map(|fix| self.fix_button(*fix, cx).disabled(notice.is_busy))
             .collect();
         Some(
             div()
@@ -260,13 +306,20 @@ impl StudioWindow {
                 .child(Icon::new(icon).size(px(16.)).flex_none().text_color(colour))
                 .child(
                     div()
-                        .id("notice-words")
-                        .accessible(Role::Alert, notice.message.clone())
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
                         .flex_1()
                         .min_w_0()
                         .typeset(t.type_scale.footer)
                         .text_color(t.text)
-                        .child(notice.message),
+                        .child(
+                            div()
+                                .id("notice-words")
+                                .accessible(Role::Alert, notice.message.clone())
+                                .child(notice.message),
+                        )
+                        .children(notice.misfit.map(|words| misfit_line(words, cx))),
                 )
                 .children(fixes)
                 .into_any_element(),

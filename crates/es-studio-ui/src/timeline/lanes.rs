@@ -4,7 +4,7 @@ use super::flags;
 use super::layout::{self, Bar};
 use super::media::{Media, later};
 use super::pieces::{
-    Placed, RADIUS, Shown, badges, handles, marks, over, radius, speed_label, strip, wave,
+    Placed, RADIUS, Shown, badges, gone, handles, marks, over, radius, speed_label, strip, wave,
 };
 use super::rows::{self, Kind, Row};
 use super::ruler;
@@ -15,14 +15,14 @@ use crate::strings::fl;
 use crate::window::clock;
 use es_model::Swatch;
 use es_model::studio::{ClipId, EditDocument, ItemId, SourceId, SpedAudio, Ticks};
-use es_studio::{MappedClip, TimeMap};
+use es_studio::TimeMap;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::icons::IconName;
 use es_ui::theme::tokens;
 use gpui::{
-    Context, Div, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
-    Stateful, StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder,
-    px,
+    AppContext, Context, Div, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    Render, Stateful, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::Icon;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -51,17 +51,22 @@ pub struct Lanes {
     drawn: Drawn,
 }
 
-fn clip_label(map: &TimeMap, index: usize, clip: &MappedClip) -> String {
+fn clip_label(map: &TimeMap, shown: &Shown) -> String {
     let time = |frame| clock(map.fps().frame_start(frame));
-    let number = index + 1;
-    fl!(
+    let (number, clip) = (shown.number + 1, shown.mapped);
+    let label = fl!(
         "studio-clip-a11y",
         number = number,
         clips = map.clips().len(),
         start = time(clip.first_frame),
         length = time(clip.frames),
         speed = speed_label(clip.speed)
-    )
+    );
+    if shown.is_missing {
+        fl!("studio-clip-missing-a11y", clip = label)
+    } else {
+        label
+    }
 }
 
 fn colours(doc: &EditDocument) -> HashMap<SourceId, Hsla> {
@@ -114,6 +119,12 @@ impl Lanes {
         self.map = TimeMap::new(&document);
         self.document = document;
         cx.notify();
+    }
+
+    pub fn open_again(&mut self, sources: &HashSet<SourceId>, cx: &mut Context<Self>) {
+        let ending = self.media.forget(&self.document, sources);
+        cx.background_spawn(async move { drop(ending) }).detach();
+        self.media.open(&self.document.clone(), cx);
     }
 
     pub fn drawn(&self) -> Drawn {
@@ -246,6 +257,7 @@ impl Render for Lanes {
         let focus = timeline.focus.clone();
         let is_focused = timeline.is_focused(window) && window.last_input_was_keyboard();
         let selection = timeline.session.read(cx).selection().clone();
+        let missing = timeline.missing.clone();
         let colours = colours(&document);
 
         let can_edit = timeline.can_edit(cx) && timeline.tool(cx) == Tool::Select;
@@ -295,6 +307,7 @@ impl Render for Lanes {
                         .min(scale.width() + OUT_OF_VIEW)
                         .max(left + 1.),
                     is_selected: selection.contains(&Item::Clip(clip.id)),
+                    is_missing: missing.contains(&clip.span.source),
                     colour: colours.get(&clip.span.source).copied(),
                 }
             })
@@ -318,16 +331,14 @@ impl Render for Lanes {
                         let is_stop = Some(id) == tab_stop;
                         let pictures = placed.remove(&id).unwrap_or_default();
                         self.piece(("clip", id.number()), row, shown)
-                            .accessible(
-                                Role::ListBoxOption,
-                                clip_label(&map, shown.number, shown.mapped),
-                            )
+                            .accessible(Role::ListBoxOption, clip_label(&map, shown))
                             .aria_selected(shown.is_selected)
                             .aria_position_in_set(shown.number + 1)
                             .aria_size_of_set(map.clips().len())
                             .when(is_stop, |d| d.key_context(CLIPS).track_focus(&focus))
                             .bg(t.fill)
                             .child(strip(shown, pictures))
+                            .when(shown.is_missing, |d| d.child(gone(shown, &t)))
                             .children(shown.colour.map(|colour| {
                                 div()
                                     .absolute()

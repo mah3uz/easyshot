@@ -43,7 +43,7 @@ pub(super) struct Disk {
     pub saved_rev: u64,
     state: SaveState,
     save_again: bool,
-    pub taking_theirs: bool,
+    pub reloading: bool,
     autosave: Option<Task<()>>,
     waiting: Vec<oneshot::Sender<()>>,
 }
@@ -55,7 +55,7 @@ impl Disk {
             saved_rev,
             state: SaveState::Saved,
             save_again: false,
-            taking_theirs: false,
+            reloading: false,
             autosave: None,
             waiting: Vec::new(),
         }
@@ -65,9 +65,43 @@ impl Disk {
         self.file = Some(file);
         self.waiting.clear();
     }
+
+    fn wait(&mut self) -> oneshot::Receiver<()> {
+        let (job_done, waiting) = oneshot::channel();
+        self.waiting.push(job_done);
+        waiting
+    }
 }
 
 impl StudioSession {
+    /// Whoever has the file must `give_back` it: nothing is saved while it is away.
+    pub(crate) fn lend(&mut self, cx: &mut Context<Self>) -> Task<Option<ProjectFile>> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let asked = this.update(cx, |session, _| {
+                    let disk = &mut session.editing.as_mut()?.disk;
+                    Some(disk.file.take().ok_or_else(|| disk.wait()))
+                });
+                match asked.ok()?? {
+                    Ok(file) => return Some(file),
+                    Err(job_done) => {
+                        let _ = job_done.await;
+                    }
+                }
+            }
+        })
+    }
+
+    pub(crate) fn give_back(&mut self, file: ProjectFile, cx: &mut Context<Self>) {
+        let Some(editing) = &mut self.editing else {
+            return;
+        };
+        editing.disk.put_back(file);
+        if std::mem::take(&mut editing.disk.save_again) {
+            self.save_now(cx);
+        }
+    }
+
     pub fn save_state(&self) -> Option<&SaveState> {
         self.editing.as_ref().map(|editing| &editing.disk.state)
     }
@@ -156,7 +190,7 @@ impl StudioSession {
             return;
         };
         if let Some(editing) = &mut self.editing {
-            editing.disk.taking_theirs = true;
+            editing.disk.reloading = true;
         }
         let loading = cx.background_spawn(async move {
             let contents = load::load_again(&mut file);
@@ -223,7 +257,7 @@ impl StudioSession {
         };
         editing.disk.put_back(file);
         editing.disk.save_again = false;
-        editing.disk.taking_theirs = false;
+        editing.disk.reloading = false;
         self.set_save_state(SaveState::Conflict, cx);
         cx.emit(StudioEvent::Problem(explain(error)));
     }
@@ -269,11 +303,10 @@ impl StudioSession {
             return ControlFlow::Break(Closing::Ask(state.clone()));
         }
         self.save_now(cx);
-        let (job_done, waiting) = oneshot::channel();
-        if let Some(editing) = &mut self.editing {
-            editing.disk.waiting.push(job_done);
+        match &mut self.editing {
+            Some(editing) => ControlFlow::Continue(editing.disk.wait()),
+            None => ControlFlow::Break(Closing::Go),
         }
-        ControlFlow::Continue(waiting)
     }
 }
 

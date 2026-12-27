@@ -17,6 +17,7 @@ use crate::frame::Frames;
 use crate::inspector::Inspector;
 use crate::keys::{CONTEXT, Command, Run};
 use crate::playback::{Playback, PlaybackEvent};
+use crate::sources::Sources;
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use crate::{StudioEvent, StudioSession};
@@ -48,6 +49,7 @@ pub struct StudioWindow {
     inspector_view: Entity<Inspector>,
     export: Entity<Export>,
     frames: Entity<Frames>,
+    sources: Entity<Sources>,
     focus: FocusHandle,
     inspector: Pane,
     timeline: Pane,
@@ -92,6 +94,11 @@ impl StudioWindow {
             let (timeline, export) = (timeline.clone(), export.clone());
             Toolbar::new(this.clone(), session, playback, timeline, export, cx)
         });
+        let sources = cx.new(|cx| {
+            let (session, playback) = (session.clone(), playback.clone());
+            let (timeline, inspector) = (timeline.clone(), inspector.clone());
+            Sources::new(session, playback, timeline, inspector, window, cx)
+        });
         let focus = cx.focus_handle();
         let frames = cx.new(|cx| Frames::new(session.clone(), playback.clone(), focus.clone(), cx));
         let transport = cx.new(|cx| {
@@ -120,6 +127,7 @@ impl StudioWindow {
                     cx.notify();
                 }
             }),
+            cx.observe(&sources, |_, _, cx| cx.notify()),
             cx.on_focus_lost(window, |this, window, cx| {
                 // The panel has the focus a frame before it is drawn.
                 if !this.export.read(cx).has_focus(window) {
@@ -137,6 +145,7 @@ impl StudioWindow {
             inspector_view: inspector.clone(),
             export,
             frames,
+            sources,
             focus,
             inspector: Pane::new(false, cx),
             timeline: Pane::new(true, cx),
@@ -184,6 +193,10 @@ impl StudioWindow {
 
     pub fn frames(&self) -> &Entity<Frames> {
         &self.frames
+    }
+
+    pub fn sources(&self) -> &Entity<Sources> {
+        &self.sources
     }
 
     pub fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
@@ -266,7 +279,8 @@ impl Render for StudioWindow {
                 d.child(DotGridBackground::new().size_full())
             })
             .child(self.canvas.clone())
-            .children(message);
+            .children(message)
+            .child(self.sources.clone());
         let stage = div()
             .flex()
             .flex_col()

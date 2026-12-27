@@ -163,6 +163,17 @@ impl Playback {
             .clone()
     }
 
+    /// For a picture that is back: a player keeps what it drew without it.
+    pub(crate) fn start_again(&mut self, cx: &mut Context<Self>) {
+        let frame = self.frame();
+        self.making = None;
+        if let Some(player) = self.player.take() {
+            cx.background_spawn(async move { drop(player) }).detach();
+        }
+        self.start(cx);
+        self.seek(frame, Seek::Exact, cx);
+    }
+
     fn document(&self, cx: &App) -> Option<Arc<EditDocument>> {
         self.session.read(cx).document().cloned()
     }
