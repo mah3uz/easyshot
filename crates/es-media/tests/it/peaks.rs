@@ -1,4 +1,4 @@
-use crate::media::ffmpeg;
+use crate::media::{TONE, ffmpeg, trimmed};
 use es_media::{LaneError, Peak, Peaks};
 use es_model::studio::Ticks;
 use std::path::{Path, PathBuf};
@@ -136,4 +136,65 @@ fn peaks_can_be_read_while_made_and_dropping_leaves_no_file_and_no_process() {
     assert!(dropped.elapsed() < Duration::from_secs(1));
     assert!(!Path::new("/proc").join(id).exists());
     assert!(!cache.exists());
+}
+
+fn loud_from(source: &Path, cache: &Path) -> usize {
+    let (peaks, ready) = open("ffmpeg", source, 0, cache);
+    let got = finish(&peaks, &ready);
+    got.iter().position(|p| p.high > 4000).unwrap()
+}
+
+#[test]
+fn sound_is_placed_from_the_first_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["a.mkv", "a.mp4"] {
+        for (late, at) in [("picture", 150), ("sound", 250)] {
+            let out = dir.path().join(format!("late-{late}-{name}"));
+            let offset = |of| if of == late { "0.5" } else { "0" };
+            let mut args = vec!["-itsoffset", offset("picture"), "-f", "lavfi", "-i"];
+            args.extend(["color=s=64x64:r=30:d=4", "-itsoffset", offset("sound")]);
+            args.extend(["-f", "lavfi", "-i", TONE, "-c:a", "aac"]);
+            ffmpeg(&args, &out);
+            let got = loud_from(&out, dir.path());
+            assert!(got.abs_diff(at) <= 3, "{late} {name}: {got}");
+        }
+    }
+    let got = loud_from(&trimmed(dir.path(), &[]), dir.path());
+    assert!(got.abs_diff(130) <= 3, "trimmed: {got}");
+}
+
+#[test]
+fn what_a_killed_run_left_goes_and_a_live_one_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut gone = std::process::Command::new("true").spawn().unwrap();
+    gone.wait().unwrap();
+    let left = dir.path().join(format!("aa.{}-0.part", gone.id()));
+    let mut running = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .unwrap();
+    let live = dir.path().join(format!("aa-0.{}-0.part", running.id()));
+    std::fs::write(&left, b"half").unwrap();
+    std::fs::write(&live, b"half").unwrap();
+    let (peaks, ready) = open("ffmpeg", &tone(dir.path()), 0, dir.path());
+    finish(&peaks, &ready);
+    running.kill().unwrap();
+    running.wait().unwrap();
+    assert!(!left.exists());
+    assert!(live.exists());
+}
+
+#[test]
+fn a_linked_cache_folder_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let link = dir.path().join("cache");
+    std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+    let source = tone(dir.path());
+    let peaks = Peaks::open(&source, 0, &link, || {});
+    assert!(matches!(peaks.err(), Some(LaneError::Failed(_))));
+    let thumbs = es_media::Thumbs::open(&source, 0, &link, || {});
+    assert!(matches!(thumbs.err(), Some(LaneError::Failed(_))));
+    assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
 }

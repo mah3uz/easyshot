@@ -1,4 +1,5 @@
-use crate::cache::{LaneError, Slot, Stamp, ffmpeg, lock, name, take, write};
+use crate::cache::{LaneError, Slot, Stamp, ffmpeg, folder, lock, name, sweep, take, write};
+use crate::probe::starts;
 use es_model::studio::Ticks;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -106,6 +107,7 @@ impl Thumbs {
         cache: &Path,
         ready: impl Fn() + Send + 'static,
     ) -> Result<Thumbs, LaneError> {
+        folder(cache)?;
         let shared = Arc::new(Shared::default());
         let mut head = Stamp::of(source)?.header(MAGIC);
         head.extend(u32::from(rotation).to_le_bytes());
@@ -118,6 +120,7 @@ impl Thumbs {
             shared: shared.clone(),
             ready: Box::new(ready),
             unsaved: 0,
+            lead: None,
         };
         let thread = std::thread::Builder::new()
             .name("es-thumbs".to_owned())
@@ -172,10 +175,12 @@ struct Worker {
     shared: Arc<Shared>,
     ready: Box<dyn Fn() + Send>,
     unsaved: usize,
+    lead: Option<f64>,
 }
 
 impl Worker {
     fn run(mut self) {
+        sweep(&self.file);
         self.load();
         while let Some((t, height)) = self.next() {
             let made = self.make(t, height);
@@ -231,20 +236,43 @@ impl Worker {
         }
     }
 
-    fn make(&self, t: Ticks, height: u32) -> Result<Picture, LaneError> {
+    fn make(&mut self, t: Ticks, height: u32) -> Result<Picture, LaneError> {
+        // ffmpeg seeks from the start of the file, which can be before the first picture.
+        let lead = *self.lead.get_or_insert_with(|| {
+            starts(&self.source).map_or(0.0, |(picture, file)| picture - file)
+        });
         // A millisecond on, so that a time rounded down does not land on the keyframe before.
         let asked = t.to_seconds() + 0.001;
-        let at = format!("{asked:.6}");
-        let before = [
-            "-threads",
-            "1",
-            "-noautorotate",
-            "-noaccurate_seek",
-            "-skip_frame",
-            "nokey",
-            "-ss",
-            &at,
-        ];
+        let keyframe = ["-noaccurate_seek", "-skip_frame", "nokey"];
+        match self.grab(asked, lead, &keyframe, height) {
+            Ok(picture) if picture.time.0 <= t.0 + SAME => Ok(Picture {
+                upto: t.max(picture.time),
+                ..picture
+            }),
+            // An edit list can hide the keyframe before `t`: the first picture stands in.
+            Ok(_) | Err(LaneError::Failed(_)) if !self.shared.slot.quit() => {
+                let first = self.grab(0.0, lead, &[], height)?;
+                Ok(Picture {
+                    time: Ticks::ZERO,
+                    upto: t,
+                    ..first
+                })
+            }
+            other => other,
+        }
+    }
+
+    fn grab(
+        &self,
+        asked: f64,
+        lead: f64,
+        seek: &[&str],
+        height: u32,
+    ) -> Result<Picture, LaneError> {
+        let at = format!("{:.6}", asked + lead);
+        let mut before = vec!["-threads", "1", "-noautorotate"];
+        before.extend(seek);
+        before.extend(["-ss", &at]);
         let turn = match self.rotation {
             90 => "transpose=1,",
             180 => "hflip,vflip,",
@@ -273,7 +301,7 @@ impl Worker {
         let time = Ticks::from_millis((((asked + offset) * 1000.0).round() as i64).max(0));
         Ok(Picture {
             time,
-            upto: t.max(time),
+            upto: time,
             width: (bgra.len() / row) as u32,
             height,
             bgra: bgra.into(),

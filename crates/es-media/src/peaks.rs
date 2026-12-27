@@ -1,4 +1,6 @@
-use crate::cache::{LaneError, Slot, Stamp, ffmpeg, lock, name, take, write};
+use crate::Error;
+use crate::cache::{LaneError, Slot, Stamp, ffmpeg, folder, lock, name, sweep, take, write};
+use crate::probe::starts;
 use es_model::studio::Ticks;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -87,6 +89,7 @@ impl Peaks {
         cache: &Path,
         ready: impl Fn() + Send + 'static,
     ) -> Result<Peaks, LaneError> {
+        folder(cache)?;
         let shared = Arc::new(Shared::default());
         let worker = Worker {
             program: program.to_owned(),
@@ -156,6 +159,7 @@ struct Worker {
 
 impl Worker {
     fn run(self) {
+        sweep(&self.file);
         if !self.load() {
             let made = self.make();
             if self.shared.slot.quit() {
@@ -173,12 +177,19 @@ impl Worker {
     }
 
     fn make(&self) -> Result<(), LaneError> {
+        let (picture, _) = starts(&self.source).map_err(|e| match e {
+            Error::Tool(..) => LaneError::NoFfmpeg,
+            other => LaneError::Failed(other.to_string()),
+        })?;
         let mut command = ffmpeg(&self.program, &self.source, &["-v", "error"]);
         let map = format!("0:a:{}", self.track);
-        // Silence fills the gaps, so that a sample's place says its time in the file.
-        let filter = "aresample=async=1:first_pts=0";
+        // Silence fills the gaps, so that a sample's place says its time after the first picture.
+        let filter = format!(
+            "asetpts=PTS-({picture:.6})/TB,\
+             aresample=async=1:min_comp=0.00001:min_hard_comp=0.04:first_pts=0"
+        );
         command
-            .args(["-map", &map, "-vn", "-af", filter, "-ac", "1"])
+            .args(["-copyts", "-map", &map, "-vn", "-af", &filter, "-ac", "1"])
             .args(["-ar", &RATE.to_string(), "-f", "s16le", "pipe:1"]);
         let (mut peak, mut samples, mut low_byte) = (Peak::EMPTY, 0, None);
         let mut told = Instant::now();

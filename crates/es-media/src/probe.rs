@@ -138,6 +138,20 @@ pub(crate) fn streams(path: &Path) -> Result<Streams> {
     })
 }
 
+pub(crate) fn starts(path: &Path) -> Result<(f64, f64)> {
+    let entries = "format=start_time:stream=start_time";
+    let args = ["-select_streams", "V:0", "-show_entries", entries, "-of"];
+    let found = ffprobe(path, &[&args[..], &["compact"]].concat())?;
+    let of = |section: &str| {
+        found
+            .lines()
+            .find_map(|l| l.strip_prefix(section)?.strip_prefix("|start_time="))
+            .and_then(|t| t.parse::<f64>().ok())
+    };
+    let file = of("format").unwrap_or(0.0);
+    Ok((of("stream").unwrap_or(file), file))
+}
+
 fn rate(text: Option<&str>) -> Option<FrameRate> {
     let (num, den) = text?.split_once('/')?;
     FrameRate::new(num.parse().ok()?, den.parse().ok()?).ok()
@@ -152,7 +166,7 @@ pub fn probe(path: &Path) -> Result<Info> {
             "-select_streams",
             &index,
             "-show_entries",
-            "packet=pts_time,dts_time,duration_time",
+            "packet=pts_time,dts_time,duration_time,flags",
             "-of",
             "compact=p=0",
         ],
@@ -163,6 +177,13 @@ pub fn probe(path: &Path) -> Result<Info> {
             line.split('|')
                 .find_map(|f| f.strip_prefix(name)?.strip_prefix('=')?.parse::<f64>().ok())
         };
+        // An edit list hides these: they are decoded and never shown.
+        if line
+            .split('|')
+            .any(|f| f.starts_with("flags=") && f.contains('D'))
+        {
+            continue;
+        }
         let Some(t) = field("pts_time").or_else(|| field("dts_time")) else {
             continue;
         };

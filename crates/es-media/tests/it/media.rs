@@ -79,3 +79,22 @@ pub fn clip(
     ffmpeg(&args, &out);
     out
 }
+
+/// Four seconds of numbered frames at 30 a second with a tone from 2 s to 3 s, stream-copied
+/// from 0.7 s: the mp4 keeps the frames before the cut behind an edit list.
+pub fn trimmed(dir: &Path, more: &[&str]) -> PathBuf {
+    let source = dir.join("source.mp4");
+    let picture = format!("testsrc2=s=640x{HEIGHT}:r=30:d=4");
+    let burn = burn();
+    let mut args = vec!["-f", "lavfi", "-i", &picture, "-f", "lavfi", "-i", TONE];
+    args.extend(["-vf", &burn, "-pix_fmt", "yuv420p", "-c:a", "aac"]);
+    args.extend(X264);
+    ffmpeg(&args, &source);
+    let out = dir.join("trimmed.mp4");
+    let mut args = vec!["-ss", "0.7", "-i", source.to_str().unwrap(), "-c", "copy"];
+    args.extend(more);
+    ffmpeg(&args, &out);
+    out
+}
+
+pub const TONE: &str = "aevalsrc='if(between(t,2,3),0.25*sin(2*PI*1000*t),0)':s=48000:d=4";

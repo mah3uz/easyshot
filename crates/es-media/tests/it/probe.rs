@@ -1,4 +1,4 @@
-use crate::media::{X264, clip, ffmpeg, video};
+use crate::media::{X264, clip, ffmpeg, number, trimmed, video};
 use es_media::{ColorRange, Error, probe};
 use es_model::studio::{FrameRate, Ticks};
 
@@ -79,4 +79,17 @@ fn files_that_cannot_be_edited_give_typed_errors() {
     let missing = dir.path().join("missing.mkv");
     assert_eq!(probe(&missing), Err(Error::NotFound(missing.clone())));
     assert!(es_media::Decoder::open(&noise).is_err());
+}
+
+#[test]
+fn a_trimmed_file_is_as_long_as_what_it_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = trimmed(dir.path(), &[]);
+    assert_eq!(probe(&path).unwrap().duration, Ticks::from_millis(3300));
+    let decoder = es_media::Decoder::open(&path).unwrap();
+    let index = decoder.index();
+    assert_eq!((index.len(), index.time(0)), (99, Some(Ticks::ZERO)));
+    assert_eq!(number(&decoder.frame_at(Ticks::ZERO).wait().unwrap()), 21);
+    let both_ends = trimmed(dir.path(), &["-t", "2"]);
+    assert_eq!(probe(&both_ends).unwrap().duration, Ticks(64 * 3000));
 }

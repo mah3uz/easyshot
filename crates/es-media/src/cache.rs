@@ -170,14 +170,44 @@ pub(crate) fn take<const N: usize>(bytes: &mut &[u8]) -> Option<[u8; N]> {
     Some(*head)
 }
 
+/// A cache folder can come from someone else: a link here must not lead elsewhere.
+pub(crate) fn folder(dir: &Path) -> Result<(), LaneError> {
+    match dir.symlink_metadata() {
+        Ok(found) if !found.is_dir() => Err(LaneError::Failed(format!(
+            "{} is not a folder",
+            dir.display()
+        ))),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+// A part file whose process still runs may be in the middle of being written.
+pub(crate) fn sweep(file: &Path) {
+    let Some(entries) = file.parent().and_then(|f| std::fs::read_dir(f).ok()) else {
+        return;
+    };
+    for path in entries.flatten().map(|e| e.path()) {
+        let writer = path
+            .file_name()
+            .and_then(|n| n.to_str()?.strip_suffix(".part")?.rsplit_once('.'))
+            .and_then(|(_, tag)| tag.split_once('-')?.0.parse::<u32>().ok());
+        if writer.is_some_and(|pid| !Path::new(&format!("/proc/{pid}")).exists()) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
 pub(crate) fn write(path: &Path, parts: &[&[u8]]) -> Result<(), LaneError> {
     static SERIAL: AtomicU64 = AtomicU64::new(0);
     let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+        folder(dir)?;
     }
     let part = path.with_extension(format!("{}-{serial}.part", std::process::id()));
-    let written = std::fs::File::create(&part)
+    let _ = std::fs::remove_file(&part);
+    let written = std::fs::File::create_new(&part)
         .and_then(|file| {
             let mut file = std::io::BufWriter::new(file);
             parts.iter().try_for_each(|p| file.write_all(p))?;

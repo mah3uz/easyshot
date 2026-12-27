@@ -1,4 +1,4 @@
-use crate::media::{X264, ffmpeg, video};
+use crate::media::{X264, ffmpeg, trimmed, video};
 use es_media::{LaneError, Thumb, Thumbs};
 use es_model::studio::Ticks;
 use std::path::Path;
@@ -181,4 +181,32 @@ fn dropping_in_the_middle_leaves_no_partial_file_and_no_process() {
     assert!(dropped.elapsed() < Duration::from_secs(1));
     assert!(!Path::new("/proc").join(id).exists());
     assert_eq!(names(&cache), Vec::<String>::new());
+}
+
+#[test]
+fn a_trimmed_file_starts_at_its_first_shown_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let (thumbs, ready) = open("ffmpeg", &trimmed(dir.path(), &[]), 0, dir.path());
+    let got = settled(&thumbs, &ready, &[0.0, 0.2, 0.5], 360);
+    let numbers: Vec<usize> = got.iter().map(number).collect();
+    assert_eq!(numbers, [21, 21, 30]);
+    assert_eq!(got[0].time, Ticks::ZERO);
+}
+
+#[test]
+fn sound_before_the_picture_does_not_shift_the_pictures() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = video(dir.path(), "a.mp4", "30", 90, X264);
+    for name in ["late.mp4", "late.mkv"] {
+        let late = dir.path().join(name);
+        let mut args = vec!["-itsoffset", "0.5", "-i", clip.to_str().unwrap()];
+        args.extend(["-f", "lavfi", "-i", "sine=d=4", "-c:v", "copy"]);
+        ffmpeg(&args, &late);
+        let cache = dir.path().join(format!("cache-{name}"));
+        let (thumbs, ready) = open("ffmpeg", &late, 0, &cache);
+        let got = settled(&thumbs, &ready, &[0.0, 1.2], 360);
+        let numbers: Vec<usize> = got.iter().map(number).collect();
+        assert_eq!(numbers, [0, 30], "{name}");
+        assert_eq!(got[1].time, Ticks::from_millis(1000), "{name}");
+    }
 }
