@@ -39,8 +39,11 @@ use std::sync::Arc;
 
 struct NoClipboard;
 
+thread_local!(static COPIED: std::cell::RefCell<Vec<ClipItem>> = Default::default());
+
 impl ClipboardSink for NoClipboard {
-    fn copy(&self, _: Vec<ClipItem>, _: &mut App) -> Task<Result<()>> {
+    fn copy(&self, items: Vec<ClipItem>, _: &mut App) -> Task<Result<()>> {
+        COPIED.with_borrow_mut(|copied| copied.extend(items));
         Task::ready(Ok(()))
     }
 }

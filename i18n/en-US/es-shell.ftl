@@ -334,6 +334,7 @@ shortcut-image-flip-vertical = Flip Vertical
 shortcut-video-save = Save Project
 shortcut-video-export = Export Video
 shortcut-video-share = Share Video
+shortcut-video-copy-frame = Copy Frame
 shortcut-video-play = Play / Pause
 shortcut-video-pause = Pause
 shortcut-video-play-faster = Play, Then Faster

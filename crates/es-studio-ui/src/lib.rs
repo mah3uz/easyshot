@@ -1,4 +1,5 @@
 pub mod export;
+pub mod frame;
 pub mod inspector;
 pub mod keys;
 pub mod playback;
@@ -8,6 +9,7 @@ pub mod timeline;
 pub mod window;
 
 pub use export::Export;
+pub use frame::{FrameEvent, Frames};
 pub use session::{
     AUTOSAVE_DELAY, Changes, Closing, EditError, Item, ReadOnly, SaveState, State, StudioEvent,
     StudioSession,

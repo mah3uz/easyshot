@@ -3,8 +3,9 @@ use es_app::errors::{Error, Result};
 use es_app::toast::{Toast, show_toast};
 use es_app::windows::{WindowHandle, WindowKey, WindowKind};
 use es_engine::player::Output;
-use es_studio_ui::StudioWindow;
+use es_model::platform::ClipItem;
 use es_studio_ui::window::MIN_SIZE;
+use es_studio_ui::{FrameEvent, Frames, StudioWindow};
 use gpui::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity, Global, WeakEntity,
     WindowBounds, WindowDecorations, WindowOptions, point, px, size,
@@ -14,6 +15,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(in crate::daemon) struct Studios {
@@ -102,7 +104,7 @@ pub(in crate::daemon) fn open(video: &Path, cx: &mut App) {
     .detach();
 }
 
-fn open_window(w: &Wiring, key: &WindowKey, cx: &mut App) -> Result<Rc<dyn WindowHandle>> {
+fn open_window(w: &Rc<Wiring>, key: &WindowKey, cx: &mut App) -> Result<Rc<dyn WindowHandle>> {
     let WindowKey::Path(dir) = key else {
         return Err(Error::Unsupported);
     };
@@ -132,6 +134,7 @@ fn open_window(w: &Wiring, key: &WindowKey, cx: &mut App) -> Result<Rc<dyn Windo
     let Some(view) = slot.borrow_mut().take() else {
         return Err(Error::Internal("the Studio window has no view".into()));
     };
+    take_frames(w, &view.read(cx).frames().clone(), cx);
     let studio = Studio {
         window: window.into(),
         view: view.downgrade(),
@@ -139,6 +142,65 @@ fn open_window(w: &Wiring, key: &WindowKey, cx: &mut App) -> Result<Rc<dyn Windo
     w.studios.open_windows();
     w.studios.open.borrow_mut().push(studio.clone());
     Ok(Rc::new(studio))
+}
+
+fn take_frames(w: &Rc<Wiring>, frames: &Entity<Frames>, cx: &mut App) {
+    let w = Rc::downgrade(w);
+    cx.subscribe(frames, move |frames, event: &FrameEvent, cx| {
+        let Some(w) = w.upgrade() else { return };
+        match event {
+            FrameEvent::Copy(png) => copy_frame(&w, frames.downgrade(), png.clone(), cx),
+            FrameEvent::Edit { name, png } => {
+                edit_frame(w, frames.downgrade(), name.clone(), png.clone(), cx)
+            }
+        }
+    })
+    .detach();
+}
+
+fn copy_frame(w: &Wiring, frames: WeakEntity<Frames>, png: Arc<[u8]>, cx: &mut App) {
+    let copied = w.clipboard.copy(vec![ClipItem::Png(png)], cx);
+    cx.spawn(async move |cx| {
+        let copied = copied.await;
+        if let Err(error) = &copied {
+            tracing::warn!(%error, "copy a frame");
+        }
+        let _ = frames.update(cx, |f, cx| f.copied(copied.is_ok(), cx));
+    })
+    .detach();
+}
+
+/// Kept in the library as a capture is, then opened in the image editor.
+fn edit_frame(
+    w: Rc<Wiring>,
+    frames: WeakEntity<Frames>,
+    name: String,
+    png: Arc<[u8]>,
+    cx: &mut App,
+) {
+    let paths = w.paths.clone();
+    let kept = cx.background_executor().spawn(async move {
+        let file = es_store::commit_new(&paths, &name, &png, None).map_err(|e| e.to_string())?;
+        es_store::library::entry_for_file(&file)
+            .ok_or_else(|| format!("unreadable capture {}", file.display()))
+    });
+    cx.spawn(async move |cx| {
+        let kept = kept.await;
+        cx.update(|cx| {
+            let opened = kept.and_then(|entry| {
+                let file = entry.file.clone();
+                if let Err(error) = w.history.update(cx, |h, cx| h.add(entry, cx)) {
+                    tracing::warn!(%error, "history");
+                }
+                w.open_editor_for(&file, cx).map_err(|e| e.to_string())
+            });
+            if let Err(error) = opened {
+                tracing::warn!(%error, "open a frame in the editor");
+                let _ = frames.update(cx, |f, cx| f.not_opened(cx));
+            }
+        });
+    })
+    .detach();
 }
 
 /// False as soon as one stays open; those already asked are removed, their players having stopped.

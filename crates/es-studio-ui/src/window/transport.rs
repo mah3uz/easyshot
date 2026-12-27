@@ -1,4 +1,5 @@
 use super::{Place, StudioWindow};
+use crate::frame::Frames;
 use crate::keys::{CHOICE, Command};
 use crate::playback::{Playback, PlaybackEvent, SPEEDS, SoundState};
 use crate::strings::fl;
@@ -27,11 +28,12 @@ pub struct Transport {
     studio: WeakEntity<StudioWindow>,
     playback: Entity<Playback>,
     timeline: Entity<Timeline>,
+    frames: Entity<Frames>,
     timeline_open: bool,
     track: Bounds<Pixels>,
     is_dragged: bool,
     bar_focus: FocusHandle,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 pub fn clock(time: Ticks) -> String {
@@ -50,16 +52,19 @@ impl Transport {
         studio: WeakEntity<StudioWindow>,
         playback: Entity<Playback>,
         timeline: Entity<Timeline>,
+        frames: Entity<Frames>,
         cx: &mut Context<Self>,
     ) -> Self {
         let subscriptions = [
             cx.subscribe(&playback, |_, _, _: &PlaybackEvent, cx| cx.notify()),
             cx.observe(&timeline, |_, _, cx| cx.notify()),
+            cx.observe(&frames, |_, _, cx| cx.notify()),
         ];
         Transport {
             studio,
             playback,
             timeline,
+            frames,
             timeline_open: true,
             track: Bounds::default(),
             is_dragged: false,
@@ -168,6 +173,10 @@ impl Transport {
         };
         let refused = self.timeline.read(cx).refused().cloned();
         let is_refused = refused.is_some();
+        let frames = self.frames.read(cx);
+        let said = frames.said().filter(|_| !is_refused).cloned();
+        let is_saying = said.is_some();
+        let cover = frames.on_cover(cx).then(|| fl!("studio-cover-mark"));
         let label = fl!("studio-time-a11y", at = at.clone(), length = length.clone());
         div()
             .flex()
@@ -188,6 +197,22 @@ impl Transport {
                             .child(fl!("studio-time-length", length = length)),
                     ),
             )
+            .children(cover.map(|words| {
+                div()
+                    .id("cover-mark")
+                    .accessible(Role::Status, words.clone())
+                    .flex_none()
+                    .text_color(t.accent)
+                    .child(words)
+            }))
+            .children(said.map(|words| {
+                div()
+                    .id("frame-said")
+                    .accessible(Role::Status, words.clone())
+                    .truncate()
+                    .text_color(t.text)
+                    .child(words)
+            }))
             .children(refused.map(|words| {
                 div()
                     .id("refused")
@@ -196,7 +221,7 @@ impl Transport {
                     .text_color(t.text)
                     .child(words)
             }))
-            .children(sound.filter(|_| !is_refused).map(|words| {
+            .children(sound.filter(|_| !is_refused && !is_saying).map(|words| {
                 div()
                     .id("sound-state")
                     .accessible(Role::Status, words.clone())
@@ -411,6 +436,7 @@ impl Render for Transport {
                             .gap(px(8.))
                             .when(self.timeline_open, |d| d.child(self.zoom(cx)))
                             .child(self.speed(cx))
+                            .child(self.frames.clone())
                             .child(self.timeline_toggle()),
                     ),
             )

@@ -52,6 +52,7 @@ pub enum Command {
     NextEdit,
     Export,
     StartExport,
+    CopyFrame,
 }
 
 impl Command {
@@ -132,6 +133,7 @@ pub fn command_for(id: &str) -> Option<Command> {
         "video-previous-edit" => Command::PreviousEdit,
         "video-next-edit" => Command::NextEdit,
         "video-export" => Command::Export,
+        "video-copy-frame" => Command::CopyFrame,
         _ => return None,
     })
 }

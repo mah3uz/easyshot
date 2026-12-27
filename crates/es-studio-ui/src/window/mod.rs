@@ -13,6 +13,7 @@ pub use toolbar::Toolbar;
 pub use transport::{Transport, clock};
 
 use crate::export::Export;
+use crate::frame::Frames;
 use crate::inspector::Inspector;
 use crate::keys::{CONTEXT, Command, Run};
 use crate::playback::{Playback, PlaybackEvent};
@@ -46,6 +47,7 @@ pub struct StudioWindow {
     timeline_view: Entity<Timeline>,
     inspector_view: Entity<Inspector>,
     export: Entity<Export>,
+    frames: Entity<Frames>,
     focus: FocusHandle,
     inspector: Pane,
     timeline: Pane,
@@ -86,9 +88,12 @@ impl StudioWindow {
             let (timeline, export) = (timeline.clone(), export.clone());
             Toolbar::new(this.clone(), session, playback, timeline, export, cx)
         });
-        let transport =
-            cx.new(|cx| Transport::new(this.clone(), playback.clone(), timeline.clone(), cx));
         let focus = cx.focus_handle();
+        let frames = cx.new(|cx| Frames::new(session.clone(), playback.clone(), focus.clone(), cx));
+        let transport = cx.new(|cx| {
+            let (playback, timeline) = (playback.clone(), timeline.clone());
+            Transport::new(this.clone(), playback, timeline, frames.clone(), cx)
+        });
         window.focus(&focus, cx);
         window.set_window_title(&session.read(cx).name());
         window.on_window_should_close(cx, move |window, cx| {
@@ -126,6 +131,7 @@ impl StudioWindow {
             timeline_view: timeline.clone(),
             inspector_view: inspector.clone(),
             export,
+            frames,
             focus,
             inspector: Pane::new(false, cx),
             timeline: Pane::new(true, cx),
@@ -170,6 +176,10 @@ impl StudioWindow {
         &self.export
     }
 
+    pub fn frames(&self) -> &Entity<Frames> {
+        &self.frames
+    }
+
     pub fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         if self.closing {
             return;
@@ -195,6 +205,7 @@ impl StudioWindow {
             }
             Command::Save => self.session.update(cx, |s, cx| s.save_now(cx)),
             Command::ToggleInspector => self.toggle(Place::Inspector, window, cx),
+            Command::CopyFrame => self.frames.update(cx, |f, cx| f.copy(cx)),
             Command::Export => self.export.update(cx, |e, cx| e.toggle(window, cx)),
             Command::StartExport => self.export.update(cx, |e, cx| e.start(cx)),
             Command::StepBack if self.export.read(cx).is_open() => {

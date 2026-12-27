@@ -2,6 +2,7 @@
 
 mod export;
 mod export_looks;
+mod frame;
 mod inspector;
 mod inspector_looks;
 mod looks;

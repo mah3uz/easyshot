@@ -189,3 +189,75 @@ fn a_quit_refused_by_a_later_window_leaves_no_dead_studio(cx: &mut TestAppContex
     assert!(quit(&rig, cx));
     assert_eq!(markers(&project), 1);
 }
+
+/// Runs the daemon until `done`, for the player and the drawing of a frame, which have threads.
+fn until(cx: &mut TestAppContext, what: &str, done: impl Fn(&mut TestAppContext) -> bool) {
+    let started = std::time::Instant::now();
+    loop {
+        cx.run_until_parked();
+        if done(cx) {
+            return;
+        }
+        assert!(started.elapsed().as_secs() < 30, "no {what}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+fn frames_of_a_video(rig: &Rig, cx: &mut TestAppContext) -> Option<Entity<es_studio_ui::Frames>> {
+    if let Err(error) = es_compose::Compositor::new() {
+        eprintln!("skipped: {error}");
+        return None;
+    }
+    let view = studio(&video(rig, "clip.mp4"), rig, cx);
+    until(cx, "video", |cx| {
+        cx.update(|cx| view.read(cx).playback().read(cx).has_video())
+    });
+    Some(cx.update(|cx| view.read(cx).frames().clone()))
+}
+
+#[gpui::test]
+fn a_frame_of_the_studio_is_copied_as_a_picture(cx: &mut TestAppContext) {
+    let rig = start(cx);
+    let Some(frames) = frames_of_a_video(&rig, cx) else {
+        return;
+    };
+    COPIED.take();
+    cx.update(|cx| frames.update(cx, |f, cx| f.copy(cx)));
+    until(cx, "copy", |cx| {
+        cx.update(|cx| frames.read(cx).said().is_some())
+    });
+    let said = cx.update(|cx| frames.read(cx).said().cloned());
+    assert_eq!(said.as_deref(), Some("Frame copied"));
+    let copied = COPIED.take();
+    let [ClipItem::Png(png)] = &copied[..] else {
+        panic!("{} items", copied.len());
+    };
+    let picture = image::load_from_memory(png).unwrap();
+    assert_eq!((picture.width(), picture.height()), (320, 180));
+    assert!(quit(&rig, cx));
+}
+
+#[gpui::test]
+fn a_frame_of_the_studio_becomes_a_capture_in_the_image_editor(cx: &mut TestAppContext) {
+    let rig = start(cx);
+    let Some(frames) = frames_of_a_video(&rig, cx) else {
+        return;
+    };
+    cx.update(|cx| frames.update(cx, |f, cx| f.open_in_editor(cx)));
+    until(cx, "editor", |cx| {
+        cx.update(|_| rig.wiring.editor_count() == 1)
+    });
+    let kept = cx.update(|cx| rig.history.read(cx).entries().to_vec());
+    let [entry] = &kept[..] else {
+        panic!("{} captures", kept.len());
+    };
+    assert!(entry.file.starts_with(rig.paths.library_dir()));
+    assert_eq!(entry.name, "clip 00.00.00");
+    assert!(is_open(
+        &rig,
+        WindowKind::Editor,
+        &WindowKey::Path(entry.file.clone()),
+        cx
+    ));
+    assert!(quit(&rig, cx));
+}
