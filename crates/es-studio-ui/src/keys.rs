@@ -1,0 +1,132 @@
+use crate::window::StudioWindow;
+use es_protocol::{CATALOGUE, Scope, Trigger};
+use es_ui::keys::keystroke;
+use gpui::{Action, App, Context, KeyBinding, KeyBindingContextPredicate, Window};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+pub const CONTEXT: &str = "StudioWindow";
+pub(crate) const CHOICE: &str = "StudioChoice";
+const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    PlayOrPause,
+    Pause,
+    PlayFaster,
+    BackFive,
+    BackOne,
+    ForwardOne,
+    PreviousFrame,
+    NextFrame,
+    Start,
+    End,
+    Undo,
+    Redo,
+    Save,
+    ToggleInspector,
+    StepBack,
+}
+
+impl Command {
+    fn repeats(self) -> bool {
+        matches!(
+            self,
+            Self::BackFive
+                | Self::BackOne
+                | Self::ForwardOne
+                | Self::PreviousFrame
+                | Self::NextFrame
+                | Self::Undo
+                | Self::Redo
+        )
+    }
+
+    fn context(self) -> &'static str {
+        match self {
+            Self::PreviousFrame | Self::NextFrame => NOT_ON_A_CHOICE,
+            _ => CONTEXT,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = easyshot_studio, no_json)]
+pub struct Run(pub Command);
+
+pub fn command_for(id: &str) -> Option<Command> {
+    Some(match id {
+        "video-play" => Command::PlayOrPause,
+        "video-pause" => Command::Pause,
+        "video-play-faster" => Command::PlayFaster,
+        "video-back-five" => Command::BackFive,
+        "video-back-one" => Command::BackOne,
+        "video-forward-one" => Command::ForwardOne,
+        "video-previous-frame" => Command::PreviousFrame,
+        "video-next-frame" => Command::NextFrame,
+        "video-start" => Command::Start,
+        "video-end" => Command::End,
+        "video-undo" => Command::Undo,
+        "video-redo" => Command::Redo,
+        "video-save" => Command::Save,
+        "video-inspector" => Command::ToggleInspector,
+        _ => return None,
+    })
+}
+
+pub fn bindings(overrides: &BTreeMap<String, String>) -> Vec<(String, Command)> {
+    let catalogue = CATALOGUE.iter().filter(|e| e.scope == Scope::Editor);
+    let chosen = catalogue.filter_map(|entry| {
+        let command = command_for(entry.id)?;
+        let trigger = overrides.get(entry.id).map(String::as_str);
+        let trigger = Trigger::parse(trigger.or(entry.default_trigger)?).ok()?;
+        Some((keystroke(&trigger)?, command))
+    });
+    chosen
+        .chain([("escape".to_owned(), Command::StepBack)])
+        .collect()
+}
+
+/// Can run again when the overrides change, so it replaces only its own bindings.
+pub fn bind(cx: &mut App, overrides: &BTreeMap<String, String>) {
+    let ours: Vec<KeyBinding> = bindings(overrides)
+        .into_iter()
+        .filter_map(|(key, command)| {
+            let context = KeyBindingContextPredicate::parse(command.context()).ok();
+            let run = Box::new(Run(command));
+            KeyBinding::load(&key, run, context.map(Rc::new), false, None, cx).ok()
+        })
+        .collect();
+    let kept: Vec<KeyBinding> = cx
+        .key_bindings()
+        .borrow()
+        .bindings()
+        .filter(|b| !b.action().as_any().is::<Run>())
+        .cloned()
+        .collect();
+    cx.clear_key_bindings();
+    cx.bind_keys(kept.into_iter().chain(ours));
+}
+
+impl StudioWindow {
+    /// `false` when the key must go on to whatever has the focus, as it does while a question is open.
+    pub(crate) fn on_key(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.is_asking() {
+            if command == Command::StepBack {
+                self.answer(crate::window::Answer::Cancel, cx);
+                return true;
+            }
+            return false;
+        }
+        let repeat = self.held.replace(command) == Some(command);
+        if !repeat || command.repeats() {
+            self.run(command, window, cx);
+        }
+        true
+    }
+}

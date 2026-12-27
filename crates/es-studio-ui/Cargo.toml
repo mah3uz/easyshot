@@ -10,11 +10,18 @@ authors.workspace = true
 workspace = true
 
 [dependencies]
+es-engine.workspace = true
+es-media.workspace = true
 es-model.workspace = true
 es-project.workspace = true
 es-store.workspace = true
 es-studio.workspace = true
+es-protocol.workspace = true
+es-ui.workspace = true
 gpui.workspace = true
+gpui-component.workspace = true
+async-channel.workspace = true
+image.workspace = true
 bitflags.workspace = true
 futures.workspace = true
 thiserror.workspace = true
@@ -25,5 +32,8 @@ rust-embed.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }
+es-compose.workspace = true
+es-testkit.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

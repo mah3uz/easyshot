@@ -1,5 +1,6 @@
 use es_model::studio::EditDocument;
 use es_project::{HeldBy, Project, open};
+use es_store::Paths;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -20,18 +21,34 @@ pub fn fixture(name: &str) -> String {
 
 impl Recording {
     pub fn new() -> Recording {
+        let video = ["-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=2"];
+        Recording::made_of("demo.easyshot", &video)
+    }
+
+    pub fn with_sound() -> Recording {
+        let video = ["-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=2"];
+        let sound = ["-f", "lavfi", "-i", "sine=d=2"];
+        Recording::made_of("demo.easyshot", &[video, sound].concat())
+    }
+
+    pub fn made_of(name: &str, inputs: &[&str]) -> Recording {
         let root = tempfile::tempdir().unwrap();
-        let dir = root.path().join("demo.easyshot");
+        let dir = root.path().join(name);
         fs::create_dir(&dir).unwrap();
         fs::write(dir.join("capture.json"), fixture("capture/v1.json")).unwrap();
         let status = Command::new("ffmpeg")
-            .args(["-v", "error", "-nostdin", "-f", "lavfi", "-i"])
-            .args(["testsrc2=s=320x180:r=30:d=2", "-pix_fmt", "yuv420p"])
+            .args(["-v", "error", "-nostdin"])
+            .args(inputs)
+            .args(["-pix_fmt", "yuv420p"])
             .arg(dir.join("screen.mkv"))
             .status()
             .expect("ffmpeg is needed for these tests");
         assert!(status.success());
         Recording { _root: root, dir }
+    }
+
+    pub fn paths(&self) -> Paths {
+        Paths::rooted(&self._root.path().join("home"))
     }
 
     pub fn on_disk(&self) -> Option<EditDocument> {

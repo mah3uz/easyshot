@@ -3,7 +3,8 @@ use crate::toolbar::{FlipAxis, Rotation, ToolRowEvent};
 use crate::window::{EditorWindow, Job};
 use es_anno::StylePatch;
 use es_model::Tool;
-use es_protocol::{CATALOGUE, Modifiers, Scope, Trigger};
+use es_protocol::{CATALOGUE, Scope, Trigger};
+pub use es_ui::keys::keystroke;
 use gpui::{Action, App, Context, KeyBinding, KeyBindingContextPredicate, KeyDownEvent, Window};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -124,45 +125,6 @@ const EXTRAS: &[(&str, Command)] = &[
     ("Tab", Command::NextShape),
     ("Shift+Tab", Command::PrevShape),
 ];
-
-fn gpui_key(key: &str) -> Option<String> {
-    Some(match key {
-        "Equal" => "=".into(),
-        "Minus" => "-".into(),
-        "Plus" => "+".into(),
-        "BracketLeft" => "[".into(),
-        "BracketRight" => "]".into(),
-        "Return" => "enter".into(),
-        "Escape" => "escape".into(),
-        "Backspace" => "backspace".into(),
-        "Delete" => "delete".into(),
-        "Tab" => "tab".into(),
-        "Space" => "space".into(),
-        "Up" => "up".into(),
-        "Down" => "down".into(),
-        "Left" => "left".into(),
-        "Right" => "right".into(),
-        k if k.len() == 1 || k.starts_with('F') => k.to_ascii_lowercase(),
-        _ => return None,
-    })
-}
-
-/// A catalogue trigger as GPUI spells it, for example `ctrl-shift-c`.
-pub fn keystroke(trigger: &Trigger) -> Option<String> {
-    let mut parts: Vec<String> = Vec::new();
-    for (flag, name) in [
-        (Modifiers::CTRL, "ctrl"),
-        (Modifiers::ALT, "alt"),
-        (Modifiers::SHIFT, "shift"),
-        (Modifiers::SUPER, "super"),
-    ] {
-        if trigger.modifiers.contains(flag) {
-            parts.push(name.into());
-        }
-    }
-    parts.push(gpui_key(&trigger.key)?);
-    Some(parts.join("-"))
-}
 
 /// Every key the editor listens to, from the catalogue and the user's overrides.
 pub fn bindings(

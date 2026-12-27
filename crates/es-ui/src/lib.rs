@@ -6,6 +6,7 @@ pub mod cursors;
 pub mod fonts;
 pub mod hello;
 pub mod icons;
+pub mod keys;
 pub mod motion;
 pub mod strings;
 pub mod theme;

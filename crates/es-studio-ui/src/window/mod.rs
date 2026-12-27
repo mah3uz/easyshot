@@ -1,0 +1,237 @@
+mod canvas;
+mod close;
+mod panes;
+mod states;
+mod toolbar;
+mod transport;
+
+pub use canvas::{Canvas, CanvasEvent};
+pub use close::Answer;
+pub use panes::Place;
+pub use states::Fix;
+pub use toolbar::Toolbar;
+pub use transport::{Transport, clock};
+
+use crate::keys::{CONTEXT, Command, Run};
+use crate::playback::{Playback, PlaybackEvent};
+use crate::strings::fl;
+use crate::{StudioEvent, StudioSession};
+use close::Asking;
+use es_engine::player::Output;
+use es_store::Paths;
+use es_ui::a11y::{Accessible, Role};
+use es_ui::components::DotGridBackground;
+use es_ui::theme::{UI_FONT, tokens};
+use gpui::{
+    AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Render, SharedString, Size, StyleRefinement, Styled, Subscription,
+    Window, div, prelude::FluentBuilder, px, size,
+};
+use panes::Pane;
+use std::path::PathBuf;
+use transport::TRANSPORT_HEIGHT;
+
+pub const TITLE_BAR_HEIGHT: Pixels = px(38.);
+pub const MIN_SIZE: Size<Pixels> = size(px(1100.), px(720.));
+
+pub struct StudioWindow {
+    session: Entity<StudioSession>,
+    playback: Entity<Playback>,
+    canvas: Entity<Canvas>,
+    toolbar: Entity<Toolbar>,
+    transport: Entity<Transport>,
+    focus: FocusHandle,
+    inspector: Pane,
+    timeline: Pane,
+    /// Chosen by dragging the timeline's edge; until then it is a share of the window.
+    timeline_height: Option<Pixels>,
+    resizing: bool,
+    problem: Option<SharedString>,
+    asking: Option<Asking>,
+    /// Commands wait while the player ends, so that no edit arrives after the last save.
+    closing: bool,
+    pub(crate) held: Option<Command>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Focusable for StudioWindow {
+    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl StudioWindow {
+    pub fn open(
+        dir: PathBuf,
+        paths: Paths,
+        output: Output,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let session = cx.new(|cx| StudioSession::open(dir, paths, cx));
+        let canvas = cx.new(|_| Canvas::default());
+        let playback = cx.new(|cx| Playback::new(session.clone(), canvas.clone(), output, cx));
+        let this = cx.weak_entity();
+        let toolbar =
+            cx.new(|cx| Toolbar::new(this.clone(), session.clone(), playback.clone(), cx));
+        let transport = cx.new(|cx| Transport::new(this.clone(), playback.clone(), cx));
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        window.set_window_title(&session.read(cx).name());
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.close(window, cx)).is_err()
+        });
+        let subscriptions = vec![
+            cx.subscribe(&session, |this, _, event: &StudioEvent, cx| {
+                match event {
+                    StudioEvent::Problem(problem) => this.problem = Some(problem.clone()),
+                    StudioEvent::SaveStateChanged | StudioEvent::StateChanged => {
+                        this.problem = None;
+                    }
+                    StudioEvent::DocumentChanged(_) | StudioEvent::SelectionChanged => {}
+                }
+                cx.notify();
+            }),
+            cx.subscribe(&playback, |_, _, event: &PlaybackEvent, cx| {
+                if *event == PlaybackEvent::Changed {
+                    cx.notify();
+                }
+            }),
+            cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
+        ];
+        StudioWindow {
+            session,
+            playback,
+            canvas,
+            toolbar,
+            transport,
+            focus,
+            inspector: Pane::new(cx),
+            timeline: Pane::new(cx),
+            timeline_height: None,
+            resizing: false,
+            problem: None,
+            asking: None,
+            closing: false,
+            held: None,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    pub fn session(&self) -> &Entity<StudioSession> {
+        &self.session
+    }
+
+    pub fn playback(&self) -> &Entity<Playback> {
+        &self.playback
+    }
+
+    pub fn canvas(&self) -> &Entity<Canvas> {
+        &self.canvas
+    }
+
+    pub fn transport(&self) -> &Entity<Transport> {
+        &self.transport
+    }
+
+    pub fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        if self.closing {
+            return;
+        }
+        let playback = self.playback.clone();
+        match command {
+            Command::PlayOrPause => playback.update(cx, |p, cx| p.play_or_pause(cx)),
+            Command::Pause => playback.update(cx, |p, cx| p.pause(cx)),
+            Command::PlayFaster => playback.update(cx, |p, cx| p.play_faster(cx)),
+            Command::BackFive => playback.update(cx, |p, cx| p.skip(-5, cx)),
+            Command::BackOne => playback.update(cx, |p, cx| p.skip(-1, cx)),
+            Command::ForwardOne => playback.update(cx, |p, cx| p.skip(1, cx)),
+            Command::PreviousFrame => playback.update(cx, |p, cx| p.step(-1, cx)),
+            Command::NextFrame => playback.update(cx, |p, cx| p.step(1, cx)),
+            Command::Start => playback.update(cx, |p, cx| p.go_to_start(cx)),
+            Command::End => playback.update(cx, |p, cx| p.go_to_end(cx)),
+            Command::Undo => {
+                self.session.update(cx, |s, cx| s.undo(cx));
+            }
+            Command::Redo => {
+                self.session.update(cx, |s, cx| s.redo(cx));
+            }
+            Command::Save => self.session.update(cx, |s, cx| s.save_now(cx)),
+            Command::ToggleInspector => self.toggle(Place::Inspector, window, cx),
+            Command::StepBack => self.session.update(cx, |s, cx| s.select([], cx)),
+        }
+    }
+
+    /// After a click on a segment the arrows belong to the video again.
+    pub(crate) fn picked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.last_input_was_keyboard() {
+            window.focus(&self.focus, cx);
+        }
+    }
+}
+
+impl Render for StudioWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = tokens(cx).clone();
+        let full_width = StyleRefinement::default().w_full().flex_none();
+        let message = self.message(cx);
+        let workspace = div()
+            .id("workspace")
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .bg(t.workspace)
+            .when(message.is_none(), |d| {
+                d.child(DotGridBackground::new().size_full())
+            })
+            .child(self.canvas.clone())
+            .children(message);
+        let stage = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .children(self.notice(cx))
+            .child(workspace);
+        let has_failed = self.has_failed(cx);
+        let inspector = (!has_failed).then(|| self.inspector_pane(window, cx));
+        let timeline = (!has_failed).then(|| self.timeline_pane(window, cx));
+        let transport = (!has_failed).then(|| {
+            self.transport
+                .clone()
+                .cached(full_width.clone().h(TRANSPORT_HEIGHT))
+        });
+        div()
+            .id("studio-window")
+            .accessible(Role::Application, fl!("studio-window-a11y"))
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|this, run: &Run, window, cx| {
+                if !this.on_key(run.0, window, cx) {
+                    cx.propagate();
+                }
+            }))
+            .on_key_up(cx.listener(|this, _, _, _| this.held = None))
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(t.window)
+            .text_color(t.text)
+            .font_family(UI_FONT)
+            .child(self.toolbar.clone().cached(full_width.h(TITLE_BAR_HEIGHT)))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .children(inspector.flatten())
+                    .child(stage),
+            )
+            .children(transport)
+            .children(timeline.flatten())
+            .children(self.question(window, cx))
+    }
+}

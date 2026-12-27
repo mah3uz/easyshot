@@ -9,6 +9,8 @@ studio-movie-missing = The movie is missing. It should be at { $path }.
 studio-unfinished = This recording never finished, so it can't be edited.
 studio-not-a-recording = { $path } is not a recording.
 studio-damaged = { $file } is damaged. easyshot left it as it is.
+studio-no-access = easyshot is not allowed to use this video's folder.
+studio-disk-full = The disk is full.
 studio-other-problem = easyshot can't use this video's files: { $reason }.
 
 ## Saving
@@ -17,3 +19,74 @@ studio-conflict = This video's edits were changed outside this window. Use those
 
 ## Presets
 studio-preset-default = Default
+
+## The window
+studio-window-a11y = Video editor
+studio-inspector-a11y = Inspector
+studio-inspector-show = Show inspector
+studio-inspector-hide = Hide inspector
+studio-timeline-a11y = Timeline
+studio-timeline-show = Show timeline
+studio-timeline-hide = Hide timeline
+studio-timeline-edge-a11y = Timeline height
+studio-preview-a11y = Video preview
+
+## Toolbar
+studio-history-a11y = Undo and redo
+studio-undo = Undo
+studio-undo-step = Undo { $step }
+studio-redo = Redo
+studio-redo-step = Redo { $step }
+studio-saved = Saved
+studio-edited = Edited
+studio-saving = Saving…
+studio-not-saved = Not saved
+studio-read-only = Read only
+studio-quality = Preview
+studio-quality-a11y = Preview quality
+studio-quality-auto = Auto
+studio-quality-auto-help = As sharp as this window can show
+studio-quality-full = Full
+studio-quality-full-help = The video's own size, up to 1080p
+studio-quality-half = Half
+studio-quality-half-help = Half the size, for a slow computer
+studio-quality-quarter = Quarter
+studio-quality-quarter-help = A quarter of the size, for a very slow computer
+
+## Playing
+studio-transport-a11y = Playback
+studio-play = Play
+studio-pause = Pause
+studio-start = Go to start
+studio-end = Go to end
+studio-previous-frame = Previous frame
+studio-next-frame = Next frame
+studio-time-length = / { $length }
+studio-time-a11y = { $at } of { $length }
+studio-position-a11y = Position
+studio-speed = { $times }×
+studio-speed-a11y = Playback speed
+studio-sound-preparing = Preparing sound…
+studio-sound-percent = Preparing sound… { $percent }%
+
+## Instead of the picture, and above it
+studio-opening = Opening…
+studio-no-video = No video left.
+studio-try-again = Try Again
+studio-close = Close
+studio-use-theirs = Use Those Edits
+studio-keep-mine = Keep Mine
+studio-file-missing = { $name } is missing.
+studio-file-damaged = { $name } is damaged or not a video.
+studio-file-unplayable = { $name } can't be played: { $reason }.
+studio-picture-unplayable = The video can't be shown: { $reason }.
+studio-sound-unplayable = The sound can't be played: { $reason }.
+studio-sound-needs = Install { $tool } to hear the sound.
+studio-sound-no-space = The disk is full, so the sound can't be made.
+studio-sound-failed = The sound can't be made: { $reason }.
+
+## Closing with edits that are not saved
+studio-close-a11y = Close this video?
+studio-close-loses = Closing now loses them.
+studio-close-anyway = Close Without Saving
+studio-cancel = Cancel

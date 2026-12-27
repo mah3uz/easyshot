@@ -4,8 +4,10 @@ use es_model::PointerLevel;
 use es_model::studio::EditDocument;
 use es_project::{Error, HeldBy, Project, ProjectFile, Result, Warning};
 use es_store::edit::{self, EDIT};
+use es_store::{Paths, studio_presets};
 use es_studio::ops::Editor;
 use gpui::SharedString;
+use std::io::ErrorKind;
 use std::path::Path;
 
 pub(super) struct Contents {
@@ -34,8 +36,9 @@ pub(super) enum Loaded {
     ReadOnly(ReadOnly, Option<EditDocument>, Facts),
 }
 
-pub(super) fn load(dir: &Path) -> Result<Loaded> {
-    let (contents, mut file) = match es_project::open(dir) {
+pub(super) fn load(dir: &Path, paths: &Paths) -> Result<Loaded> {
+    let look = studio_presets::default_look(paths).0;
+    let (contents, mut file) = match es_project::open_with_look(dir, &look) {
         Ok(project) => split(project),
         Err(Error::Newer { file, version }) => {
             let document = newer_document(dir).filter(|_| file == EDIT);
@@ -89,6 +92,17 @@ fn newer_document(dir: &Path) -> Option<EditDocument> {
     is_ours.then_some(document)
 }
 
+fn io_kind(error: &Error) -> Option<ErrorKind> {
+    let mut cause: Option<&dyn std::error::Error> = Some(error);
+    while let Some(error) = cause {
+        if let Some(io) = error.downcast_ref::<std::io::Error>() {
+            return Some(io.kind());
+        }
+        cause = error.source();
+    }
+    None
+}
+
 pub(super) fn explain(error: &Error) -> SharedString {
     match error {
         Error::Newer { .. } => fl!("studio-newer"),
@@ -100,7 +114,11 @@ pub(super) fn explain(error: &Error) -> SharedString {
             fl!("studio-not-a-recording", path = path.display().to_string())
         }
         Error::Damaged { file, .. } => fl!("studio-damaged", file = file.to_string()),
-        error => fl!("studio-other-problem", reason = error.to_string()),
+        error => match io_kind(error) {
+            Some(ErrorKind::PermissionDenied) => fl!("studio-no-access"),
+            Some(ErrorKind::StorageFull) => fl!("studio-disk-full"),
+            _ => fl!("studio-other-problem", reason = error.to_string()),
+        },
     }
     .into()
 }

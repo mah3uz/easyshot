@@ -560,7 +560,7 @@ impl Render for EditorWindow {
                 this.update(cx, |w, cx| w.should_close(window, cx))
             });
         }
-        let dialog = self.close_dialog(&t, cx);
+        let dialog = self.close_dialog(cx);
         div()
             .id("editor-window")
             .key_context(crate::keyboard::CONTEXT)

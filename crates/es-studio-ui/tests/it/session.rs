@@ -22,8 +22,8 @@ struct Studio {
 
 impl Studio {
     fn start(recording: &Recording, cx: &mut TestAppContext) -> Studio {
-        let dir = recording.dir.clone();
-        let session = cx.new(|cx| StudioSession::open(dir, cx));
+        let (dir, paths) = (recording.dir.clone(), recording.paths());
+        let session = cx.new(|cx| StudioSession::open(dir, paths, cx));
         let events = Rc::new(RefCell::new(Vec::new()));
         let seen = events.clone();
         let subscription = cx.update(|cx| {
@@ -92,7 +92,7 @@ impl Studio {
     }
 }
 
-fn mark(name: &str) -> Batch {
+pub fn mark(name: &str) -> Batch {
     let source: SourceId = "src_1".parse().unwrap();
     let add = MarkerAdd {
         time: Moment {
@@ -118,7 +118,7 @@ fn wait(more_millis: u64, cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-fn into_conflict(recording: &Recording, cx: &mut TestAppContext) -> Studio {
+fn make_conflict(recording: &Recording, cx: &mut TestAppContext) -> Studio {
     let studio = Studio::open(recording, cx);
     let mut theirs = es_studio::ops::Editor::new((*studio.document(cx)).clone()).unwrap();
     for name in ["theirs 1", "theirs 2", "theirs 3"] {
@@ -320,7 +320,7 @@ fn a_failed_save_keeps_the_edits_and_is_tried_again(cx: &mut TestAppContext) {
 #[gpui::test]
 fn in_a_conflict_nothing_is_written_until_the_user_decides(cx: &mut TestAppContext) {
     let recording = Recording::new();
-    let studio = into_conflict(&recording, cx);
+    let studio = make_conflict(&recording, cx);
     let theirs = recording.text();
     studio.mark("mine too", cx);
     wait(0, cx);
@@ -334,7 +334,7 @@ fn in_a_conflict_nothing_is_written_until_the_user_decides(cx: &mut TestAppConte
 #[gpui::test]
 fn a_conflict_can_end_with_their_edits(cx: &mut TestAppContext) {
     let recording = Recording::new();
-    let studio = into_conflict(&recording, cx);
+    let studio = make_conflict(&recording, cx);
     let theirs = recording.text();
     studio.update(cx, |s, cx| {
         s.take_theirs(cx);
@@ -357,7 +357,7 @@ fn a_conflict_can_end_with_their_edits(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_conflict_can_end_with_my_edits_as_a_new_rev(cx: &mut TestAppContext) {
     let recording = Recording::new();
-    let studio = into_conflict(&recording, cx);
+    let studio = make_conflict(&recording, cx);
     let theirs = recording.on_disk().unwrap();
     studio.update(cx, |s, cx| {
         s.keep_mine(cx);
@@ -407,7 +407,7 @@ fn a_deleted_edit_file_is_a_conflict_too(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_file_neither_way_out_can_use_stays_a_conflict(cx: &mut TestAppContext) {
     let recording = Recording::new();
-    let studio = into_conflict(&recording, cx);
+    let studio = make_conflict(&recording, cx);
     let mut last_rev = recording.on_disk().unwrap();
     last_rev.rev = IdCounter::MAX;
     recording.overwrite(&last_rev);
@@ -554,7 +554,7 @@ fn closing_asks_when_the_save_fails_and_tries_again_when_asked_again(cx: &mut Te
 fn closing_waits_for_a_conflict_that_is_being_settled(cx: &mut TestAppContext) {
     let recording = Recording::new();
     for keep in [true, false] {
-        let studio = into_conflict(&recording, cx);
+        let studio = make_conflict(&recording, cx);
         studio.update(cx, |s, cx| {
             if keep {
                 s.keep_mine(cx)

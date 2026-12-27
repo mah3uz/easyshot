@@ -1,14 +1,9 @@
 use crate::session::io::Choice;
 use crate::strings::fl;
 use crate::window::{EditorWindow, Job};
-use es_ui::{
-    a11y::{Accessible, Role},
-    components::{ButtonKind, EditorButton},
-    tokens::{Tokens, Typeset},
-};
+use es_ui::components::{ButtonKind, Dialog, EditorButton};
 use gpui::{
-    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, Styled, Task, Window, black, div, px,
+    AnyElement, App, Context, Entity, IntoElement, ParentElement, SharedString, Task, Window,
 };
 
 impl EditorWindow {
@@ -72,7 +67,7 @@ impl EditorWindow {
         })
     }
 
-    pub(crate) fn close_dialog(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn close_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?;
         let io = session.io.clone();
         if !io.read(cx).prompt_open() {
@@ -97,66 +92,27 @@ impl EditorWindow {
                 })
         };
         Some(
-            div()
-                .id("close-guard")
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(black().opacity(0.4))
-                .occlude()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(
-                    div()
-                        .id("close-guard-panel")
-                        .flex()
-                        .flex_col()
-                        .gap(px(12.))
-                        .w(px(420.))
-                        .p(px(20.))
-                        .rounded(t.metrics.popover_radius)
-                        .bg(t.window)
-                        .border(t.metrics.hairline)
-                        .border_color(t.border)
-                        .text_color(t.text)
-                        .accessible(Role::AlertDialog, fl!("editor-close-guard-a11y"))
-                        .child(
-                            div()
-                                .typeset(t.type_scale.label)
-                                .child(SharedString::from(message)),
-                        )
-                        .child(
-                            div()
-                                .text_color(t.text_secondary)
-                                .typeset(t.type_scale.label)
-                                .child(fl!("editor-close-guard-info")),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .justify_end()
-                                .gap(px(8.))
-                                .child(button(
-                                    "guard-cancel",
-                                    fl!("editor-close-guard-cancel"),
-                                    Choice::Cancel,
-                                    ButtonKind::Bordered,
-                                ))
-                                .child(button(
-                                    "guard-discard",
-                                    fl!("editor-close-guard-discard"),
-                                    Choice::Discard,
-                                    ButtonKind::Bordered,
-                                ))
-                                .child(button(
-                                    "guard-save",
-                                    fl!("editor-close-guard-save"),
-                                    Choice::Save,
-                                    ButtonKind::Prominent,
-                                )),
-                        ),
-                )
+            Dialog::new("close-guard", fl!("editor-close-guard-a11y"))
+                .message(message)
+                .detail(fl!("editor-close-guard-info"))
+                .child(button(
+                    "guard-cancel",
+                    fl!("editor-close-guard-cancel"),
+                    Choice::Cancel,
+                    ButtonKind::Bordered,
+                ))
+                .child(button(
+                    "guard-discard",
+                    fl!("editor-close-guard-discard"),
+                    Choice::Discard,
+                    ButtonKind::Bordered,
+                ))
+                .child(button(
+                    "guard-save",
+                    fl!("editor-close-guard-save"),
+                    Choice::Save,
+                    ButtonKind::Prominent,
+                ))
                 .into_any_element(),
         )
     }

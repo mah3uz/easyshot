@@ -12,6 +12,7 @@ use disk::Disk;
 use es_model::PointerLevel;
 use es_model::studio::EditDocument;
 use es_project::{HeldBy, Holder, ProjectFile, Warning};
+use es_store::Paths;
 use es_studio::ops::{Answer, ApplyError, Batch, Editor, StepInfo};
 use gpui::{AppContext, Context, EventEmitter, SharedString};
 use load::{Contents, Facts, Loaded};
@@ -89,6 +90,7 @@ impl Editing {
 
 pub struct StudioSession {
     dir: PathBuf,
+    paths: Paths,
     state: State,
     /// `Some` exactly while the state is `Ready`.
     editing: Option<Editing>,
@@ -100,9 +102,10 @@ pub struct StudioSession {
 impl EventEmitter<StudioEvent> for StudioSession {}
 
 impl StudioSession {
-    pub fn open(dir: PathBuf, cx: &mut Context<Self>) -> Self {
+    pub fn open(dir: PathBuf, paths: Paths, cx: &mut Context<Self>) -> Self {
         let session = StudioSession {
             dir,
+            paths,
             state: State::Opening,
             editing: None,
             document: None,
@@ -121,8 +124,8 @@ impl StudioSession {
     }
 
     fn load(&self, cx: &mut Context<Self>) {
-        let dir = self.dir.clone();
-        let loading = cx.background_spawn(async move { load::load(&dir) });
+        let (dir, paths) = (self.dir.clone(), self.paths.clone());
+        let loading = cx.background_spawn(async move { load::load(&dir, &paths) });
         cx.spawn(async move |this, cx| {
             let loaded = loading.await;
             let _ = this.update(cx, |session, cx| session.loaded(loaded, cx));
@@ -176,6 +179,11 @@ impl StudioSession {
 
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    pub fn name(&self) -> SharedString {
+        let stem = self.dir.file_stem().unwrap_or_default();
+        stem.to_string_lossy().into_owned().into()
     }
 
     pub fn state(&self) -> &State {
