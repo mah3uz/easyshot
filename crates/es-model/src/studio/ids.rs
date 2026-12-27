@@ -122,6 +122,7 @@ ids! {
     TitleId, "title";
     SceneId, "scene";
     MarkerId, "marker";
+    WordId, "w";
 }
 
 #[cfg(test)]

@@ -70,6 +70,7 @@ fn completion_command() -> clap::Command {
     Cli::command()
         .mut_subcommand("agent", unnamed)
         .mut_subcommand("ai", unnamed)
+        .mut_subcommand(es_project::Worker::COMMAND, |worker| worker.name(""))
 }
 
 fn main() -> ExitCode {
@@ -102,6 +103,15 @@ fn main() -> ExitCode {
     };
     if request == Request::Daemon {
         return daemon_main();
+    }
+    if request == Request::TranscribeWorker {
+        return match es_whisper::worker::run(std::io::stdin(), std::io::stdout()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{}", strings::line(e));
+                ExitCode::from(run::EXIT_ERROR as u8)
+            }
+        };
     }
     if let Request::Completions(shell) = request {
         return match print_registration(shell) {

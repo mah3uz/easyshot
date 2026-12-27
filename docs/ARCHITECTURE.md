@@ -144,7 +144,7 @@ Layer 2  IO and system mechanisms — no GPUI
   es-compose   draws one frame of an edited video from a FramePlan, with wgpu            → es-geom, es-model, es-anno, es-text, es-render
   es-media     decoding, exact seeking and facts about a video file (GStreamer)          → es-model
   es-whisper   speech to text with whisper.cpp in a child process: engine, worker, client, model downloads → es-model, es-store
-  es-project   opening, locking and saving one video project: a recording folder and its edits → es-model, es-store, es-studio, es-media
+  es-project   opening, locking and saving one video project: a recording folder, its edits and its transcript → es-model, es-store, es-studio, es-media, es-whisper
   es-engine    turns an edited video's document into its sound and its frames            → es-model, es-studio, es-media, es-compose
   es-backend   capability traits, Caps, the provider registry, compositor modules,
                test-mode decorators, doctor report                                       → es-wayland, es-desktop, es-record, es-protocol, es-geom, es-model
@@ -161,8 +161,12 @@ Layer 3  GPUI
   es-testkit   dev-only: shared headless-window test helper; never a normal dependency  → gpui, es-geom
 ```
 
-The app does not use es-compose, es-engine, es-studio-ui or es-whisper. Only the hidden `easyshot agent studio` command,
-which needs no daemon, uses es-project, es-studio and es-media.
+The app does not use es-compose, es-engine or es-studio-ui. Only the hidden `easyshot agent
+studio` command, which needs no daemon, uses es-project, es-studio and es-media. es-whisper is
+used by es-project, which can make a project's transcript though no command starts it, and by
+the hidden `easyshot transcribe-worker`, the child process es-project starts for that: it
+answers one request on its standard input and output, before anything that opens a display, a
+bus or a log.
 
 Layer-3 crates may depend on any layer 0–2 crate; the arrows list only the layer-3 edges.
 
@@ -301,6 +305,8 @@ es-record calls). Videos, posters and exports are written by GStreamer and ffmpe
 | Speech models (`es_store::models`, checked by hash before they get their name; nothing in the app downloads one) | `$XDG_DATA_HOME/easyshot/models/whisper/`, a download under way as `.part` |
 | Recording data streams, formats `easyshot.pointer`, `.clicks`, `.keys`, `.focus` and `.markers` (`es_store::streams`, which can also make the first three from `input.json`); no part of the app reads or writes them | `pointer.jsonl`, `clicks.jsonl`, `keys.jsonl`, `focus.jsonl`, `markers.jsonl` in the recording's folder |
 | Video edits, format `easyshot.edit` (`es_store::edit`, written only while holding the lock; opened through es-project) | `edit.json` and the lock `edit.lock` in the recording's folder |
+| What was said in a project's videos, format `easyshot.transcript` (`es_store::transcript`, written only while holding the same lock; made through es-project) | `transcript.json` in the recording's folder |
+| Sound on its way to a transcript | `cache/transcribe/` in the recording's folder, 0700, locked by the run that uses it and removed at its end; the next run removes what a killed one left |
 | Outside videos copied into a project (`es_store::sources`) | `sources/` in the project's folder; a linked one stays where it is |
 | Recovery journal | `$XDG_STATE_HOME/easyshot/recovery/<session>.json`, edited base `<session>.base-<uuid>.png` |
 | State | `$XDG_STATE_HOME/easyshot/state.json` |

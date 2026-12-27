@@ -87,7 +87,7 @@ fn claim(path: &Path, create: bool) -> Result<Claim> {
     }
 }
 
-fn is_at(file: &File, path: &Path) -> Result<bool> {
+pub(crate) fn is_at(file: &File, path: &Path) -> Result<bool> {
     let ours = file.metadata().map_err(io(path))?;
     match std::fs::metadata(path) {
         Ok(there) => Ok((there.dev(), there.ino()) == (ours.dev(), ours.ino())),

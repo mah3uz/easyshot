@@ -60,10 +60,14 @@ fn assert_offers(shell: &str, cwd: &Path, words: &[&str], expected: &[&str], abs
 }
 
 #[test]
-fn the_unreleased_studio_is_never_offered() {
+fn hidden_commands_are_never_offered() {
     for shell in SHELLS {
         for words in [["agent", ""], ["agent", "stu"], ["ai", "stu"]] {
             assert_offers(shell, Path::new("/"), &words, &[], &["studio"]);
+        }
+        for word in ["", "tr", "transcribe-worker"] {
+            let hidden = ["transcribe-worker"];
+            assert_offers(shell, Path::new("/"), &[word], &[], &hidden);
         }
     }
 }

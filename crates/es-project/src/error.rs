@@ -31,7 +31,7 @@ pub enum Error {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("the copy was cancelled")]
+    #[error("it was cancelled")]
     Cancelled,
     #[error("there is no source {0}")]
     NoSuchSource(SourceId),
@@ -62,6 +62,22 @@ pub enum Error {
     RevNotRaised(u64),
     #[error("the document is not valid: {}", first(.0))]
     Invalid(Vec<CheckError>),
+    #[error("the speech model {0} is not there")]
+    ModelMissing(PathBuf),
+    #[error("{0} has no sound")]
+    NoSound(SourceId),
+    #[error("{0} is not installed")]
+    ToolMissing(&'static str),
+    #[error("the sound of {path} cannot be read: {problem}")]
+    Sound { path: PathBuf, problem: String },
+    #[error("a source of this project is being transcribed already")]
+    AlreadyTranscribing,
+    #[error("{0} changed while it was transcribed")]
+    SourceChanged(SourceId),
+    #[error("easyshot was updated while it runs; start it again")]
+    AppReplaced,
+    #[error(transparent)]
+    Transcription(es_whisper::client::Error),
     #[error(transparent)]
     Store(es_store::Error),
 }
@@ -71,6 +87,15 @@ impl From<es_store::Error> for Error {
         match e {
             es_store::Error::Cancelled => Error::Cancelled,
             e => Error::Store(e),
+        }
+    }
+}
+
+impl From<es_whisper::client::Error> for Error {
+    fn from(e: es_whisper::client::Error) -> Self {
+        match e {
+            es_whisper::client::Error::Cancelled => Error::Cancelled,
+            e => Error::Transcription(e),
         }
     }
 }
@@ -85,7 +110,10 @@ pub(crate) fn reading(file: &'static str) -> impl Fn(es_store::Error) -> Error {
     use es_store::Error as Store;
     move |e| match e {
         Store::NewerVersion { version } => Error::Newer { file, version },
-        Store::Parse { .. } | Store::WrongFormat { .. } | Store::Model(_) => Error::Damaged {
+        Store::Parse { .. }
+        | Store::WrongFormat { .. }
+        | Store::Model(_)
+        | Store::Transcript(_) => Error::Damaged {
             file,
             problem: e.to_string(),
         },

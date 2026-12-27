@@ -51,7 +51,7 @@ pub fn execute(
             Request::Annotate(call) => crate::agent::run_annotate(&call, out, err),
             Request::Studio(call) => crate::agent::run_studio(&call, out, err),
             Request::AgentMcp => crate::agent::serve_mcp(env, err),
-            Request::Daemon | Request::Completions(_) => {
+            Request::Daemon | Request::TranscribeWorker | Request::Completions(_) => {
                 let _ = writeln!(err, "{}", line(fl!("cli-handled-by-main")));
                 EXIT_ERROR
             }

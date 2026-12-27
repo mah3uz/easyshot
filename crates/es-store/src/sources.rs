@@ -56,6 +56,15 @@ pub fn copy_in(
     copied.map(|name| Path::new(SOURCES).join(name))
 }
 
+pub(crate) fn check_space(dir: &Path, needed: u64) -> Result<()> {
+    let disk = rustix::fs::statvfs(dir).map_err(|e| io(dir)(e.into()))?;
+    let free = disk.f_bavail.saturating_mul(disk.f_frsize);
+    if needed > free {
+        return Err(Error::NoSpace { needed, free });
+    }
+    Ok(())
+}
+
 fn copy(
     from: &mut File,
     file: &Path,
@@ -63,11 +72,7 @@ fn copy(
     dir: &Path,
     progress: &mut dyn FnMut(u64, u64) -> ControlFlow<()>,
 ) -> Result<std::ffi::OsString> {
-    let disk = rustix::fs::statvfs(dir).map_err(|e| io(dir)(e.into()))?;
-    let free = disk.f_bavail.saturating_mul(disk.f_frsize);
-    if size > free {
-        return Err(Error::NoSpace { needed: size, free });
-    }
+    check_space(dir, size)?;
     let mut part = tempfile::Builder::new()
         .prefix(".easyshot-tmp-")
         .tempfile_in(dir)

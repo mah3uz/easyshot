@@ -45,6 +45,7 @@ pub enum FormatKind {
     BucketKeys,
     SkillInstalls,
     Edit,
+    Transcript,
     Pointer,
     Clicks,
     Keys,
@@ -62,7 +63,7 @@ impl Header {
 }
 
 impl FormatKind {
-    pub const ALL: [FormatKind; 21] = [
+    pub const ALL: [FormatKind; 22] = [
         FormatKind::Style,
         FormatKind::BgPresets,
         FormatKind::Document,
@@ -79,6 +80,7 @@ impl FormatKind {
         FormatKind::BucketKeys,
         FormatKind::SkillInstalls,
         FormatKind::Edit,
+        FormatKind::Transcript,
         FormatKind::Pointer,
         FormatKind::Clicks,
         FormatKind::Keys,
@@ -118,6 +120,7 @@ impl FormatKind {
             FormatKind::BucketKeys => "easyshot.bucket-keys",
             FormatKind::SkillInstalls => "easyshot.skill-installs",
             FormatKind::Edit => "easyshot.edit",
+            FormatKind::Transcript => "easyshot.transcript",
             FormatKind::Pointer => "easyshot.pointer",
             FormatKind::Clicks => "easyshot.clicks",
             FormatKind::Keys => "easyshot.keys",

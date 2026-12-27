@@ -4,3 +4,5 @@ mod import;
 mod open;
 mod recording;
 mod save;
+mod sound;
+mod transcribe;

@@ -1,0 +1,64 @@
+{
+  "format": "easyshot.transcript",
+  "version": 1,
+  "next_word": 9,
+  "sources": [
+    {
+      "source": "src_1",
+      "duration": 540000,
+      "language": "en",
+      "model": "ggml-small-q5_1",
+      "segments": [
+        {
+          "words": [
+            {
+              "id": "w_1",
+              "text": "Open",
+              "start": 28800,
+              "end": 50400,
+              "confidence": 0.97
+            },
+            {
+              "id": "w_2",
+              "text": "easyshot",
+              "heard": "easy",
+              "start": 50400,
+              "end": 91800,
+              "confidence": 0.41
+            }
+          ]
+        },
+        {
+          "words": [
+            {
+              "id": "w_3",
+              "text": "now.",
+              "start": 270000,
+              "end": 306000,
+              "confidence": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source": "src_4",
+      "duration": 90000,
+      "language": "ja",
+      "model": "ggml-large-v3-turbo-q5_0",
+      "segments": [
+        {
+          "words": [
+            {
+              "id": "w_8",
+              "text": "はい",
+              "start": 0,
+              "end": 90000,
+              "confidence": 0.5
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

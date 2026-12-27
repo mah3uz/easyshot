@@ -51,7 +51,7 @@ pub enum LockAttempt {
 
 #[derive(Debug)]
 pub struct EditLock {
-    dir: PathBuf,
+    pub(crate) dir: PathBuf,
     file: File,
 }
 
@@ -102,7 +102,7 @@ impl EditLock {
     }
 
     /// Whoever removes or replaces the lock file lets a second holder in.
-    fn still_held(&self) -> Result<()> {
+    pub(crate) fn still_held(&self) -> Result<()> {
         let path = self.dir.join(LOCK);
         let ours = self.file.metadata().map_err(io(&path))?;
         let there = path.symlink_metadata().map_err(io(&path))?;

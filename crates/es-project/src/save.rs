@@ -1,4 +1,5 @@
 use crate::error::{Error, Result, reading};
+use crate::transcribe::Heard;
 use es_model::studio::EditDocument;
 use es_store::edit::{EDIT, EditLock, HeldBy, LockAttempt};
 use std::path::{Path, PathBuf};
@@ -53,6 +54,10 @@ impl ProjectFile {
         let on_disk = on_disk.map(|f| f.document);
         self.rev = on_disk.as_ref().map(|d| d.rev);
         Ok(on_disk)
+    }
+
+    pub fn save_transcript(&self, heard: &Heard) -> Result<()> {
+        heard.save(self.lock.as_ref().ok_or(Error::NotLocked)?, &self.dir)
     }
 
     pub fn save(&mut self, document: &EditDocument) -> Result<()> {

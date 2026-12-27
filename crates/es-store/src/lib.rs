@@ -30,6 +30,7 @@ pub mod state;
 pub mod streams;
 pub mod temp;
 pub mod thumbs;
+pub mod transcript;
 pub mod wallpapers;
 pub mod watch;
 

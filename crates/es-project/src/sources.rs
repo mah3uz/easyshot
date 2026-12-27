@@ -147,7 +147,7 @@ pub fn sources_of(dir: &Path) -> Result<Vec<Source>> {
     Ok(saved(dir)?.sources)
 }
 
-fn saved(dir: &Path) -> Result<EditDocument> {
+pub(crate) fn saved(dir: &Path) -> Result<EditDocument> {
     let file = edit::read(dir).map_err(reading(EDIT))?;
     let file = file.ok_or_else(|| Error::NotARecording(dir.to_path_buf()))?;
     match file.newer {

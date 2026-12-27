@@ -88,6 +88,8 @@ pub enum Command {
     Ai(crate::agent::AgentArgs),
     /// Run the daemon
     Daemon,
+    #[command(hide = true)]
+    TranscribeWorker,
     /// Print a shell completion script
     Completions { shell: clap_complete::Shell },
 }
@@ -157,6 +159,7 @@ pub enum Request {
     Studio(crate::agent::StudioCall),
     AgentMcp,
     Daemon,
+    TranscribeWorker,
     Completions(clap_complete::Shell),
 }
 
@@ -258,6 +261,7 @@ impl Cli {
                 }
             }
             Command::Daemon => Request::Daemon,
+            Command::TranscribeWorker => Request::TranscribeWorker,
             Command::Completions { shell } => Request::Completions(*shell),
         })
     }
@@ -565,6 +569,14 @@ mod tests {
         );
         assert!(request(&["doctor", "--raw", "--json"]).is_err());
         assert_eq!(request(&["daemon"]).unwrap(), Request::Daemon);
+    }
+
+    #[test]
+    fn the_command_a_transcription_starts_exists_and_is_not_in_the_help() {
+        let name = es_project::Worker::COMMAND;
+        assert_eq!(request(&[name]).unwrap(), Request::TranscribeWorker);
+        let help = <Cli as clap::CommandFactory>::command().render_long_help();
+        assert!(!help.to_string().contains(name));
     }
 
     #[test]

@@ -20,6 +20,7 @@ es-protocol.workspace = true
 es-store.workspace = true
 es-studio.workspace = true
 es-project.workspace = true
+es-whisper.workspace = true
 es-anno.workspace = true
 es-render.workspace = true
 tiny-skia.workspace = true

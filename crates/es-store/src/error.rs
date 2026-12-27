@@ -30,6 +30,8 @@ pub enum Error {
     #[error(transparent)]
     Model(#[from] es_model::Error),
     #[error(transparent)]
+    Transcript(#[from] es_model::studio::BadTranscript),
+    #[error(transparent)]
     Record(#[from] es_model::BadRecord),
 }
 

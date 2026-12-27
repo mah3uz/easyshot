@@ -6,12 +6,13 @@ mod output;
 mod plan;
 mod time;
 mod timeline;
+mod transcript;
 
 pub use check::{CheckError, Problem};
 pub use document::{EditDocument, Timebase};
 pub use ids::{
     AnnotationId, ClipId, IdCounter, IdError, ItemId, MarkerId, MaskId, SceneId, SourceId, TitleId,
-    ZoomId,
+    WordId, ZoomId,
 };
 pub use look::{
     CameraShape, CameraStyle, Corner, CursorStyle, KeysStyle, Layout, Ripple, Smoothing,
@@ -31,4 +32,7 @@ pub use timeline::{
     Annotation, Clip, CueOrigin, EditRange, InvalidSpeed, MIN_CLIP, Marker, Mask, MaskEffect,
     Offsets, Scene, Source, SourceKind, SourceSpan, SourceTime, SpedAudio, Speed, TitleCard,
     Transition, UnitRect, Zoom, ZoomCue, ZoomEase, ZoomFocus, ZoomSpeed,
+};
+pub use transcript::{
+    BadTranscript, SourceTranscript, Transcript, TranscriptSegment, TranscriptWord,
 };
