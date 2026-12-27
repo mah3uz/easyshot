@@ -3,8 +3,8 @@
 The Studio window, where one video project is edited, and the session behind it: the project's
 edits, undo, selection and saving.
 
-`StudioWindow::open` makes the window's root view; the app does not open it, `examples/studio.rs`
-and the tests do. `Playback` owns the player and the sound made for it, `Canvas` holds the one
+`StudioWindow::open` makes the window's root view; the app opens it only when built with its
+`studio` feature, and `examples/studio.rs` and the tests do. `Playback` owns the player and the sound made for it, `Canvas` holds the one
 picture on screen, and `StudioWindow::fill` puts a view into the inspector, which is empty.
 `request_close` is the one way out, for the window's button and for quitting: it saves,
 asks when that fails, and waits for the player's threads off the UI thread.

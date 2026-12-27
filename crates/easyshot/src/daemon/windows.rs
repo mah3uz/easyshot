@@ -34,6 +34,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod pages;
+#[cfg(feature = "studio")]
+pub(in crate::daemon) mod studio;
 
 pub type FolderPicker = Rc<dyn Fn(&mut App) -> Task<Option<PathBuf>>>;
 
@@ -56,10 +58,12 @@ pub struct Wiring {
     dispatcher: RefCell<Option<RouteDispatcher>>,
     recordings: RefCell<Option<super::recording::Recordings>>,
     pub(super) bar_sources: RefCell<BarSources>,
-    editors: RefCell<Vec<WeakEntity<EditorWindow>>>,
+    pub(super) editors: RefCell<Vec<WeakEntity<EditorWindow>>>,
     home: RefCell<Option<WeakEntity<HomeWindow>>>,
     recoveries: RefCell<HashMap<PathBuf, PathBuf>>,
     wallpaper: RefCell<Option<Rc<dyn WallpaperChooser>>>,
+    #[cfg(feature = "studio")]
+    pub(super) studios: studio::Studios,
     pub(super) open_picker: RefCell<Option<OpenPicker>>,
 }
 
@@ -125,6 +129,8 @@ impl Wiring {
             home: RefCell::default(),
             recoveries: RefCell::default(),
             wallpaper: RefCell::default(),
+            #[cfg(feature = "studio")]
+            studios: Default::default(),
             open_picker: RefCell::default(),
         })
     }
@@ -150,7 +156,11 @@ impl Wiring {
         *self.dispatcher.borrow_mut() = Some(dispatcher);
     }
 
-    pub fn register(self: &Rc<Self>) {
+    pub fn register(self: &Rc<Self>, cx: &mut App) {
+        #[cfg(feature = "studio")]
+        studio::install(self, cx);
+        #[cfg(not(feature = "studio"))]
+        let _ = cx;
         let w = self.clone();
         self.windows
             .register(WindowKind::Home, Rc::new(move |_, cx| open_home(&w, cx)));
@@ -209,26 +219,6 @@ impl Wiring {
     #[cfg(test)]
     pub fn home(&self) -> Option<Entity<HomeWindow>> {
         self.home.borrow().as_ref().and_then(WeakEntity::upgrade)
-    }
-
-    /// Asks every editor to close, and quits only when none of them objects.
-    pub fn quit(&self, cx: &mut App) {
-        let editors: Vec<_> = self
-            .editors
-            .borrow()
-            .iter()
-            .filter_map(WeakEntity::upgrade)
-            .collect();
-        cx.spawn(async move |cx| {
-            for editor in editors {
-                let closing = editor.update(cx, |w, cx| w.request_close(cx));
-                if !closing.await {
-                    return;
-                }
-            }
-            cx.update(super::quit::quit);
-        })
-        .detach();
     }
 
     #[cfg(test)]

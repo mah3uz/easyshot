@@ -1,0 +1,158 @@
+use super::{Wiring, opened};
+use es_app::errors::{Error, Result};
+use es_app::toast::{Toast, show_toast};
+use es_app::windows::{WindowHandle, WindowKey, WindowKind};
+use es_engine::player::Output;
+use es_studio_ui::StudioWindow;
+use es_studio_ui::window::MIN_SIZE;
+use gpui::{
+    AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity, Global, WeakEntity,
+    WindowBounds, WindowDecorations, WindowOptions, point, px, size,
+};
+use gpui_component::{Root, TitleBar};
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
+
+#[derive(Default)]
+pub(in crate::daemon) struct Studios {
+    open: RefCell<Vec<Studio>>,
+    opening: RefCell<HashSet<PathBuf>>,
+}
+
+impl Studios {
+    pub(in crate::daemon) fn open_windows(&self) -> Vec<Studio> {
+        let mut open = self.open.borrow_mut();
+        open.retain(|s| s.view.upgrade().is_some());
+        open.clone()
+    }
+
+    #[cfg(test)]
+    pub(in crate::daemon) fn views(&self) -> Vec<Entity<StudioWindow>> {
+        let open = self.open_windows();
+        open.iter().filter_map(|s| s.view.upgrade()).collect()
+    }
+}
+
+#[derive(Clone)]
+pub(in crate::daemon) struct Studio {
+    window: AnyWindowHandle,
+    view: WeakEntity<StudioWindow>,
+}
+
+impl WindowHandle for Studio {
+    fn is_open(&self, cx: &App) -> bool {
+        self.window.is_open(cx)
+    }
+    fn focus(&self, cx: &mut App) {
+        self.window.focus(cx)
+    }
+    // Never removes the window itself: that would drop unsaved edits and a running player.
+    fn close(&self, cx: &mut App) {
+        let _ = self.window.update(cx, |_, window, cx| {
+            self.view.update(cx, |v, cx| v.close(window, cx))
+        });
+    }
+}
+
+struct Installed(Weak<Wiring>);
+
+impl Global for Installed {}
+
+pub(super) fn install(w: &Rc<Wiring>, cx: &mut App) {
+    cx.set_global(Installed(Rc::downgrade(w)));
+    let w = w.clone();
+    w.windows.clone().register(
+        WindowKind::Studio,
+        Rc::new(move |key, cx| open_window(&w, key, cx)),
+    );
+}
+
+pub(in crate::daemon) fn open(video: &Path, cx: &mut App) {
+    let Some(w) = cx.try_global::<Installed>().and_then(|i| i.0.upgrade()) else {
+        tracing::warn!("the Studio is not installed");
+        return;
+    };
+    let video = video.to_owned();
+    // An import takes a moment; a second press must not make a second project.
+    if !w.studios.opening.borrow_mut().insert(video.clone()) {
+        return;
+    }
+    let recordings = w.paths.recordings_dir();
+    let found = cx.background_executor().spawn({
+        let video = video.clone();
+        async move { es_project::project_for(&recordings, &video) }
+    });
+    cx.spawn(async move |cx| {
+        let found = found.await;
+        cx.update(|cx| {
+            w.studios.opening.borrow_mut().remove(&video);
+            let opened = found.map_err(|e| e.to_string()).and_then(|dir| {
+                w.windows
+                    .open(WindowKind::Studio, WindowKey::Path(dir), cx)
+                    .map_err(|e| e.to_string())
+            });
+            if let Err(error) = opened {
+                tracing::warn!(%error, video = %video.display(), "open in the Studio");
+                show_toast(Toast::error("toast-studio-failed"), cx);
+            }
+        });
+    })
+    .detach();
+}
+
+fn open_window(w: &Wiring, key: &WindowKey, cx: &mut App) -> Result<Rc<dyn WindowHandle>> {
+    let WindowKey::Path(dir) = key else {
+        return Err(Error::Unsupported);
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            point(px(0.), px(0.)),
+            size(px(1440.), px(900.)),
+        ))),
+        window_min_size: Some(MIN_SIZE),
+        window_decorations: Some(WindowDecorations::Client),
+        app_id: Some(es_protocol::STUDIO_APP_ID.into()),
+        ..TitleBar::window_options()
+    };
+    let output = if cfg!(test) || crate::daemon::test_mode_requested() {
+        Output::Silent
+    } else {
+        Output::Speakers
+    };
+    let (dir, paths) = (dir.clone(), w.paths.clone());
+    let slot = Rc::new(RefCell::new(None::<Entity<StudioWindow>>));
+    let kept = slot.clone();
+    let window = opened(cx.open_window(options, move |window, cx| {
+        let view = cx.new(|cx| StudioWindow::open(dir, paths, output, window, cx));
+        *kept.borrow_mut() = Some(view.clone());
+        cx.new(|cx| Root::new(view, window, cx))
+    }))?;
+    let Some(view) = slot.borrow_mut().take() else {
+        return Err(Error::Internal("the Studio window has no view".into()));
+    };
+    let studio = Studio {
+        window: window.into(),
+        view: view.downgrade(),
+    };
+    w.studios.open_windows();
+    w.studios.open.borrow_mut().push(studio.clone());
+    Ok(Rc::new(studio))
+}
+
+/// False as soon as one stays open; those already asked are removed, their players having stopped.
+pub(in crate::daemon) async fn close_all(studios: Vec<Studio>, cx: &mut AsyncApp) -> bool {
+    for studio in studios {
+        let Ok(closing) = studio.view.update(cx, |v, cx| v.request_close(cx)) else {
+            continue;
+        };
+        if !closing.await {
+            return false;
+        }
+        let _ = studio
+            .window
+            .update(cx, |_, window, _| window.remove_window());
+    }
+    true
+}

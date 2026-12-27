@@ -381,7 +381,7 @@ fn start(
         Some(surfaces.clone()),
         windows.clone(),
     );
-    wiring.register();
+    wiring.register(cx);
     share::install(
         shares,
         &deck,

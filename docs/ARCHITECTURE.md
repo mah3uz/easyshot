@@ -162,7 +162,8 @@ Layer 3  GPUI
   es-testkit   dev-only: shared headless-window test helper; never a normal dependency  → gpui, es-geom
 ```
 
-The app does not use es-compose, es-engine or es-studio-ui. Only the hidden `easyshot agent
+The app uses es-compose, es-engine and es-studio-ui only when built with its `studio` feature,
+which releases leave off. Without it only the hidden `easyshot agent
 studio` command, which needs no daemon, uses es-project, es-studio and es-media. es-whisper is
 used by es-project, which can make a project's transcript though no command starts it, and by
 the hidden `easyshot transcribe-worker`, the child process es-project starts for that: it

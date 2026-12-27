@@ -166,7 +166,7 @@ fn rig_files(
             None,
             windows.clone(),
         );
-        wiring.register();
+        wiring.register(cx);
         let (jobs, _finished) = es_app::jobs::Jobs::new();
         let dispatcher = RouteDispatcher::new(jobs.clone(), CaptureCoordinator::new(jobs), windows);
         wiring.set_dispatcher(dispatcher.clone());
@@ -590,5 +590,7 @@ mod low_res_tests;
 mod registration_tests;
 mod settings_live_tests;
 mod settings_readers_tests;
+#[cfg(feature = "studio")]
+mod studio_tests;
 mod style_tests;
 mod tray_tests;

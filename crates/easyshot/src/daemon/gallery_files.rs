@@ -1,4 +1,3 @@
-use super::coming_soon::Feature;
 use super::windows::Wiring;
 use es_app::history::Bin;
 use es_app::platform_ui::ClipboardSink;
@@ -33,7 +32,12 @@ pub fn on_event(w: &Rc<Wiring>, gallery: &Entity<Gallery>, event: &GalleryEvent,
                 tracing::warn!(error = %e, "edit from the gallery");
             }
         }
-        GalleryEvent::OpenStudio => super::coming_soon::coming_soon(Feature::VideoStudio, cx),
+        #[cfg(feature = "studio")]
+        GalleryEvent::OpenStudio(video) => super::windows::studio::open(video, cx),
+        #[cfg(not(feature = "studio"))]
+        GalleryEvent::OpenStudio(_) => {
+            super::coming_soon::coming_soon(super::coming_soon::Feature::VideoStudio, cx)
+        }
         GalleryEvent::OpenUrl(url) => cx.open_url(url),
         GalleryEvent::CopyFiles(files) => copy(w, gallery, files, cx),
         GalleryEvent::SaveCopies(files) => save_copies(w, gallery, files, cx),

@@ -36,6 +36,7 @@ pub const GALLERY_APP_ID: &str = app_id!("gallery");
 pub const ONBOARDING_APP_ID: &str = app_id!("onboarding");
 pub const PREVIEW_APP_ID: &str = app_id!("preview");
 pub const PLAYER_APP_ID: &str = app_id!("player");
+pub const STUDIO_APP_ID: &str = app_id!("studio");
 pub const ICON_NAME: &str = app_id!();
 
 #[derive(Debug, thiserror::Error)]

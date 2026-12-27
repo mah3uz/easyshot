@@ -1,5 +1,6 @@
+use super::windows::Wiring;
 use anyhow::{Result, bail};
-use gpui::{App, Global};
+use gpui::{App, Global, WeakEntity};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -14,6 +15,34 @@ pub fn quit(cx: &mut App) {
         asked.0.set(true);
     }
     cx.quit();
+}
+
+impl Wiring {
+    /// Asks every editor and Studio to close, and quits only when none of them objects.
+    pub fn quit(&self, cx: &mut App) {
+        let editors: Vec<_> = self
+            .editors
+            .borrow()
+            .iter()
+            .filter_map(WeakEntity::upgrade)
+            .collect();
+        #[cfg(feature = "studio")]
+        let studios = self.studios.open_windows();
+        cx.spawn(async move |cx| {
+            for editor in editors {
+                let closing = editor.update(cx, |w, cx| w.request_close(cx));
+                if !closing.await {
+                    return;
+                }
+            }
+            #[cfg(feature = "studio")]
+            if !super::windows::studio::close_all(studios, cx).await {
+                return;
+            }
+            cx.update(quit);
+        })
+        .detach();
+    }
 }
 
 /// A non-zero exit, so the service manager restarts the daemon, unless it was asked to quit.

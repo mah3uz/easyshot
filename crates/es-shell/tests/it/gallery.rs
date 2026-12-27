@@ -249,7 +249,13 @@ fn open_in_studio_asks_for_video_studio_for_a_recording_only() {
     });
     rig.update(|g, cx| g.open_studio(shot.id, cx));
     rig.update(|g, cx| g.open_studio(video.id, cx));
-    assert_eq!(*seen.borrow(), vec![GalleryEvent::OpenStudio]);
+    assert_eq!(
+        *seen.borrow(),
+        vec![GalleryEvent::OpenStudio(video.file.clone())]
+    );
+    std::fs::remove_file(&video.file).unwrap();
+    rig.update(|g, cx| g.open_studio(video.id, cx));
+    assert_eq!(seen.borrow().len(), 1, "a gone file opens nothing");
 }
 
 #[test]

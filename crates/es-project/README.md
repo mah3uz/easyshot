@@ -9,7 +9,8 @@ last read or wrote. The sound tracks are the document's `audio.tracks`, in file 
 
 `import` makes a new project over an outside video, `append` adds one as a single undo step and
 `relink` points a source at a file that moved. An outside video is linked by its absolute path
-or copied under `sources/`, and the original is only read.
+or copied under `sources/`, and the original is only read. `project_for` finds the project that
+edits a video, a finished recording or an earlier linked import, and imports it when there is none.
 
 `transcribe` makes one source's transcript: ffmpeg takes the sound out, a worker process from
 es-whisper listens to it, and only the save takes the lock. `hear` does all but the save, for a

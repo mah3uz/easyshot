@@ -32,6 +32,8 @@ es-app = { workspace = true, optional = true }
 es-ocr = { workspace = true, optional = true }
 image.workspace = true
 es-editor = { workspace = true, optional = true }
+es-studio-ui = { workspace = true, optional = true }
+es-engine = { workspace = true, optional = true }
 es-overlays = { workspace = true, optional = true }
 es-shell = { workspace = true, optional = true }
 gpui-component = { workspace = true, optional = true }
@@ -75,6 +77,7 @@ hyprland = ["es-backend/hyprland"]
 wlroots = ["es-backend/wlroots"]
 niri = ["es-backend/niri"]
 player = ["es-overlays?/player"]
+studio = ["gui", "dep:es-studio-ui", "dep:es-engine"]
 sound = ["es-desktop/sound"]
 evdev-input = ["es-record/evdev-input"]
 test-hooks = ["es-backend/test-hooks", "es-desktop/test-hooks", "es-app?/test-hooks"]

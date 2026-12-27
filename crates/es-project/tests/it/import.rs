@@ -9,7 +9,7 @@ use std::process::Command;
 use std::time::SystemTime;
 use tempfile::TempDir;
 
-struct Sandbox {
+pub(crate) struct Sandbox {
     dir: TempDir,
 }
 
@@ -51,25 +51,25 @@ fn content(doc: &EditDocument) -> EditDocument {
 }
 
 impl Sandbox {
-    fn new() -> Sandbox {
+    pub(crate) fn new() -> Sandbox {
         Sandbox {
             dir: tempfile::tempdir().unwrap(),
         }
     }
 
-    fn path(&self, name: &str) -> PathBuf {
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
     }
 
-    fn recordings(&self) -> PathBuf {
+    pub(crate) fn recordings(&self) -> PathBuf {
         self.path("recordings")
     }
 
-    fn projects(&self) -> usize {
+    pub(crate) fn projects(&self) -> usize {
         fs::read_dir(self.recordings()).map_or(0, |d| d.count())
     }
 
-    fn video(&self, name: &str, size: &str, seconds: u32, sounds: usize) -> PathBuf {
+    pub(crate) fn video(&self, name: &str, size: &str, seconds: u32, sounds: usize) -> PathBuf {
         let picture = format!("testsrc2=s={size}:r=30:d={seconds}");
         let sine = format!("sine=d={seconds}");
         let mut args = vec!["-f", "lavfi", "-i", &picture];

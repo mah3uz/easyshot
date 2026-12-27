@@ -35,7 +35,7 @@ use uuid::Uuid;
 pub enum GalleryEvent {
     Open(PathBuf),
     Edit(PathBuf),
-    OpenStudio,
+    OpenStudio(PathBuf),
     OpenUrl(String),
     CopyFiles(Vec<PathBuf>),
     SaveCopies(Vec<(PathBuf, String)>),
@@ -498,8 +498,10 @@ impl Gallery {
     }
 
     pub fn open_studio(&mut self, id: Uuid, cx: &mut Context<Self>) {
-        if self.item(id).is_some_and(|i| i.kind == MediaKind::Video) {
-            cx.emit(GalleryEvent::OpenStudio);
+        if self.item(id).is_some_and(|i| i.kind == MediaKind::Video)
+            && let Some(file) = self.live_file(id, cx)
+        {
+            cx.emit(GalleryEvent::OpenStudio(file));
         }
     }
 

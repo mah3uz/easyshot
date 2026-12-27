@@ -12,6 +12,7 @@ pub enum WindowKind {
     CaptureBar,
     Onboarding,
     Preview,
+    Studio,
 }
 
 impl WindowKind {

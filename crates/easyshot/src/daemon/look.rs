@@ -59,6 +59,8 @@ fn apply(settings: &Entity<SettingsModel>, cx: &mut App) {
     }
     if rebind {
         es_editor::keyboard::bind(cx, &config.shortcuts, &config.editor);
+        #[cfg(feature = "studio")]
+        es_studio_ui::keys::bind(cx, &config.shortcuts);
         #[cfg(feature = "player")]
         es_overlays::player::bind_share(share_video_key(&config.shortcuts).as_deref(), cx);
     }
@@ -194,6 +196,39 @@ mod tests {
         assert_eq!(editor_command("delete", cx), None);
         assert_eq!(editor_command("ctrl-z", cx), Some(Command::Undo));
         assert_eq!(others(cx), before, "rebinding lost the app's other keys");
+    }
+
+    // Each keymap is rebound on its own, and one that drops another's keys leaves that window dead.
+    #[cfg(all(feature = "studio", feature = "player"))]
+    #[gpui::test]
+    fn the_editor_studio_and_player_keys_survive_each_other(cx: &mut TestAppContext) {
+        let (settings, _look, _dir) = boot(None, cx);
+        edit(&settings, cx, |c| {
+            c.shortcuts.insert("video-share".into(), "Ctrl+U".into());
+        });
+        let counted = |cx: &mut TestAppContext| {
+            cx.update(|cx| {
+                let mut count = BTreeMap::new();
+                for binding in cx.key_bindings().borrow().bindings() {
+                    *count.entry(binding.action().name()).or_insert(0) += 1;
+                }
+                count
+            })
+        };
+        let all = counted(cx);
+        for name in ["easyshot_studio::Run", "ShareVideo"] {
+            assert!(all.keys().any(|k| k.ends_with(name)), "{name} in {all:?}");
+        }
+        assert_eq!(editor_command("ctrl-z", cx), Some(Command::Undo));
+        let shortcuts = BTreeMap::from([("video-share".to_owned(), "Ctrl+U".to_owned())]);
+        let editor = |cx: &mut App| es_editor::keyboard::bind(cx, &shortcuts, &Default::default());
+        let studio = |cx: &mut App| es_studio_ui::keys::bind(cx, &shortcuts);
+        let player = |cx: &mut App| es_overlays::player::bind_share(Some("ctrl-u"), cx);
+        let binds: [&dyn Fn(&mut App); 3] = [&editor, &studio, &player];
+        for order in [[0, 1, 2], [2, 1, 0]] {
+            cx.update(|cx| order.iter().for_each(|i| binds[*i](cx)));
+            assert_eq!(counted(cx), all, "after {order:?}");
+        }
     }
 
     #[gpui::test]

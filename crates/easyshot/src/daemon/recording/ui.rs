@@ -233,17 +233,34 @@ pub fn open_player(
         app_id: Some(es_protocol::PLAYER_APP_ID.into()),
         ..Default::default()
     };
+    let viewed = shared.clone();
     cx.open_window(options, |_, cx| {
         let player = cx.new(|cx| PlayerWindow::new(config, cx));
         crate::daemon::share::player(&player, &shared, cx);
         cx.subscribe(&player, move |_, event: &PlayerEvent, cx| {
-            on_player_event(event, settings.as_ref(), cx)
+            on_viewer_event(event, &viewed, settings.as_ref(), cx)
         })
         .detach();
         player
     })
     .map(|_| ())
     .map_err(|e| Error::Protocol(e.to_string()))
+}
+
+#[cfg(feature = "player")]
+pub(in crate::daemon) fn on_viewer_event(
+    event: &es_overlays::player::PlayerEvent,
+    video: &std::path::Path,
+    settings: Option<&gpui::Entity<es_app::settings_model::SettingsModel>>,
+    cx: &mut App,
+) {
+    #[cfg(feature = "studio")]
+    if *event == es_overlays::player::PlayerEvent::OpenStudio {
+        return crate::daemon::windows::studio::open(video, cx);
+    }
+    #[cfg(not(feature = "studio"))]
+    let _ = video;
+    on_player_event(event, settings, cx)
 }
 
 #[cfg(feature = "player")]
