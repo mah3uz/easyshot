@@ -2,7 +2,7 @@ use crate::recording::Recording;
 use crate::studio::{Studio, gpu};
 use es_engine::player::Shown;
 use es_protocol::CATALOGUE;
-use es_studio_ui::keys::{Command, bindings, command_for};
+use es_studio_ui::keys::{Command, EXTRAS, bindings, command_for};
 use es_studio_ui::playback::{Playback, SOUND_DELAY, SoundState};
 use es_studio_ui::window::{Answer, Fix, Place};
 use es_studio_ui::{AUTOSAVE_DELAY, SaveState, State};
@@ -94,7 +94,7 @@ fn every_command_has_a_key_of_its_own() {
         .count();
     let bound = bindings(&BTreeMap::new());
     let keys: BTreeSet<_> = bound.iter().map(|(key, _)| key).collect();
-    assert_eq!(bound.len(), known + 1, "one per command, and Escape");
+    assert_eq!(bound.len(), known + EXTRAS.len());
     assert_eq!(keys.len(), bound.len(), "{bound:?}");
 }
 

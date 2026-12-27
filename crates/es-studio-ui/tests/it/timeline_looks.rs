@@ -1,0 +1,218 @@
+use crate::recording::Recording;
+use crate::studio::{Studio, gpu};
+use es_model::studio::{FrameRate, SourceKind, SpedAudio, Speed, Ticks};
+use es_studio::ops::{ClipAdd, ClipSet, Cut, Op, OutputSpan, Ref, SourceAdd, Span, Split};
+use es_ui::tokens::ThemeMode;
+use gpui::{Modifiers, point, px};
+use std::process::Command;
+
+const MODES: [(&str, ThemeMode); 2] = [("dark", ThemeMode::Dark), ("light", ThemeMode::Light)];
+const SPEECH: &str =
+    "aevalsrc='0.7*sin(2*PI*190*t)*pow(abs(sin(2*PI*0.21*t)*sin(2*PI*1.7*t+sin(t))),1.5)':d=60";
+const MUSIC: &str = "aevalsrc='0.35*sin(2*PI*330*t)*(0.6+0.4*sin(2*PI*2*t))*min(1,t/20)':d=60";
+
+fn seconds(s: f64) -> Ticks {
+    Ticks::from_seconds(s).unwrap()
+}
+
+fn recording() -> Recording {
+    let video = "gradients=s=1280x720:r=30:d=60:speed=0.02:nb_colors=5:seed=3,\
+                 drawtext=text='%{eif\\:t\\:d}':fontsize=300:x=(w-tw)/2:y=(h-th)/2:fontcolor=white";
+    let inputs = ["-f", "lavfi", "-i", video, "-f", "lavfi", "-i", SPEECH];
+    let more = ["-f", "lavfi", "-i", MUSIC];
+    let maps = ["-map", "0:v", "-map", "1:a", "-map", "2:a", "-g", "30"];
+    let recording = Recording::made_of(
+        "Settings window.easyshotrec",
+        &[&inputs[..], &more, &maps].concat(),
+    );
+    recording.set_tracks(&["mic", "system"]);
+    recording
+}
+
+fn add_second_source(recording: &Recording, studio: &mut Studio) {
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-f", "lavfi", "-i"])
+        .arg("testsrc=s=1280x720:r=30:d=20")
+        .args(["-f", "lavfi", "-i", "sine=d=20:f=400"])
+        .args(["-g", "30", "-pix_fmt", "yuv420p"])
+        .arg(recording.dir.join("Talk at the spring conference.mp4"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let source = SourceAdd {
+        kind: SourceKind::Imported,
+        path: "Talk at the spring conference.mp4".into(),
+        camera_path: None,
+        duration: seconds(20.),
+        width: 1280,
+        height: 720,
+        rotation: 0,
+        fps: FrameRate::FPS_30,
+        sound_tracks: vec![None],
+        r#as: Some("talk".into()),
+    };
+    let part = |start, end, index| ClipAdd {
+        range: Span {
+            source: Ref::Name("talk".into()),
+            start: seconds(start),
+            end: seconds(end),
+        },
+        index,
+        r#as: None,
+    };
+    studio.apply([
+        source.into(),
+        part(2., 9., Some(2)).into(),
+        part(10., 16., None).into(),
+    ]);
+}
+
+fn split(at: f64) -> Op {
+    Split {
+        output_at: Some(seconds(at)),
+        ..Split::default()
+    }
+    .into()
+}
+
+fn cut(start: f64, end: f64) -> Op {
+    Cut {
+        output_range: Some(OutputSpan {
+            start: seconds(start),
+            end: seconds(end),
+        }),
+        ..Cut::default()
+    }
+    .into()
+}
+
+fn cut_up(studio: &mut Studio) {
+    studio.apply([
+        cut(50., 55.),
+        cut(12., 16.),
+        split(26.),
+        split(36.),
+        split(40.),
+    ]);
+    let clips = studio.session(|s, _| s.document().unwrap().clips.clone());
+    let set = |index: usize, percent, sped_audio| {
+        Op::from(ClipSet {
+            speed_percent: Some(Speed::from_percent(percent).unwrap()),
+            sped_audio,
+            ..ClipSet::new(clips[index].id)
+        })
+    };
+    studio.apply([
+        set(1, 200, None),
+        set(2, 150, Some(SpedAudio::Mute)),
+        set(3, 50, None),
+    ]);
+}
+
+fn keys(control: bool) -> Modifiers {
+    Modifiers {
+        control,
+        ..Modifiers::default()
+    }
+}
+
+#[test]
+#[ignore = "makes pictures to look at"]
+fn small_and_read_only_timelines() {
+    if gpu("small_and_read_only_timelines").is_none() {
+        return;
+    }
+    for (name, mode) in MODES {
+        let recording = recording();
+        let mut studio = Studio::start(&recording, mode, 1100., 720.);
+        studio.wait_for_picture();
+        cut_up(&mut studio);
+        add_second_source(&recording, &mut studio);
+        studio.wait_for_lanes();
+        let at = studio.timeline(|t, _| t.place(700));
+        studio.click(at, keys(false));
+        studio.wait_for_picture();
+        studio.app.screenshot(&format!("7-smallest-{name}"));
+        studio.key("ctrl-b");
+        studio.key("ctrl-b");
+        for _ in 0..40 {
+            studio.key("tab");
+            let is_there =
+                studio.update(|this, window, cx| this.timeline().read(cx).is_focused(window));
+            if is_there {
+                break;
+            }
+        }
+        studio.key("tab");
+        studio.wait_for_lanes();
+        studio
+            .app
+            .screenshot(&format!("8-refused-and-keyboard-focus-{name}"));
+        studio.key("ctrl-s");
+        studio.key("k");
+        studio.end();
+
+        let agent = recording.agent();
+        let mut studio = Studio::start(&recording, mode, 1440., 900.);
+        studio.wait_for_picture();
+        studio.wait_for_lanes();
+        let at = studio.timeline(|t, _| t.clip_place(900));
+        studio.click(at, keys(false));
+        studio.app.screenshot(&format!("9-read-only-{name}"));
+        studio.key("space");
+        studio.until("some way in", |p| p.frame() > 45);
+        studio.app.screenshot(&format!("10-playing-{name}"));
+        studio.end();
+        drop(agent);
+    }
+}
+
+#[test]
+#[ignore = "makes pictures to look at"]
+fn timelines() {
+    if gpu("timelines").is_none() {
+        return;
+    }
+    for (name, mode) in MODES {
+        let recording = recording();
+        let mut studio = Studio::start(&recording, mode, 1440., 900.);
+        studio.wait_for_picture();
+        studio.wait_for_lanes();
+        studio
+            .app
+            .screenshot(&format!("1-one-clip-two-sounds-{name}"));
+
+        cut_up(&mut studio);
+        add_second_source(&recording, &mut studio);
+        studio.wait_for_picture();
+        studio.wait_for_lanes();
+        studio.app.screenshot(&format!("2-many-clips-{name}"));
+
+        let first = studio.timeline(|t, _| t.clip_place(60));
+        studio.click(first, keys(false));
+        let third = studio.timeline(|t, _| t.clip_place(560));
+        studio.click(third, keys(true));
+        studio.move_to(first + point(px(0.), px(300.)), false);
+        studio.app.screenshot(&format!("3-selection-{name}"));
+
+        studio.key("s");
+        let at = studio.timeline(|t, _| t.clip_place(300));
+        studio.move_to(at, false);
+        studio.app.screenshot(&format!("4-split-tool-{name}"));
+        studio.key("escape");
+        studio.key("escape");
+
+        let at = studio.timeline(|t, _| t.clip_place(420));
+        for _ in 0..5 {
+            studio.wheel(at, 3., keys(true));
+        }
+        studio.wait_for_lanes();
+        studio.app.screenshot(&format!("5-zoomed-in-{name}"));
+        for _ in 0..12 {
+            studio.wheel(at, 3., keys(true));
+        }
+        studio.wait_for_lanes();
+        studio.app.screenshot(&format!("6-closest-{name}"));
+        studio.end();
+    }
+}

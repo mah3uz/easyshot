@@ -1,0 +1,362 @@
+mod edit;
+mod lanes;
+mod layout;
+mod media;
+mod playhead;
+mod rows;
+mod ruler;
+mod scale;
+
+pub use edit::Tool;
+pub use lanes::Drawn;
+
+use crate::playback::{Playback, PlaybackEvent};
+use crate::strings::fl;
+use crate::{Changes, State, StudioEvent, StudioSession};
+use es_model::studio::ClipId;
+use es_studio::TimeMap;
+use es_ui::a11y::{Accessible, Role};
+use es_ui::components::Tip;
+use es_ui::theme::tokens;
+use es_ui::tokens::{Tokens, Typeset};
+use gpui::{
+    AppContext, Bounds, Context, CursorStyle, Entity, FocusHandle, InteractiveElement, IntoElement,
+    Modifiers, MouseMoveEvent, ParentElement, Pixels, Point, Render, ScrollEvent, SharedString,
+    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, Task, Window, canvas, div,
+    point, prelude::FluentBuilder, px,
+};
+use gpui_component::Icon;
+use lanes::Lanes;
+use playhead::Playhead;
+use rows::{RULER, Row};
+use scale::Scale;
+
+const NAMES: Pixels = px(124.);
+const LINE: Pixels = px(40.);
+const WHEEL_ZOOM: f64 = 0.004;
+const KEY_ZOOM: f64 = 1.5;
+
+/// The lanes and the playhead over them are views of their own: playing redraws only the second.
+pub struct Timeline {
+    session: Entity<StudioSession>,
+    playback: Entity<Playback>,
+    lanes: Entity<Lanes>,
+    playhead: Entity<Playhead>,
+    map: TimeMap,
+    scale: Scale,
+    frame: i64,
+    was_playing: bool,
+    room: Bounds<Pixels>,
+    down: f64,
+    tool: Tool,
+    snaps: bool,
+    pointer: Option<(Pixels, Modifiers)>,
+    seeking: bool,
+    focus: FocusHandle,
+    current: Option<ClipId>,
+    refused: Option<SharedString>,
+    forgetting: Option<Task<()>>,
+    _subscriptions: [Subscription; 2],
+}
+
+impl Timeline {
+    pub(crate) fn new(
+        session: Entity<StudioSession>,
+        playback: Entity<Playback>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let subscriptions = [
+            cx.subscribe(&session, |this, _, event: &StudioEvent, cx| match event {
+                StudioEvent::DocumentChanged(changes) => this.document_changed(*changes, cx),
+                StudioEvent::SelectionChanged | StudioEvent::StateChanged => this.redraw(cx),
+                StudioEvent::SaveStateChanged | StudioEvent::Problem(_) => {}
+            }),
+            cx.subscribe(&playback, |this, _, _: &PlaybackEvent, cx| this.moved(cx)),
+        ];
+        let this = cx.weak_entity();
+        let folder = session.read(cx).dir().to_path_buf();
+        let lanes = cx.new(|cx| Lanes::new(this.clone(), folder, cx));
+        let playhead = cx.new(|_| Playhead::new(this));
+        let mut this = Timeline {
+            session,
+            playback,
+            lanes,
+            playhead,
+            map: TimeMap::new(&Default::default()),
+            scale: Scale::default(),
+            frame: 0,
+            was_playing: false,
+            room: Bounds::default(),
+            down: 0.,
+            tool: Tool::Select,
+            snaps: true,
+            pointer: None,
+            seeking: false,
+            focus: cx.focus_handle().tab_stop(true),
+            current: None,
+            refused: None,
+            forgetting: None,
+            _subscriptions: subscriptions,
+        };
+        this.document_changed(Changes::all(), cx);
+        this
+    }
+
+    pub fn drawn(&self, cx: &gpui::App) -> Drawn {
+        self.lanes.read(cx).drawn()
+    }
+
+    pub fn can_edit(&self, cx: &gpui::App) -> bool {
+        *self.session.read(cx).state() == State::Ready
+    }
+
+    pub fn is_focused(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
+    }
+
+    pub fn has_clips(&self) -> bool {
+        self.map.frames() > 0
+    }
+
+    pub fn is_fitted(&self) -> bool {
+        self.scale.is_fitted()
+    }
+
+    pub fn zoom_level(&self) -> f64 {
+        self.scale.level()
+    }
+
+    pub fn snaps(&self) -> bool {
+        self.snaps
+    }
+
+    pub fn refused(&self) -> Option<&SharedString> {
+        self.refused.as_ref()
+    }
+
+    pub fn place(&self, frame: i64) -> Point<Pixels> {
+        let x = px(self.scale.x(frame as f64) as f32);
+        self.room.origin + point(x, px(RULER as f32 / 2.))
+    }
+
+    pub fn clip_place(&self, frame: i64) -> Point<Pixels> {
+        self.place(frame) + point(px(0.), px(RULER as f32 + 20.))
+    }
+
+    fn redraw(&mut self, cx: &mut Context<Self>) {
+        self.lanes.update(cx, |_, cx| cx.notify());
+        self.playhead.update(cx, |_, cx| cx.notify());
+        cx.notify();
+    }
+
+    fn document_changed(&mut self, changes: Changes, cx: &mut Context<Self>) {
+        let shown = Changes::CLIPS | Changes::SOURCES | Changes::FPS | Changes::AUDIO;
+        let Some(document) = self.session.read(cx).document().cloned() else {
+            return;
+        };
+        if changes.intersects(shown) {
+            self.map = TimeMap::new(&document);
+            self.scale.set_frames(self.map.frames());
+            self.lanes.update(cx, |lanes, cx| lanes.show(document, cx));
+            self.redraw(cx);
+        }
+    }
+
+    fn moved(&mut self, cx: &mut Context<Self>) {
+        let playback = self.playback.read(cx);
+        let (frame, is_playing) = (playback.frame(), playback.is_playing());
+        let before = std::mem::replace(&mut self.frame, frame);
+        let started = is_playing && !std::mem::replace(&mut self.was_playing, is_playing);
+        if (frame, started) == (before, false) {
+            return;
+        }
+        // A view that was moved away from the playhead stays there until playing starts again.
+        let follows = started || !is_playing || self.scale.shows(before);
+        if follows && !self.seeking && !self.scale.shows(frame) {
+            self.scale.bring(frame);
+            self.redraw(cx);
+        }
+        self.playhead.update(cx, |_, cx| cx.notify());
+    }
+
+    fn measured(&mut self, room: Bounds<Pixels>, cx: &mut Context<Self>) {
+        if self.room.size == room.size {
+            self.room = room;
+            return;
+        }
+        self.room = room;
+        self.scale.set_width(f64::from(room.size.width));
+        self.redraw(cx);
+    }
+
+    fn rows(&self, cx: &gpui::App) -> Vec<Row> {
+        let document = self.session.read(cx).document();
+        document.map_or_else(Vec::new, |doc| rows::rows(doc))
+    }
+
+    fn down(&self, rows: &[Row]) -> f64 {
+        let room = f64::from(self.room.size.height) - RULER;
+        let hidden = (rows::whole_height(rows) - room).max(0.);
+        self.down.clamp(0., hidden)
+    }
+
+    fn anchor(&self) -> f64 {
+        if self.scale.shows(self.frame) {
+            self.scale.x(self.frame as f64)
+        } else {
+            self.scale.width() / 2.
+        }
+    }
+
+    pub(crate) fn zoom(&mut self, closer: bool, cx: &mut Context<Self>) {
+        let factor = if closer { KEY_ZOOM } else { 1. / KEY_ZOOM };
+        self.scale.zoom_by(factor, self.anchor());
+        self.redraw(cx);
+    }
+
+    pub(crate) fn set_zoom_level(&mut self, level: f64, cx: &mut Context<Self>) {
+        self.scale.set_level(level, self.anchor());
+        self.redraw(cx);
+    }
+
+    pub(crate) fn fit(&mut self, cx: &mut Context<Self>) {
+        self.scale.fit();
+        self.redraw(cx);
+    }
+
+    fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        let by = event.delta.pixel_delta(LINE);
+        if event.modifiers.control {
+            let x = f64::from(event.position.x - self.room.left());
+            let factor = (f64::from(by.y) * WHEEL_ZOOM).exp();
+            self.scale.zoom_by(factor, x.clamp(0., self.scale.width()));
+        } else {
+            let by = if by.x.abs() > by.y.abs() { by.x } else { by.y };
+            self.scale.pan(-f64::from(by));
+        }
+        self.redraw(cx);
+        cx.stop_propagation();
+    }
+
+    fn wheel_on_names(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        let rows = self.rows(cx);
+        self.down -= f64::from(event.delta.pixel_delta(LINE).y);
+        self.down = self.down(&rows);
+        self.redraw(cx);
+        cx.stop_propagation();
+    }
+
+    fn point_at(&mut self, event: Option<&MouseMoveEvent>, cx: &mut Context<Self>) {
+        let below_the_ruler = self.room.top() + px(RULER as f32);
+        self.pointer = event
+            .filter(|e| self.room.contains(&e.position) && e.position.y > below_the_ruler)
+            .map(|e| (e.position.x, e.modifiers));
+        if self.tool(cx) == Tool::Split {
+            self.playhead.update(cx, |_, cx| cx.notify());
+        }
+    }
+
+    fn names(&self, t: &Tokens, rows: &[Row], down: f64) -> impl IntoElement {
+        let names = rows.iter().enumerate().map(|(i, row)| {
+            let colour = if row.is_off {
+                t.text_tertiary
+            } else {
+                t.text_secondary
+            };
+            div()
+                .id(("lane-name", i))
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(px((row.top - down) as f32))
+                .h(px(row.height as f32))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .px(px(12.))
+                .text_color(colour)
+                .typeset(t.type_scale.label)
+                .tip(row.name.clone())
+                .child(Icon::new(row.icon).size(px(14.)).flex_none())
+                .child(
+                    div()
+                        .id("name")
+                        .accessible(Role::Label, row.name.clone())
+                        .min_w_0()
+                        .truncate()
+                        .child(row.name.clone()),
+                )
+        });
+        div()
+            .relative()
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .children(names)
+    }
+}
+
+impl Render for Timeline {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = tokens(cx).clone();
+        let rows = self.rows(cx);
+        let down = self.down(&rows);
+        let over = StyleRefinement::default().absolute().inset_0();
+        let this = cx.weak_entity();
+        let measure = canvas(
+            move |room, _, cx| {
+                cx.defer(move |cx| {
+                    let _ = this.update(cx, |this, cx| this.measured(room, cx));
+                });
+            },
+            |_, (), _, _| {},
+        );
+        let cursor = match self.tool(cx) {
+            Tool::Select => CursorStyle::Arrow,
+            Tool::Split => CursorStyle::Crosshair,
+        };
+        let names = div()
+            .id("lane-names")
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(NAMES)
+            .h_full()
+            .border_r(t.metrics.hairline)
+            .border_color(t.border)
+            .on_scroll(cx.listener(|this, e, _, cx| this.wheel_on_names(e, cx)))
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(RULER as f32))
+                    .border_b(t.metrics.hairline)
+                    .border_color(t.border),
+            )
+            .child(self.names(&t, &rows, down));
+        let lanes = div()
+            .id("lanes")
+            .accessible(Role::Group, fl!("studio-lanes-a11y"))
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .overflow_hidden()
+            .cursor(cursor)
+            .on_scroll(cx.listener(|this, e, _, cx| this.wheel(e, cx)))
+            .on_mouse_move(cx.listener(|this, e, _, cx| this.point_at(Some(e), cx)))
+            .on_hover(cx.listener(|this, is_over: &bool, _, cx| {
+                if !is_over {
+                    this.point_at(None, cx);
+                }
+            }))
+            .child(measure.absolute().size_full())
+            .child(self.lanes.clone().cached(over.clone()))
+            .child(self.playhead.clone().cached(over));
+        div()
+            .size_full()
+            .flex()
+            .when(!rows.is_empty(), |d| d.child(names))
+            .child(lanes)
+    }
+}

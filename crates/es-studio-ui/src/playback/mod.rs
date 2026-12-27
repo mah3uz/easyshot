@@ -3,6 +3,7 @@ mod records;
 mod sound;
 
 pub use picture::{Quality, place};
+pub(crate) use sound::CACHE;
 pub use sound::{SOUND_DELAY, SoundState};
 
 use crate::strings::fl;

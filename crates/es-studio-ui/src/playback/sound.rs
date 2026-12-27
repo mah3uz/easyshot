@@ -9,7 +9,7 @@ use std::time::Duration;
 
 /// Several edits in a row make the sound once.
 pub const SOUND_DELAY: Duration = Duration::from_millis(400);
-const CACHE: &str = "cache";
+pub(crate) const CACHE: &str = "cache";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SoundState {

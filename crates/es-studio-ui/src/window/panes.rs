@@ -26,36 +26,39 @@ pub(super) struct Pane {
     open: bool,
     focus: FocusHandle,
     view: Option<AnyView>,
+    /// Drawing a cached view again draws every view inside it again.
+    holds_views: bool,
 }
 
 impl Pane {
-    pub fn new(cx: &mut Context<StudioWindow>) -> Self {
+    pub fn new(holds_views: bool, cx: &mut Context<StudioWindow>) -> Self {
         Pane {
             open: true,
             focus: cx.focus_handle().tab_stop(true),
             view: None,
+            holds_views,
         }
     }
 
     fn content(&self, t: &Tokens, window: &Window) -> impl IntoElement {
         let ring = self.focus.is_focused(window) && window.last_input_was_keyboard();
-        div()
-            .relative()
-            .size_full()
-            .children(
-                self.view
-                    .clone()
-                    .map(|view| view.cached(StyleRefinement::default().size_full())),
+        let view = self.view.clone().map(|view| {
+            if self.holds_views {
+                view.into_any_element()
+            } else {
+                let style = StyleRefinement::default().size_full();
+                view.cached(style).into_any_element()
+            }
+        });
+        div().relative().size_full().children(view).when(ring, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .border(t.metrics.focus_ring)
+                    .border_color(t.accent),
             )
-            .when(ring, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .border(t.metrics.focus_ring)
-                        .border_color(t.accent),
-                )
-            })
+        })
     }
 }
 
@@ -73,7 +76,10 @@ impl StudioWindow {
     }
 
     pub fn fill(&mut self, place: Place, view: impl Into<AnyView>, cx: &mut Context<Self>) {
-        self.pane(place).view = Some(view.into());
+        let pane = self.pane(place);
+        pane.view = Some(view.into());
+        // What fills it has tab stops of its own.
+        pane.focus = pane.focus.clone().tab_stop(false);
         cx.notify();
     }
 

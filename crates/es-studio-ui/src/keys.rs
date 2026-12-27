@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 pub const CONTEXT: &str = "StudioWindow";
 pub(crate) const CHOICE: &str = "StudioChoice";
+pub(crate) const CLIPS: &str = "StudioClips";
 const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +27,16 @@ pub enum Command {
     Save,
     ToggleInspector,
     StepBack,
+    Split,
+    ToggleSplitTool,
+    DeleteClips,
+    SelectAll,
+    ToggleSnapping,
+    ZoomIn,
+    ZoomOut,
+    Fit,
+    NextClip,
+    PreviousClip,
 }
 
 impl Command {
@@ -39,12 +50,17 @@ impl Command {
                 | Self::NextFrame
                 | Self::Undo
                 | Self::Redo
+                | Self::ZoomIn
+                | Self::ZoomOut
+                | Self::NextClip
+                | Self::PreviousClip
         )
     }
 
     fn context(self) -> &'static str {
         match self {
             Self::PreviousFrame | Self::NextFrame => NOT_ON_A_CHOICE,
+            Self::NextClip | Self::PreviousClip => CLIPS,
             _ => CONTEXT,
         }
     }
@@ -70,9 +86,26 @@ pub fn command_for(id: &str) -> Option<Command> {
         "video-redo" => Command::Redo,
         "video-save" => Command::Save,
         "video-inspector" => Command::ToggleInspector,
+        "video-cut" => Command::Split,
+        "video-split-tool" => Command::ToggleSplitTool,
+        "video-delete" => Command::DeleteClips,
+        "video-select-all" => Command::SelectAll,
+        "video-snapping" => Command::ToggleSnapping,
+        "video-zoom-in" => Command::ZoomIn,
+        "video-zoom-out" => Command::ZoomOut,
+        "video-fit" => Command::Fit,
         _ => return None,
     })
 }
+
+/// Before the catalogue's keys, so that one the user chose wins.
+pub const EXTRAS: &[(&str, Command)] = &[
+    ("c", Command::Split),
+    ("shift-z", Command::Fit),
+    ("escape", Command::StepBack),
+    ("tab", Command::NextClip),
+    ("shift-tab", Command::PreviousClip),
+];
 
 pub fn bindings(overrides: &BTreeMap<String, String>) -> Vec<(String, Command)> {
     let catalogue = CATALOGUE.iter().filter(|e| e.scope == Scope::Editor);
@@ -82,8 +115,10 @@ pub fn bindings(overrides: &BTreeMap<String, String>) -> Vec<(String, Command)> 
         let trigger = Trigger::parse(trigger.or(entry.default_trigger)?).ok()?;
         Some((keystroke(&trigger)?, command))
     });
-    chosen
-        .chain([("escape".to_owned(), Command::StepBack)])
+    let extras = EXTRAS.iter();
+    extras
+        .map(|(key, command)| ((*key).to_owned(), *command))
+        .chain(chosen)
         .collect()
 }
 

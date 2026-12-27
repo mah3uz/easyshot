@@ -15,6 +15,7 @@ pub use transport::{Transport, clock};
 use crate::keys::{CONTEXT, Command, Run};
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
+use crate::timeline::Timeline;
 use crate::{StudioEvent, StudioSession};
 use close::Asking;
 use es_engine::player::Output;
@@ -40,6 +41,7 @@ pub struct StudioWindow {
     canvas: Entity<Canvas>,
     toolbar: Entity<Toolbar>,
     transport: Entity<Transport>,
+    timeline_view: Entity<Timeline>,
     focus: FocusHandle,
     inspector: Pane,
     timeline: Pane,
@@ -72,9 +74,13 @@ impl StudioWindow {
         let canvas = cx.new(|_| Canvas::default());
         let playback = cx.new(|cx| Playback::new(session.clone(), canvas.clone(), output, cx));
         let this = cx.weak_entity();
-        let toolbar =
-            cx.new(|cx| Toolbar::new(this.clone(), session.clone(), playback.clone(), cx));
-        let transport = cx.new(|cx| Transport::new(this.clone(), playback.clone(), cx));
+        let timeline = cx.new(|cx| Timeline::new(session.clone(), playback.clone(), cx));
+        let toolbar = cx.new(|cx| {
+            let (session, playback) = (session.clone(), playback.clone());
+            Toolbar::new(this.clone(), session, playback, timeline.clone(), cx)
+        });
+        let transport =
+            cx.new(|cx| Transport::new(this.clone(), playback.clone(), timeline.clone(), cx));
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         window.set_window_title(&session.read(cx).name());
@@ -99,15 +105,16 @@ impl StudioWindow {
             }),
             cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
         ];
-        StudioWindow {
+        let mut this = StudioWindow {
             session,
             playback,
             canvas,
             toolbar,
             transport,
+            timeline_view: timeline.clone(),
             focus,
-            inspector: Pane::new(cx),
-            timeline: Pane::new(cx),
+            inspector: Pane::new(false, cx),
+            timeline: Pane::new(true, cx),
             timeline_height: None,
             resizing: false,
             problem: None,
@@ -115,7 +122,9 @@ impl StudioWindow {
             closing: false,
             held: None,
             _subscriptions: subscriptions,
-        }
+        };
+        this.fill(Place::Timeline, timeline, cx);
+        this
     }
 
     pub fn session(&self) -> &Entity<StudioSession> {
@@ -134,11 +143,16 @@ impl StudioWindow {
         &self.transport
     }
 
+    pub fn timeline(&self) -> &Entity<Timeline> {
+        &self.timeline_view
+    }
+
     pub fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         if self.closing {
             return;
         }
         let playback = self.playback.clone();
+        let timeline = self.timeline_view.clone();
         match command {
             Command::PlayOrPause => playback.update(cx, |p, cx| p.play_or_pause(cx)),
             Command::Pause => playback.update(cx, |p, cx| p.pause(cx)),
@@ -158,7 +172,17 @@ impl StudioWindow {
             }
             Command::Save => self.session.update(cx, |s, cx| s.save_now(cx)),
             Command::ToggleInspector => self.toggle(Place::Inspector, window, cx),
-            Command::StepBack => self.session.update(cx, |s, cx| s.select([], cx)),
+            Command::StepBack => timeline.update(cx, |t, cx| t.step_back(cx)),
+            Command::Split => timeline.update(cx, |t, cx| t.split_here(cx)),
+            Command::ToggleSplitTool => timeline.update(cx, |t, cx| t.toggle_split_tool(cx)),
+            Command::DeleteClips => timeline.update(cx, |t, cx| t.delete_selected(cx)),
+            Command::SelectAll => timeline.update(cx, |t, cx| t.select_all(cx)),
+            Command::ToggleSnapping => timeline.update(cx, |t, cx| t.toggle_snapping(cx)),
+            Command::ZoomIn => timeline.update(cx, |t, cx| t.zoom(true, cx)),
+            Command::ZoomOut => timeline.update(cx, |t, cx| t.zoom(false, cx)),
+            Command::Fit => timeline.update(cx, |t, cx| t.fit(cx)),
+            Command::NextClip => timeline.update(cx, |t, cx| t.go_to_clip(1, window, cx)),
+            Command::PreviousClip => timeline.update(cx, |t, cx| t.go_to_clip(-1, window, cx)),
         }
     }
 

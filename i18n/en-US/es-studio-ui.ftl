@@ -90,3 +90,31 @@ studio-close-a11y = Close this video?
 studio-close-loses = Closing now loses them.
 studio-close-anyway = Close Without Saving
 studio-cancel = Cancel
+
+## Timeline
+
+studio-lanes-a11y = Lanes
+studio-ruler-a11y = Time ruler
+studio-clips-a11y = Clips
+studio-clip-a11y = Clip { $number } of { $clips }, starts at { $start }, { $length } long, speed { $speed }
+studio-lane-video = Video
+studio-lane-mic = Microphone
+studio-lane-system = System audio
+studio-lane-sound = Sound
+studio-lane-numbered = { $name } { $number }
+studio-cut-out = { $length } cut out here
+studio-tools-a11y = Timeline tool
+studio-tool-select = Select
+studio-tool-split = Split
+studio-snapping = Snapping
+studio-timeline-zoom = Timeline zoom
+studio-timeline-fit = Fit
+studio-timeline-fit-a11y = Show the whole video
+studio-step-split = Split
+studio-step-delete = { $clips ->
+    [one] Delete Clip
+   *[other] Delete { $clips } Clips
+}
+studio-split-too-short = Too close to the end of a clip. A clip is at least { $seconds } seconds long.
+studio-split-already = A clip already starts here.
+studio-split-outside = There is no clip here to split.

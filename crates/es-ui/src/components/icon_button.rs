@@ -26,6 +26,7 @@ pub struct IconButton {
     label: SharedString,
     size: Pixels,
     glyph: Pixels,
+    is_on: Option<bool>,
     disabled: bool,
     preview: Interaction,
     on_click: Option<ClickHandler>,
@@ -39,6 +40,7 @@ impl IconButton {
             label: label.into(),
             size: SIZE,
             glyph: GLYPH,
+            is_on: None,
             disabled: false,
             preview: Interaction::Rest,
             on_click: None,
@@ -48,6 +50,11 @@ impl IconButton {
     pub fn size(mut self, size: Pixels, glyph: Pixels) -> Self {
         self.size = size;
         self.glyph = glyph;
+        self
+    }
+
+    pub fn switch(mut self, is_on: bool) -> Self {
+        self.is_on = Some(is_on);
         self
     }
 
@@ -82,7 +89,10 @@ impl RenderOnce for IconButton {
             (false, Interaction::Pressed) => (t.press_fill, t.text),
             _ => (transparent_black(), t.text_secondary),
         };
-        let (hover_fill, press_fill, hover_glyph) = (t.hover_fill, t.press_fill, t.text);
+        let is_on = self.is_on == Some(true) && !self.disabled;
+        let glyph = if is_on { t.accent } else { glyph };
+        let hover_glyph = if is_on { t.accent } else { t.text };
+        let (hover_fill, press_fill) = (t.hover_fill, t.press_fill);
         let radius = self.size / 2.;
         let label = self.label.clone();
         div()
@@ -97,6 +107,7 @@ impl RenderOnce for IconButton {
             .bg(fill)
             .text_color(glyph)
             .accessible(Role::Button, self.label)
+            .when_some(self.is_on, |d, on| d.toggled(on))
             .when(!self.disabled, |d| d.track_focus(&focus).tab_index(0))
             .when(live, |d| {
                 d.hover(move |s| s.bg(hover_fill).text_color(hover_glyph))

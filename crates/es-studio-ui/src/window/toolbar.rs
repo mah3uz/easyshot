@@ -2,6 +2,7 @@ use super::{StudioWindow, TITLE_BAR_HEIGHT};
 use crate::keys::{CHOICE, Command};
 use crate::playback::{Playback, PlaybackEvent, Quality};
 use crate::strings::fl;
+use crate::timeline::{Timeline, Tool};
 use crate::{SaveState, State, StudioSession};
 use es_studio::ops::StepInfo;
 use es_ui::a11y::{Accessible, Role};
@@ -23,8 +24,9 @@ pub struct Toolbar {
     studio: WeakEntity<StudioWindow>,
     session: Entity<StudioSession>,
     playback: Entity<Playback>,
+    timeline: Entity<Timeline>,
     inspector_open: bool,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl Toolbar {
@@ -32,10 +34,12 @@ impl Toolbar {
         studio: WeakEntity<StudioWindow>,
         session: Entity<StudioSession>,
         playback: Entity<Playback>,
+        timeline: Entity<Timeline>,
         cx: &mut Context<Self>,
     ) -> Self {
         let subscriptions = [
             cx.observe(&session, |_, _, cx| cx.notify()),
+            cx.observe(&timeline, |_, _, cx| cx.notify()),
             cx.subscribe(&playback, |_, _, event: &PlaybackEvent, cx| {
                 if *event == PlaybackEvent::Changed {
                     cx.notify();
@@ -46,6 +50,7 @@ impl Toolbar {
             studio,
             session,
             playback,
+            timeline,
             inspector_open: true,
             _subscriptions: subscriptions,
         }
@@ -69,6 +74,29 @@ impl Toolbar {
             .on_click(move |_, window, cx| {
                 let _ = studio.update(cx, |studio, cx| studio.run(command, window, cx));
             })
+    }
+
+    fn tools(&self, cx: &Context<Self>) -> impl IntoElement {
+        let timeline = self.timeline.read(cx);
+        let can_edit = timeline.can_edit(cx) && timeline.has_clips();
+        let chosen = timeline.tool(cx);
+        let segments = Tool::ALL.map(|tool| {
+            let (icon, label) = match tool {
+                Tool::Select => (IconName::MousePointer2, fl!("studio-tool-select")),
+                Tool::Split => (IconName::Scissors, fl!("studio-tool-split")),
+            };
+            Segment::icon(icon, label.clone()).help(label)
+        });
+        let (timeline, studio) = (self.timeline.clone(), self.studio.clone());
+        let choice = Segmented::new("tools", fl!("studio-tools-a11y"), segments)
+            .height(BUTTON)
+            .disabled(!can_edit)
+            .selected(Tool::ALL.iter().position(|t| *t == chosen).unwrap_or(0))
+            .on_select(move |i, window, cx| {
+                timeline.update(cx, |t, cx| t.set_tool(Tool::ALL[i], cx));
+                let _ = studio.update(cx, |studio, cx| studio.picked(window, cx));
+            });
+        div().w(px(72.)).key_context(CHOICE).child(choice)
     }
 
     fn save_state(&self, cx: &Context<Self>) -> Option<(SharedString, bool)> {
@@ -215,7 +243,8 @@ impl Render for Toolbar {
                             )
                             .disabled(!has_document),
                         )
-                        .child(history),
+                        .child(history)
+                        .child(self.tools(cx)),
                 ),
             )
             .child(self.title(window, cx))

@@ -108,8 +108,10 @@ pub static CATALOGUE: &[ShortcutEntry] = &[
     editor!("video-start", Some("Home")),
     editor!("video-end", Some("End")),
     editor!("video-split-tool", Some("S")),
-    editor!("video-cut", Some("C")),
+    editor!("video-cut", Some("Ctrl+B")),
     editor!("video-delete", Some("Delete")),
+    editor!("video-select-all", Some("Ctrl+A")),
+    editor!("video-snapping", Some("N")),
     editor!("video-undo", Some("Ctrl+Z")),
     editor!("video-redo", Some("Ctrl+Shift+Z")),
     editor!("video-zoom-in", Some("Ctrl+Equal")),
@@ -168,7 +170,7 @@ mod tests {
             .filter(|e| e.scope == Scope::Global)
             .count();
         assert_eq!(global, 30);
-        assert_eq!(CATALOGUE.len() - global, 59);
+        assert_eq!(CATALOGUE.len() - global, 61);
     }
 
     #[test]

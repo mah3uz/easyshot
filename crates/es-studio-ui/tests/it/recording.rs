@@ -47,6 +47,14 @@ impl Recording {
         Recording { _root: root, dir }
     }
 
+    pub fn set_tracks(&self, roles: &[&str]) {
+        let path = self.dir.join("capture.json");
+        let text = fs::read_to_string(&path).unwrap();
+        let mut capture: serde_json::Value = serde_json::from_str(&text).unwrap();
+        capture["audio_tracks"] = roles.into();
+        fs::write(path, capture.to_string()).unwrap();
+    }
+
     pub fn paths(&self) -> Paths {
         Paths::rooted(&self._root.path().join("home"))
     }

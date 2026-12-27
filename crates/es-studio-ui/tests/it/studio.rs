@@ -5,13 +5,15 @@ use es_engine::player::Output;
 use es_studio::ops::{Batch, DeleteClip, Op};
 use es_studio_ui::keys::bind;
 use es_studio_ui::playback::Playback;
+use es_studio_ui::timeline::Timeline;
 use es_studio_ui::window::StudioWindow;
 use es_studio_ui::{AUTOSAVE_DELAY, SaveState, State, StudioSession};
 use es_testkit::Headless;
 use es_ui::tokens::ThemeMode;
 use gpui::{
-    App, AppContext, Context, Entity, KeyDownEvent, KeyUpEvent, Keystroke, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Window, point,
+    App, AppContext, Context, Entity, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta,
+    ScrollEvent, Window, point,
 };
 use gpui_component::Root;
 use std::cell::RefCell;
@@ -150,6 +152,53 @@ impl Studio {
             is_held: false,
             prefer_character_input: false,
         }));
+    }
+
+    pub fn click(&mut self, position: Point<Pixels>, modifiers: Modifiers) {
+        self.send(PlatformInput::MouseMove(MouseMoveEvent {
+            position,
+            pressed_button: None,
+            modifiers,
+        }));
+        let button = MouseButton::Left;
+        self.send(PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position,
+            modifiers,
+            click_count: 1,
+            first_mouse: false,
+        }));
+        self.send(PlatformInput::MouseUp(MouseUpEvent {
+            button,
+            position,
+            modifiers,
+            click_count: 1,
+        }));
+    }
+
+    pub fn wheel(&mut self, position: Point<Pixels>, lines: f32, modifiers: Modifiers) {
+        self.send(PlatformInput::Scroll(ScrollEvent {
+            position,
+            delta: ScrollDelta::Lines(point(0., lines)),
+            modifiers,
+            ..Default::default()
+        }));
+    }
+
+    pub fn timeline<R>(&mut self, f: impl FnOnce(&Timeline, &App) -> R) -> R {
+        self.update(|this, _, cx| f(this.timeline().read(cx), cx))
+    }
+
+    pub fn wait_for_lanes(&mut self) {
+        let window = self.window.clone();
+        self.app.until("the lanes", |cx| {
+            let drawn = window.read(cx).timeline().read(cx).drawn(cx);
+            drawn.clips > 0 && !drawn.is_waiting
+        });
+    }
+
+    pub fn apply(&mut self, ops: impl IntoIterator<Item = Op>) {
+        self.session(|s, cx| s.apply(&Batch::new(ops), cx)).unwrap();
     }
 
     pub fn press(&mut self, position: Point<Pixels>) {

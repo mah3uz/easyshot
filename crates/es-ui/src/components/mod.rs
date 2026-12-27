@@ -1,6 +1,7 @@
 pub mod gallery;
 pub mod gallery_controls;
 
+pub mod bar_slider;
 pub mod button;
 pub mod capsule;
 pub mod icon_button;
@@ -11,6 +12,7 @@ pub mod tool_button;
 pub mod value_format;
 pub mod zoom_capsule;
 
+pub use bar_slider::BarSlider;
 pub use button::{ButtonKind, EditorButton, Interaction};
 pub use capsule::Capsule;
 pub use icon_button::IconButton;

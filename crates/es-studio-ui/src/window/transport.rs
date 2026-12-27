@@ -2,9 +2,10 @@ use super::{Place, StudioWindow};
 use crate::keys::{CHOICE, Command};
 use crate::playback::{Playback, PlaybackEvent, SPEEDS, SoundState};
 use crate::strings::fl;
+use crate::timeline::Timeline;
 use es_model::studio::Ticks;
 use es_ui::a11y::{Accessible, Range, Role};
-use es_ui::components::{IconButton, Segment, Segmented};
+use es_ui::components::{BarSlider, EditorButton, IconButton, Segment, Segmented};
 use es_ui::icons::IconName;
 use es_ui::theme::tokens;
 use es_ui::tokens::Typeset;
@@ -25,10 +26,12 @@ const PADDING: Pixels = px(16.);
 pub struct Transport {
     studio: WeakEntity<StudioWindow>,
     playback: Entity<Playback>,
+    timeline: Entity<Timeline>,
     timeline_open: bool,
     track: Bounds<Pixels>,
+    is_dragged: bool,
     bar_focus: FocusHandle,
-    _subscription: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 pub fn clock(time: Ticks) -> String {
@@ -46,16 +49,22 @@ impl Transport {
     pub(super) fn new(
         studio: WeakEntity<StudioWindow>,
         playback: Entity<Playback>,
+        timeline: Entity<Timeline>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let subscription = cx.subscribe(&playback, |_, _, _: &PlaybackEvent, cx| cx.notify());
+        let subscriptions = [
+            cx.subscribe(&playback, |_, _, _: &PlaybackEvent, cx| cx.notify()),
+            cx.observe(&timeline, |_, _, cx| cx.notify()),
+        ];
         Transport {
             studio,
             playback,
+            timeline,
             timeline_open: true,
             track: Bounds::default(),
+            is_dragged: false,
             bar_focus: cx.focus_handle().tab_stop(true),
-            _subscription: subscription,
+            _subscriptions: subscriptions,
         }
     }
 
@@ -76,10 +85,12 @@ impl Transport {
 
     fn drag_to(&mut self, x: Pixels, cx: &mut Context<Self>) {
         let frame = self.frame_at(x, cx);
+        self.is_dragged = true;
         self.playback.update(cx, |p, cx| p.drag_to(frame, cx));
     }
 
     fn end_drag(&mut self, cx: &mut Context<Self>) {
+        self.is_dragged = false;
         self.playback.update(cx, |p, cx| p.end_drag(cx));
     }
 
@@ -155,6 +166,8 @@ impl Transport {
             }
             SoundState::Ready | SoundState::Failed(_) => None,
         };
+        let refused = self.timeline.read(cx).refused().cloned();
+        let is_refused = refused.is_some();
         let label = fl!("studio-time-a11y", at = at.clone(), length = length.clone());
         div()
             .flex()
@@ -175,7 +188,15 @@ impl Transport {
                             .child(fl!("studio-time-length", length = length)),
                     ),
             )
-            .children(sound.map(|words| {
+            .children(refused.map(|words| {
+                div()
+                    .id("refused")
+                    .accessible(Role::Alert, words.clone())
+                    .truncate()
+                    .text_color(t.text)
+                    .child(words)
+            }))
+            .children(sound.filter(|_| !is_refused).map(|words| {
                 div()
                     .id("sound-state")
                     .accessible(Role::Status, words.clone())
@@ -201,6 +222,46 @@ impl Transport {
         div().w(px(120.)).key_context(CHOICE).child(choice)
     }
 
+    fn zoom(&self, cx: &Context<Self>) -> impl IntoElement {
+        let timeline = self.timeline.read(cx);
+        let has_clips = timeline.has_clips();
+        let snapping = self
+            .button(
+                "snapping",
+                IconName::Magnet,
+                fl!("studio-snapping"),
+                Command::ToggleSnapping,
+                cx,
+            )
+            .size(px(28.), px(16.))
+            .switch(timeline.snaps())
+            .disabled(!has_clips);
+        let (level, is_fitted) = (timeline.zoom_level(), timeline.is_fitted());
+        let timeline = self.timeline.clone();
+        let slider = BarSlider::new("timeline-zoom", fl!("studio-timeline-zoom"), level)
+            .disabled(!has_clips)
+            .on_change(move |level, _, cx| {
+                timeline.update(cx, |t, cx| t.set_zoom_level(level, cx));
+            });
+        let studio = self.studio.clone();
+        let fit = EditorButton::new("timeline-fit")
+            .label(fl!("studio-timeline-fit"))
+            .accessible_label(fl!("studio-timeline-fit-a11y"))
+            .tip(fl!("studio-timeline-fit-a11y"))
+            .disabled(!has_clips || is_fitted)
+            .on_click(move |_, window, cx| {
+                let _ = studio.update(cx, |s, cx| s.run(Command::Fit, window, cx));
+            });
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.))
+            .child(snapping)
+            .child(div().w(px(88.)).key_context(CHOICE).child(slider))
+            .child(fit)
+    }
+
     fn timeline_toggle(&self) -> IconButton {
         let studio = self.studio.clone();
         let label = if self.timeline_open {
@@ -220,7 +281,7 @@ impl Transport {
         let playback = self.playback.read(cx);
         let (frame, last) = (playback.frame(), (playback.frames() - 1).max(0));
         let is_live = playback.has_video();
-        let dragging = playback.is_dragging();
+        let dragging = self.is_dragged;
         let along = if last > 0 {
             (frame as f64 / last as f64).clamp(0., 1.) as f32
         } else {
@@ -348,6 +409,7 @@ impl Render for Transport {
                         side()
                             .justify_end()
                             .gap(px(8.))
+                            .when(self.timeline_open, |d| d.child(self.zoom(cx)))
                             .child(self.speed(cx))
                             .child(self.timeline_toggle()),
                     ),

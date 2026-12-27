@@ -44,6 +44,7 @@ link
 list
 loader-circle
 lock
+magnet
 mic
 mic-off
 minus
@@ -68,6 +69,7 @@ rotate-ccw
 rotate-cw
 scan
 scan-text
+scissors
 settings
 skip-back
 skip-forward
