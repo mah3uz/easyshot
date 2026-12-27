@@ -8,7 +8,9 @@ use std::rc::Rc;
 pub const CONTEXT: &str = "StudioWindow";
 pub(crate) const CHOICE: &str = "StudioChoice";
 pub(crate) const CLIPS: &str = "StudioClips";
+pub(crate) const MARKERS: &str = "StudioMarkers";
 pub(crate) const PANEL: &str = "StudioPanel";
+const CLIPS_OR_MARKERS: &str = "StudioClips || StudioMarkers";
 const NOT_IN_A_PANEL: &str = "StudioWindow && !StudioPanel";
 const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice && !StudioPanel";
 
@@ -42,6 +44,12 @@ pub enum Command {
     MoveClipEarlier,
     MoveClipLater,
     ClipMenu,
+    RangeStart,
+    RangeEnd,
+    ClearRange,
+    Marker,
+    PreviousEdit,
+    NextEdit,
     Export,
     StartExport,
 }
@@ -55,6 +63,8 @@ impl Command {
                 | Self::ForwardOne
                 | Self::PreviousFrame
                 | Self::NextFrame
+                | Self::PreviousEdit
+                | Self::NextEdit
                 | Self::Undo
                 | Self::Redo
                 | Self::ZoomIn
@@ -68,12 +78,11 @@ impl Command {
 
     fn context(self) -> &'static str {
         match self {
-            Self::PreviousFrame | Self::NextFrame => NOT_ON_A_CHOICE,
-            Self::NextClip
-            | Self::PreviousClip
-            | Self::MoveClipEarlier
-            | Self::MoveClipLater
-            | Self::ClipMenu => CLIPS,
+            Self::PreviousFrame | Self::NextFrame | Self::PreviousEdit | Self::NextEdit => {
+                NOT_ON_A_CHOICE
+            }
+            Self::MoveClipEarlier | Self::MoveClipLater => CLIPS,
+            Self::NextClip | Self::PreviousClip | Self::ClipMenu => CLIPS_OR_MARKERS,
             Self::StartExport => PANEL,
             Self::Export | Self::Undo | Self::Redo | Self::Save | Self::StepBack => CONTEXT,
             _ => NOT_IN_A_PANEL,
@@ -111,6 +120,12 @@ pub fn command_for(id: &str) -> Option<Command> {
         "video-fit" => Command::Fit,
         "video-move-earlier" => Command::MoveClipEarlier,
         "video-move-later" => Command::MoveClipLater,
+        "video-in" => Command::RangeStart,
+        "video-out" => Command::RangeEnd,
+        "video-clear-range" => Command::ClearRange,
+        "video-marker" => Command::Marker,
+        "video-previous-edit" => Command::PreviousEdit,
+        "video-next-edit" => Command::NextEdit,
         "video-export" => Command::Export,
         _ => return None,
     })

@@ -1,6 +1,7 @@
 use super::Timeline;
 use super::edit::Tool;
-use super::rows::{self, RULER};
+use super::rows::{self, RULER, TICKS};
+use super::slide::Mark;
 use crate::strings::fl;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::theme::tokens;
@@ -15,6 +16,8 @@ const LINE: Pixels = px(2.);
 const KNOB: Pixels = px(11.);
 const KNOB_HEIGHT: Pixels = px(13.);
 const LABEL: f64 = 132.;
+const SHORT_LABEL: f64 = 76.;
+const BESIDE: f64 = 14.;
 
 pub struct Playhead {
     timeline: WeakEntity<Timeline>,
@@ -45,30 +48,71 @@ struct Shown {
     split: Option<Pixels>,
     landing: Option<(Pixels, Pixels)>,
     cursor: Option<CursorStyle>,
-    width: f64,
-    label: Option<((String, String), f64)>,
+    label: Option<Label>,
 }
 
-fn trim_label(
-    change: String,
-    length: String,
-    x: f64,
+struct Label {
+    first: String,
+    second: Option<String>,
+    words: String,
+    left: f64,
     width: f64,
-    t: &Tokens,
-) -> impl IntoElement + use<> {
-    let left = (x - LABEL / 2.).min(width - LABEL - 4.).max(4.);
-    let words = fl!(
-        "studio-trimmed-a11y",
-        change = change.clone(),
-        length = length.clone()
-    );
+}
+
+fn over(x: f64, width: f64, room: f64) -> f64 {
+    (x - width / 2.).min(room - width - 4.).max(4.)
+}
+
+fn beside(x: f64, width: f64, room: f64) -> f64 {
+    if x + BESIDE + width + 4. <= room {
+        (x + BESIDE).max(4.)
+    } else {
+        (x - BESIDE - width).min(room - width - 4.)
+    }
+}
+
+fn label_of(timeline: &Timeline) -> Option<Label> {
+    let room = timeline.scale.width();
+    if let Some((change, length)) = timeline.trim_label().cloned() {
+        return Some(Label {
+            words: fl!(
+                "studio-trimmed-a11y",
+                change = change.clone(),
+                length = length.clone()
+            ),
+            first: change,
+            second: Some(length),
+            left: over(timeline.moving_edge()?, LABEL, room),
+            width: LABEL,
+        });
+    }
+    let (at, length) = timeline.slide_label()?;
+    let x = timeline.scale.x(timeline.sliding()?.frame as f64);
+    let width = if length.is_some() { LABEL } else { SHORT_LABEL };
+    Some(Label {
+        words: match &length {
+            Some(length) => fl!(
+                "studio-range-a11y",
+                at = at.clone(),
+                length = length.clone()
+            ),
+            None => at.clone(),
+        },
+        first: at,
+        second: length,
+        left: beside(x, width, room),
+        width,
+    })
+}
+
+fn label(shown: Label, t: &Tokens) -> impl IntoElement + use<> {
     div()
         .id("trim-label")
-        .accessible(Role::Status, words)
+        .accessible(Role::Status, shown.words)
         .absolute()
-        .left(px(left as f32))
+        .left(px(shown.left as f32))
         .top(px(2.))
-        .w(px(LABEL as f32))
+        .w(px(shown.width as f32))
         .h(px(20.))
         .flex()
         .items_center()
@@ -80,8 +124,12 @@ fn trim_label(
         .border_color(t.border)
         .typeset(t.type_scale.value)
         .text_size(px(11.))
-        .child(div().text_color(t.text).child(change))
-        .child(div().text_color(t.text_secondary).child(length))
+        .child(div().text_color(t.text).child(shown.first))
+        .children(
+            shown
+                .second
+                .map(|second| div().text_color(t.text_secondary).child(second)),
+        )
 }
 
 impl Render for Playhead {
@@ -94,29 +142,31 @@ impl Render for Playhead {
             let frame = timeline.playback.read(cx).frame();
             let head = match timeline.trimming() {
                 Some(trimming) => Some(px(trimming.scale.x(trimming.playhead as f64) as f32)),
-                None => timeline.has_clips().then(|| x(frame)),
+                None => {
+                    let sliding = timeline.sliding().map(|sliding| sliding.playhead);
+                    timeline.has_clips().then(|| x(sliding.unwrap_or(frame)))
+                }
             };
             let split = timeline
                 .pointer
                 .filter(|_| timeline.has_clips() && timeline.tool(cx) == Tool::Split)
                 .map(|(at, keys)| x(timeline.split_place(at, keys)));
-            let cursor = if timeline.trimming().is_some() {
-                Some(CursorStyle::ResizeLeftRight)
+            let is_held = timeline.moving().is_some()
+                || (timeline.sliding()).is_some_and(|s| matches!(s.mark, Mark::Marker(..)));
+            let cursor = if is_held {
+                Some(CursorStyle::ClosedHand)
             } else {
-                timeline.moving().map(|_| CursorStyle::ClosedHand)
+                (timeline.is_dragging()).then_some(CursorStyle::ResizeLeftRight)
             };
             let rows = timeline.rows(cx);
             let bottom = px((rows::bottom(&rows) - timeline.down(&rows)) as f32);
             let landing = timeline.landing().map(|frame| (x(frame), bottom));
-            let label = timeline.trim_label().cloned();
-            let label = label.zip(timeline.moving_edge());
             Shown {
                 head,
                 split,
                 landing,
                 cursor,
-                width: timeline.scale.width(),
-                label,
+                label: label_of(timeline),
             }
         });
         let Shown {
@@ -124,11 +174,10 @@ impl Render for Playhead {
             split,
             landing,
             cursor,
-            width,
-            label,
+            label: shown,
         } = places.unwrap_or_default();
         let (moved, released) = (self.timeline.clone(), self.timeline.clone());
-        let label = label.map(|((change, length), x)| trim_label(change, length, x, width, &t));
+        let label = shown.map(|shown| label(shown, &t));
         let lines = canvas(
             |_, _, _| {},
             move |room, (), window, _| {
@@ -153,12 +202,12 @@ impl Render for Playhead {
                     let corner = room.origin + point(x - width / 2., top);
                     Bounds::new(corner, size(width, room.size.height - top))
                 };
-                let below = px(RULER as f32);
+                let (ticks, below) = (px(TICKS as f32), px(RULER as f32));
                 if let Some(x) = head.filter(|x| *x > -KNOB && *x < room.size.width + KNOB) {
                     let edge = t.window.opacity(0.55);
-                    window.paint_quad(fill(line(x, below, LINE + px(2.)), edge));
-                    window.paint_quad(fill(line(x, below - px(4.), LINE), t.accent));
-                    if let Some(knob) = knob(room.origin + point(x, below - px(1.))) {
+                    window.paint_quad(fill(line(x, ticks, LINE + px(2.)), edge));
+                    window.paint_quad(fill(line(x, ticks - px(4.), LINE), t.accent));
+                    if let Some(knob) = knob(room.origin + point(x, ticks - px(1.))) {
                         window.paint_path(knob, t.accent);
                     }
                 }

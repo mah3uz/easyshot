@@ -103,6 +103,7 @@ pub struct Trimming {
     grab: f64,
     document: Arc<EditDocument>,
     before: TimeMap,
+    targets: Vec<i64>,
     pub scale: Scale,
     pub playhead: i64,
     pub is_stopped: bool,
@@ -127,14 +128,18 @@ impl Timeline {
         cx: &Context<Self>,
     ) -> Option<Trimming> {
         let mapped = self.map.clips().iter().find(|c| c.id == clip)?;
+        let playhead = self.playback.read(cx).frame();
+        let edges = self.map.clips().iter().map(|c| c.first_frame);
+        let edges = edges.chain([self.map.frames(), playhead]);
         let mut trimming = Trimming {
             clip: mapped.clone(),
             edge,
             grab: 0.,
             document: self.session.read(cx).document()?.clone(),
             before: self.map.clone(),
+            targets: edges.chain(self.points.frames()).collect(),
             scale: self.scale.shifted(0.),
-            playhead: self.playback.read(cx).frame(),
+            playhead,
             is_stopped: false,
             label: None,
         };
@@ -153,10 +158,8 @@ impl Timeline {
         let Trimming {
             clip, edge, scale, ..
         } = &*trimming;
-        let clips = trimming.before.clips().iter();
-        let edges = clips.map(|c| c.first_frame);
-        let targets = edges.chain([trimming.before.frames(), trimming.playhead]);
         let is_snapping = self.is_snapping(keys);
+        let targets = trimming.targets.iter().copied();
         let caught = scale.caught(x, targets.filter(|_| is_snapping));
         let frame = caught.unwrap_or_else(|| scale.frame(x).round() as i64);
         let Trimmed { at, is_stopped } = trimmed(&trimming.document, clip, *edge, frame);

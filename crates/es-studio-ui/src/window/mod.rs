@@ -186,10 +186,10 @@ impl StudioWindow {
             Command::StepBack if self.export.read(cx).is_open() => {
                 self.export.update(cx, |e, cx| e.close(cx));
             }
-            Command::StepBack => timeline.update(cx, |t, cx| t.step_back(cx)),
+            Command::StepBack => timeline.update(cx, |t, cx| t.step_back(window, cx)),
             Command::Split => timeline.update(cx, |t, cx| t.split_here(cx)),
             Command::ToggleSplitTool => timeline.update(cx, |t, cx| t.toggle_split_tool(cx)),
-            Command::DeleteClips => timeline.update(cx, |t, cx| t.delete_selected(cx)),
+            Command::DeleteClips => timeline.update(cx, |t, cx| t.delete(window, cx)),
             Command::SelectAll => timeline.update(cx, |t, cx| t.select_all(cx)),
             Command::ToggleSnapping => timeline.update(cx, |t, cx| t.toggle_snapping(cx)),
             Command::ZoomIn => timeline.update(cx, |t, cx| t.zoom(true, cx)),
@@ -199,6 +199,12 @@ impl StudioWindow {
             Command::PreviousClip => timeline.update(cx, |t, cx| t.go_to_clip(-1, window, cx)),
             Command::MoveClipEarlier => timeline.update(cx, |t, cx| t.move_clip(-1, cx)),
             Command::MoveClipLater => timeline.update(cx, |t, cx| t.move_clip(1, cx)),
+            Command::RangeStart => timeline.update(cx, |t, cx| t.set_range_start(cx)),
+            Command::RangeEnd => timeline.update(cx, |t, cx| t.set_range_end(cx)),
+            Command::ClearRange => timeline.update(cx, |t, cx| t.clear_range(cx)),
+            Command::Marker => timeline.update(cx, |t, cx| t.add_or_name_marker(window, cx)),
+            Command::PreviousEdit => timeline.update(cx, |t, cx| t.go_to_edit(false, cx)),
+            Command::NextEdit => timeline.update(cx, |t, cx| t.go_to_edit(true, cx)),
             Command::ClipMenu => {
                 timeline.update(cx, |t, cx| t.open_menu_with_a_key(window, cx));
             }

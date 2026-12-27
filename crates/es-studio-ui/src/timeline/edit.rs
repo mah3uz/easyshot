@@ -59,7 +59,9 @@ impl Timeline {
 
     /// Not to the edges of clips, where there is nothing to split.
     pub(super) fn split_place(&self, x: Pixels, keys: Modifiers) -> i64 {
-        let targets = self.is_snapping(keys).then_some(self.frame);
+        let targets = self.points.frames().chain([self.frame]);
+        let is_snapping = self.is_snapping(keys);
+        let targets = targets.filter(|_| is_snapping);
         self.scale.snapped(self.along(x), targets)
     }
 
@@ -67,7 +69,8 @@ impl Timeline {
         self.seeking = true;
         let edges = self.map.clips().iter().map(|c| c.first_frame);
         let is_snapping = self.is_snapping(keys);
-        let targets = edges.filter(|_| is_snapping);
+        let targets = edges.chain(self.points.frames());
+        let targets = targets.filter(|_| is_snapping);
         let frame = self.scale.snapped(self.along(x), targets);
         self.playback.update(cx, |p, cx| p.drag_to(frame, cx));
     }
@@ -185,8 +188,8 @@ impl Timeline {
         self.session.update(cx, |s, cx| s.select(all, cx));
     }
 
-    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
-        if self.cancel_gesture(cx) {
+    pub(crate) fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cancel_gesture(cx) || self.cancel_naming(window, cx) {
             return;
         }
         if self.session.read(cx).selection().is_empty() {
@@ -237,6 +240,10 @@ impl Timeline {
     }
 
     pub(crate) fn go_to_clip(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.focused_flag(window).is_some() {
+            self.go_to_flag(by, window, cx);
+            return;
+        }
         let clips = self.map.clips();
         let at = clips.iter().position(|c| Some(c.id) == self.tab_stop());
         let next = at.and_then(|at| clips.get(at.checked_add_signed(by)?));

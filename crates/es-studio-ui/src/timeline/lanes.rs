@@ -1,5 +1,6 @@
 use super::Timeline;
 use super::edit::Tool;
+use super::flags;
 use super::layout::{self, Bar};
 use super::media::{Media, later};
 use super::pieces::{
@@ -252,6 +253,20 @@ impl Render for Lanes {
         let (lifted, by) = timeline.lifted().unwrap_or_default();
         let lifted: HashSet<ClipId> = lifted.iter().copied().collect();
         let lifted_scale = scale.shifted(by);
+        let points = timeline.points().clone();
+        let flag_focus = timeline.flag_focus.clone();
+        let flag_stop = timeline.flag_stop().cloned();
+        let marked = flags::Shown {
+            timeline: &self.timeline.clone(),
+            points: &points,
+            scale: &scale,
+            fps: map.fps(),
+            stop: flag_stop.as_ref(),
+            focus: &flag_focus,
+            is_focused: flag_focus.is_focused(window) || timeline.is_about_a_flag(),
+            has_ring: flag_focus.is_focused(window) && window.last_input_was_keyboard(),
+            can_edit: timeline.can_edit(cx),
+        };
 
         let numbered = |scale: &Scale| {
             let visible = layout::visible(&map, scale);
@@ -385,8 +400,10 @@ impl Render for Lanes {
             let cuts = layout::cuts(&document, &map);
             marks(cuts, &scale, &row, map.frames(), &t)
         });
+        let (flags, chosen_flag) = flags::flags(&marked, &t);
         let timeline = self.timeline.clone();
         div()
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -394,6 +411,7 @@ impl Render for Lanes {
                 &self.timeline,
                 scale::ruler(&scale, map.fps()),
                 scale.width(),
+                flags::handle_places(&marked),
                 &t,
             ))
             .child(
@@ -410,5 +428,9 @@ impl Render for Lanes {
                     .children(lanes)
                     .children(marks.into_iter().flatten()),
             )
+            .children(flags)
+            .children(flags::outside(&marked, &t))
+            .children(chosen_flag)
+            .children(flags::handles(&marked, &t))
     }
 }

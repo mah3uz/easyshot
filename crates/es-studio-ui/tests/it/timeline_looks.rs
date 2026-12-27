@@ -1,5 +1,5 @@
 use crate::recording::Recording;
-use crate::studio::{Studio, gpu};
+use crate::studio::{Studio, gpu, marker_at};
 use es_model::studio::{FrameRate, SourceKind, SpedAudio, Speed, Ticks};
 use es_studio::ops::{ClipAdd, ClipSet, Cut, Op, OutputSpan, Ref, SourceAdd, Span, Split};
 use es_ui::tokens::ThemeMode;
@@ -315,5 +315,115 @@ fn timeline_edits() {
             .screenshot(&format!("7-read-only-menu-smallest-{name}"));
         studio.end();
         drop(agent);
+    }
+}
+
+#[test]
+#[ignore = "makes pictures to look at"]
+fn timeline_marks() {
+    if gpu("timeline_marks").is_none() {
+        return;
+    }
+    let names = [
+        (2., "Intro"),
+        (
+            9.,
+            "Opening the settings window and choosing a theme that follows the desktop",
+        ),
+        (18., ""),
+        (21., "Sound"),
+        (24., "A name with no room for it"),
+        (24.4, "Crowded"),
+        (24.6, "Crowded too"),
+        (24.8, "And one more"),
+        (41., "Résumé – 設定"),
+        (59., "The end"),
+    ];
+    for (name, mode) in MODES {
+        let recording = recording();
+        let mut studio = Studio::start(&recording, mode, 1440., 900.);
+        studio.wait_for_picture();
+        cut_up(&mut studio);
+        add_second_source(&recording, &mut studio);
+        studio.apply(names.map(|(second, name)| marker_at(second, name)));
+        let place = |s: &mut Studio, second: f64| {
+            let frame = (second * 30.) as i64;
+            s.timeline(|t, _| t.place(frame))
+        };
+        let flag = |s: &mut Studio, name: &str| {
+            s.timeline(|t, _| {
+                let flags = &t.points().flags;
+                let flag = flags.iter().find(|f| f.name == name).unwrap();
+                t.flag_place(flag.frame) + point(px(2.), px(0.))
+            })
+        };
+        let away = |s: &mut Studio| s.move_to(point(px(700.), px(300.)), false);
+        studio.wait_for_lanes();
+        away(&mut studio);
+        studio.app.screenshot(&format!("1-markers-{name}"));
+
+        for (second, key) in [(33., "o"), (7., "i")] {
+            let at = place(&mut studio, second);
+            studio.click(at, keys(false));
+            studio.key(key);
+        }
+        studio.wait_for_picture();
+        away(&mut studio);
+        studio
+            .app
+            .screenshot(&format!("2-range-with-the-playhead-at-its-start-{name}"));
+
+        let end = studio.timeline(|t, _| t.place(t.points().range.clone().unwrap().end));
+        let end = end + point(px(5.), px(0.));
+        studio.press(end);
+        studio.move_to(end + point(px(120.), px(0.)), true);
+        studio.wait_for_lanes();
+        studio.app.screenshot(&format!("3-dragging-the-end-{name}"));
+        studio.key("escape");
+        studio.release(end);
+
+        let at = flag(&mut studio, "Intro");
+        studio.press(at);
+        studio.move_to(at + point(px(60.), px(0.)), true);
+        studio.wait_for_lanes();
+        studio
+            .app
+            .screenshot(&format!("4-dragging-a-marker-{name}"));
+        studio.key("escape");
+        studio.release(at);
+
+        let at = flag(&mut studio, "Sound");
+        studio.click(at, keys(false));
+        studio.wait_for_picture();
+        studio.key("m");
+        studio.wait_for_picture();
+        away(&mut studio);
+        studio.app.screenshot(&format!("5-naming-{name}"));
+        studio.key("escape");
+        studio.app.screenshot(&format!("6-keyboard-focus-{name}"));
+        studio.right_click(at);
+        studio.key("down");
+        studio.app.screenshot(&format!("7-menu-{name}"));
+        studio.key("escape");
+        let long = flag(&mut studio, names[1].1);
+        studio.move_to(long, false);
+        studio.pass(std::time::Duration::from_secs(2));
+        studio.app.screenshot(&format!("8-tooltip-{name}"));
+        studio.key("ctrl-s");
+        studio.end();
+
+        let mut studio = Studio::start(&recording, mode, 1100., 720.);
+        studio.wait_for_picture();
+        studio.wait_for_lanes();
+        studio.app.screenshot(&format!("9-smallest-{name}"));
+        let start = place(&mut studio, 7.);
+        studio.click(start, keys(false));
+        let at = studio.timeline(|t, _| t.clip_place(200));
+        studio.click(at, keys(false));
+        studio.key("delete");
+        studio.wait_for_picture();
+        studio.wait_for_lanes();
+        studio.app.screenshot(&format!("10-start-cut-away-{name}"));
+        studio.end();
     }
 }

@@ -132,6 +132,23 @@ studio-speed-too-short = Too short for this speed. A clip is at least { $seconds
 studio-trimmed-a11y = { $change }, now { $length } long
 studio-cursor-hidden = Cursor hidden
 
+## The part to export, and markers
+studio-range-start = The export starts here, at { $at }
+studio-range-end = The export ends here, at { $at }
+studio-range-a11y = { $at }, { $length } to export
+studio-range-repeated = A piece of this video is in it more than once, so the part to export can't be set here.
+studio-step-range-start = Set Export Start
+studio-step-range-end = Set Export End
+studio-step-range-clear = Clear Export Start and End
+studio-marker-unnamed = Marker at { $at }
+studio-marker-a11y = { $name }, marker at { $at }
+studio-marker-name = Marker name
+studio-menu-rename = Rename
+studio-step-marker-add = Add Marker
+studio-step-marker-move = Move Marker
+studio-step-marker-rename = Rename Marker
+studio-step-marker-delete = Delete Marker
+
 ## A clip's menu
 studio-menu-split-here = Split Here
 studio-menu-split-playhead = Split at Playhead

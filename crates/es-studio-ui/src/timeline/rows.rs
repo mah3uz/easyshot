@@ -3,7 +3,8 @@ use es_model::AudioTrack;
 use es_model::studio::{EditDocument, SoundTrack, SourceKind};
 use es_ui::icons::IconName;
 
-pub const RULER: f64 = 26.;
+pub const TICKS: f64 = 24.;
+pub const RULER: f64 = TICKS + 18.;
 const TOP: f64 = 8.;
 const GAP: f64 = 6.;
 const CLIPS: f64 = 64.;

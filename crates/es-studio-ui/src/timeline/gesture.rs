@@ -2,6 +2,7 @@ use super::Timeline;
 use super::arrange::Moving;
 use super::edit::Tool;
 use super::layout::grip;
+use super::slide::{Mark, Sliding};
 use super::trim::{Edge, Trimming};
 use crate::Item;
 use crate::keys::Command;
@@ -28,8 +29,13 @@ pub enum Gesture {
         grip: Grip,
         x: Pixels,
     },
+    MarkPressed {
+        mark: Mark,
+        x: Pixels,
+    },
     Trimming(Box<Trimming>),
     Moving(Moving),
+    Sliding(Box<Sliding>),
     /// Ended or cancelled, until the button is up: that must not count as a click.
     Over,
 }
@@ -78,7 +84,7 @@ impl Timeline {
     }
 
     pub fn is_dragging(&self) -> bool {
-        self.trimming().is_some() || self.moving().is_some()
+        self.trimming().is_some() || self.moving().is_some() || self.sliding().is_some()
     }
 
     pub(super) fn pointer_moved(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
@@ -96,6 +102,8 @@ impl Timeline {
         if let Some(Gesture::Pressed { clip, grip, x: at }) = self.gesture
             && (x - at).abs() >= LEAST_DRAG
         {
+            // One that something else left open would take this drag into its own step.
+            self.session.update(cx, |s, _| s.end_drag());
             let item = Item::Clip(clip);
             self.current = Some(clip);
             self.refused = None;
@@ -108,6 +116,14 @@ impl Timeline {
                     .start_trim(clip, edge, at, cx)
                     .map(|trimming| Gesture::Trimming(Box::new(trimming))),
             };
+        }
+        if let Some(Gesture::MarkPressed { mark, x: at }) = self.gesture
+            && (x - at).abs() >= LEAST_DRAG
+        {
+            self.session.update(cx, |s, _| s.end_drag());
+            self.refused = None;
+            let sliding = self.start_slide(mark, at, cx);
+            self.gesture = sliding.map(|sliding| Gesture::Sliding(Box::new(sliding)));
         }
         self.follow(x, keys, cx);
         if self.is_dragging() {
@@ -125,6 +141,10 @@ impl Timeline {
             Some(Gesture::Moving(mut moving)) => {
                 self.move_to(&mut moving, x, cx);
                 self.gesture = Some(Gesture::Moving(moving));
+            }
+            Some(Gesture::Sliding(mut sliding)) => {
+                self.slide_to(&mut sliding, x, keys, cx);
+                self.gesture = Some(Gesture::Sliding(sliding));
             }
             other => self.gesture = other,
         }
@@ -151,7 +171,7 @@ impl Timeline {
             return false;
         };
         let room = match self.gesture {
-            Some(Gesture::Trimming(_)) => TRIM_PULL_ROOM,
+            Some(Gesture::Trimming(_) | Gesture::Sliding(_)) => TRIM_PULL_ROOM,
             _ => MOVE_PULL_ROOM,
         };
         let by = pull(self.across(x), self.scale.width(), room);
@@ -175,7 +195,7 @@ impl Timeline {
 
     pub(super) fn release(&mut self, cx: &mut Context<Self>) -> bool {
         match self.gesture.take() {
-            None | Some(Gesture::Pressed { .. }) => return false,
+            None | Some(Gesture::Pressed { .. } | Gesture::MarkPressed { .. }) => return false,
             Some(Gesture::Trimming(trimming)) => {
                 self.gesture = Some(Gesture::Over);
                 self.end_trim(&trimming, true, cx);
@@ -183,6 +203,10 @@ impl Timeline {
             Some(Gesture::Moving(moving)) => {
                 self.gesture = Some(Gesture::Over);
                 self.drop_clips(moving, cx);
+            }
+            Some(Gesture::Sliding(sliding)) => {
+                self.gesture = Some(Gesture::Over);
+                self.end_slide(&sliding, true, cx);
             }
             Some(Gesture::Over) => {}
         }
@@ -209,6 +233,10 @@ impl Timeline {
         match self.gesture.take() {
             None => return false,
             Some(Gesture::Trimming(trimming)) => self.end_trim(&trimming, false, cx),
+            Some(Gesture::Sliding(sliding)) => {
+                self.gesture = Some(Gesture::Over);
+                self.end_slide(&sliding, false, cx);
+            }
             Some(_) => self.redraw(cx),
         }
         self.gesture = Some(Gesture::Over);

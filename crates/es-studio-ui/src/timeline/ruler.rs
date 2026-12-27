@@ -1,5 +1,6 @@
 use super::Timeline;
-use super::rows::RULER;
+use super::flags;
+use super::rows::{RULER, TICKS};
 use super::scale::{Ruler, Tick};
 use crate::strings::fl;
 use crate::window::clock;
@@ -11,9 +12,13 @@ use gpui::{
     size,
 };
 
-fn labels(marks: &Ruler, width: f64, t: &Tokens) -> Vec<AnyElement> {
+fn labels(marks: &Ruler, width: f64, handles: [Option<f64>; 2], t: &Tokens) -> Vec<AnyElement> {
     let room = if marks.in_seconds { 47. } else { 61. };
-    let fits = |mark: &&Tick| mark.is_labelled && mark.x + room <= width;
+    let is_covered = |x: f64| {
+        let mut handles = handles.iter().flatten();
+        handles.any(|handle| flags::covers(*handle, x + 7., x + room - 10.))
+    };
+    let fits = |mark: &&Tick| mark.is_labelled && mark.x + room <= width && !is_covered(mark.x);
     let labelled = marks.ticks.iter().filter(fits);
     labelled
         .map(|mark| {
@@ -38,9 +43,10 @@ pub fn bar(
     timeline: &WeakEntity<Timeline>,
     marks: Ruler,
     width: f64,
+    handles: [Option<f64>; 2],
     t: &Tokens,
 ) -> impl IntoElement {
-    let labels = labels(&marks, width, t);
+    let labels = labels(&marks, width, handles, t);
     let (strong, weak) = (t.text_tertiary, t.separator);
     let (press, drag) = (timeline.clone(), timeline.clone());
     let ticks = canvas(
@@ -100,6 +106,13 @@ pub fn bar(
                 }
             });
         })
-        .child(ticks.absolute().size_full())
+        .child(
+            ticks
+                .absolute()
+                .top_0()
+                .left_0()
+                .w_full()
+                .h(px(TICKS as f32)),
+        )
         .children(labels)
 }

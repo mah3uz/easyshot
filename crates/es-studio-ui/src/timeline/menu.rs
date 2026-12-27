@@ -1,5 +1,6 @@
 use super::Timeline;
 use super::pieces::speed_label;
+use super::points::Flag;
 use super::rows::RULER;
 use crate::Item;
 use crate::keys::{Command, Run};
@@ -21,9 +22,10 @@ const WIDEST: Pixels = px(300.);
 
 type Act = Box<dyn Fn(&mut Timeline, &mut Context<Timeline>)>;
 
-pub(super) struct ClipMenu {
+pub(super) struct OpenMenu {
     menu: Entity<PopupMenu>,
     at: Point<Pixels>,
+    is_a_flags: bool,
     _closed: Subscription,
 }
 
@@ -55,6 +57,11 @@ fn about(clips: &[&Clip], can_edit: bool, cursor_in_video: bool) -> About {
 impl Timeline {
     pub fn has_menu(&self) -> bool {
         self.menu.is_some()
+    }
+
+    pub(super) fn is_about_a_flag(&self) -> bool {
+        let menu = self.menu.as_ref();
+        self.naming.is_some() || menu.is_some_and(|menu| menu.is_a_flags)
     }
 
     pub(super) fn open_menu(
@@ -98,20 +105,67 @@ impl Timeline {
                 .max_w(WIDEST);
             rows(menu, &this, &about, (split, split_at), window, cx)
         });
+        self.show_menu(menu, at, false, window, cx);
+    }
+
+    fn show_menu(
+        &mut self,
+        menu: Entity<PopupMenu>,
+        at: Point<Pixels>,
+        is_a_flags: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         menu.focus_handle(cx).focus(window, cx);
-        self.menu = Some(ClipMenu {
+        self.menu = Some(OpenMenu {
             _closed: cx.subscribe(&menu, |this, _, _: &DismissEvent, cx| {
                 this.menu = None;
                 cx.notify();
             }),
             menu,
             at,
+            is_a_flags,
         });
         self.redraw(cx);
     }
 
+    pub(super) fn open_flag_menu(
+        &mut self,
+        flag: &Flag,
+        pointer: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_dragging() {
+            return;
+        }
+        let (id, clip) = (flag.id, flag.clip);
+        self.focus_flag(id, clip, window, cx);
+        let below = self.flag_place(flag.frame) + point(px(4.), px(12.));
+        let can_edit = self.can_edit(cx);
+        let focus = self.flag_focus.clone();
+        let [rename, delete] = [(); 2].map(|()| cx.entity());
+        let menu = PopupMenu::build(window, cx, |menu, _, _| {
+            let rename = PopupMenuItem::new(fl!("studio-menu-rename"))
+                .icon(Icon::new(IconName::Pencil))
+                .disabled(!can_edit)
+                .on_click(move |_, window, cx| {
+                    rename.update(cx, |t, cx| t.start_naming(id, clip, window, cx));
+                });
+            let delete = PopupMenuItem::new(fl!("studio-step-marker-delete"))
+                .icon(Icon::new(IconName::Trash))
+                .action(Box::new(Run(Command::DeleteClips)))
+                .disabled(!can_edit)
+                .on_click(move |_, _, cx| delete.update(cx, |t, cx| t.remove_marker(id, cx)));
+            menu.action_context(focus).item(rename).item(delete)
+        });
+        self.show_menu(menu, pointer.unwrap_or(below), true, window, cx);
+    }
+
     pub(crate) fn open_menu_with_a_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(id) = self.tab_stop() {
+        if let Some(flag) = self.focused_flag(window).cloned() {
+            self.open_flag_menu(&flag, None, window, cx);
+        } else if let Some(id) = self.tab_stop() {
             self.open_menu(id, None, window, cx);
         }
     }

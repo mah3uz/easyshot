@@ -1,24 +1,29 @@
 mod arrange;
 mod edit;
+mod flags;
 mod gesture;
 mod lanes;
 mod layout;
+mod marks;
 mod media;
 mod menu;
 mod pieces;
 mod playhead;
+mod points;
 mod rows;
 mod ruler;
 mod scale;
+mod slide;
 mod trim;
 
 pub use edit::Tool;
 pub use lanes::Drawn;
+pub use points::{Flag, Points};
 
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
 use crate::{Changes, State, StudioEvent, StudioSession};
-use es_model::studio::ClipId;
+use es_model::studio::{ClipId, MarkerId};
 use es_studio::TimeMap;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::Tip;
@@ -33,9 +38,10 @@ use gpui::{
 };
 use gpui_component::Icon;
 use lanes::Lanes;
-use menu::ClipMenu;
+use marks::Naming;
+use menu::OpenMenu;
 use playhead::Playhead;
-use rows::{RULER, Row};
+use rows::{RULER, Row, TICKS};
 use scale::Scale;
 
 const NAMES: Pixels = px(124.);
@@ -62,9 +68,14 @@ pub struct Timeline {
     gesture: Option<Gesture>,
     held: Option<(Pixels, Modifiers)>,
     pulling: Option<Task<()>>,
-    menu: Option<ClipMenu>,
+    menu: Option<OpenMenu>,
     focus: FocusHandle,
     current: Option<ClipId>,
+    points: Points,
+    is_range_lost: bool,
+    flag_focus: FocusHandle,
+    current_flag: Option<(MarkerId, ClipId)>,
+    naming: Option<Naming>,
     refused: Option<SharedString>,
     forgetting: Option<Task<()>>,
     _subscriptions: [Subscription; 2],
@@ -109,6 +120,11 @@ impl Timeline {
             menu: None,
             focus: cx.focus_handle().tab_stop(true),
             current: None,
+            points: Points::default(),
+            is_range_lost: false,
+            flag_focus: cx.focus_handle().tab_stop(true),
+            current_flag: None,
+            naming: None,
             refused: None,
             forgetting: None,
             _subscriptions: subscriptions,
@@ -151,11 +167,15 @@ impl Timeline {
 
     pub fn place(&self, frame: i64) -> Point<Pixels> {
         let x = px(self.scale.x(frame as f64) as f32);
-        self.room.origin + point(x, px(RULER as f32 / 2.))
+        self.room.origin + point(x, px(TICKS as f32 / 2.))
     }
 
     pub fn clip_place(&self, frame: i64) -> Point<Pixels> {
         self.place(frame) + point(px(0.), px(RULER as f32 + 20.))
+    }
+
+    pub fn flag_place(&self, frame: i64) -> Point<Pixels> {
+        self.place(frame) + point(px(1.), px(RULER as f32 / 2.))
     }
 
     fn redraw(&mut self, cx: &mut Context<Self>) {
@@ -172,7 +192,11 @@ impl Timeline {
         if changes.intersects(shown) {
             self.map = TimeMap::new(&document);
             self.scale.set_frames(self.map.frames());
+            let document = document.clone();
             self.lanes.update(cx, |lanes, cx| lanes.show(document, cx));
+        }
+        if changes.intersects(shown | Changes::MARKERS | Changes::RANGE) {
+            self.read_points(&document, cx);
             self.redraw(cx);
         }
     }
@@ -371,7 +395,8 @@ impl Render for Timeline {
             }))
             .child(measure.absolute().size_full())
             .child(self.lanes.clone().cached(over.clone()))
-            .child(self.playhead.clone().cached(over));
+            .child(self.playhead.clone().cached(over))
+            .children(self.name_field(&t));
         div()
             .size_full()
             .flex()
