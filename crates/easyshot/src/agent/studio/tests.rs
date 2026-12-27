@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
 mod history;
+#[cfg(feature = "gui")]
+mod pictures;
 
 use super::*;
 use crate::cli::Cli;

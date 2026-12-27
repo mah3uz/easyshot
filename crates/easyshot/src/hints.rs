@@ -16,3 +16,12 @@ pub fn file_missing(path: &Path) -> String {
 pub fn not_an_image(path: &Path) -> String {
     fl!("agent-hint-not-an-image", path = path.display().to_string())
 }
+
+pub fn no_gpu() -> String {
+    fl!("agent-hint-no-gpu")
+}
+
+#[cfg(not(feature = "gui"))]
+pub fn redact_unavailable() -> String {
+    fl!("agent-hint-redact-unavailable")
+}

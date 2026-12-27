@@ -225,7 +225,7 @@ fn check_out(out: &Path, force: bool) -> Result<(), Failure> {
 }
 
 /// The editor's export path: the same draw list, look and compose, then the PNG encoder.
-fn render(
+pub(super) fn render(
     base: &image::RgbaImage,
     model: AnnotationDocument,
 ) -> Result<(Vec<u8>, u32, u32), Failure> {

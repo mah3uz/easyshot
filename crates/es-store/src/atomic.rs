@@ -24,6 +24,12 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     replace_atomic(path, bytes)
 }
 
+pub fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = temp_with(path, bytes)?;
+    tmp.persist_noclobber(path).map_err(|e| io(path)(e.error))?;
+    sync_dir(parent(path))
+}
+
 pub(crate) fn sync_dir(dir: &Path) -> Result<()> {
     File::open(dir).and_then(|d| d.sync_all()).map_err(io(dir))
 }

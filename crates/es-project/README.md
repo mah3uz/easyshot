@@ -12,10 +12,12 @@ last read or wrote. The sound tracks are the document's `audio.tracks`, in file 
 or copied under `sources/`, and the original is only read. `project_for` finds the project that
 edits a video, a finished recording or an earlier linked import, and imports it when there is none.
 
+`records` reads the recorded pointer, clicks and keys for a document, as es-engine takes them.
+
 `transcribe` makes one source's transcript: ffmpeg takes the sound out, a worker process from
 es-whisper listens to it, and only the save takes the lock. `hear` does all but the save, for a
 project that is open for editing and has the lock already.
 
-May depend on: es-model, es-store, es-studio, es-media, es-whisper.
+May depend on: es-model, es-store, es-studio, es-media, es-whisper, es-engine.
 
 Must not depend on: gpui*, es-ui, any layer-3 crate.

@@ -20,6 +20,10 @@ es-protocol.workspace = true
 es-store.workspace = true
 es-studio.workspace = true
 es-project.workspace = true
+es-engine.workspace = true
+es-media.workspace = true
+es-compose.workspace = true
+signal-hook.workspace = true
 es-whisper.workspace = true
 es-anno.workspace = true
 es-render.workspace = true
@@ -33,7 +37,6 @@ es-ocr = { workspace = true, optional = true }
 image.workspace = true
 es-editor = { workspace = true, optional = true }
 es-studio-ui = { workspace = true, optional = true }
-es-engine = { workspace = true, optional = true }
 es-overlays = { workspace = true, optional = true }
 es-shell = { workspace = true, optional = true }
 gpui-component = { workspace = true, optional = true }
@@ -77,7 +80,7 @@ hyprland = ["es-backend/hyprland"]
 wlroots = ["es-backend/wlroots"]
 niri = ["es-backend/niri"]
 player = ["es-overlays?/player"]
-studio = ["gui", "dep:es-studio-ui", "dep:es-engine"]
+studio = ["gui", "dep:es-studio-ui"]
 sound = ["es-desktop/sound"]
 evdev-input = ["es-record/evdev-input"]
 test-hooks = ["es-backend/test-hooks", "es-desktop/test-hooks", "es-app?/test-hooks"]

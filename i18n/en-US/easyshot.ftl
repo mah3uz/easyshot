@@ -1,3 +1,9 @@
+agent-hint-no-gpu = Drawing a video frame needs a GPU with Vulkan or OpenGL. Check the graphics drivers.
+agent-hint-redact-unavailable = This build cannot hide secrets in a picture, so it makes none while the user has `redact_secrets` on.
+studio-chapter-start = Start
+studio-export-sound = Mixing the sound { $percent }%
+studio-export-picture = Drawing the video { $percent }%
+studio-export-finishing = Finishing the file
 agent-hint-project-locked = The project is being edited elsewhere. Close it there, then try again.
 agent-hint-no-daemon = easyshot isn't running. Start it with `systemctl --user start easyshot`.
 agent-hint-access-off = Agent access is off. Turn it on in Settings › Agents, or run `easyshot agent enable`.

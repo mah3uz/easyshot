@@ -1,5 +1,4 @@
 mod picture;
-mod records;
 mod sound;
 
 pub use picture::{Quality, place};
@@ -174,7 +173,8 @@ impl Playback {
         };
         if changes.intersects(Changes::SOURCES) || self.records.is_none() {
             let folder = self.session.read(cx).dir().to_path_buf();
-            let reading = cx.background_spawn(async move { records::read(&folder, &document) });
+            let reading =
+                cx.background_spawn(async move { es_project::records(&folder, &document) });
             self.reading = Some(cx.spawn(async move |this, cx| {
                 let records = reading.await;
                 let _ = this.update(cx, |this, cx| {

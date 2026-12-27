@@ -1,16 +1,21 @@
 mod apply;
 mod describe;
+mod export;
 mod facts;
+mod film;
 mod history;
+mod host;
+mod pictures;
 #[cfg(test)]
 mod tests;
 
 use super::annotate::{Failure, failed, invalid, missing, read_ops};
 use clap::{Subcommand, ValueEnum};
-use es_model::studio::EditDocument;
+use es_model::studio::{EditDocument, ExportFormat, ExportQuality, ExportSize, Ticks};
 use es_project::{Error, Project, Warning};
 use es_protocol::agent::{AgentReply, ErrorCode, ReplyKind};
 use es_studio::ops::Batch;
+use host::Host;
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -70,6 +75,57 @@ pub enum StudioVerb {
         /// A recording folder
         project: PathBuf,
     },
+    /// Write the finished picture at one time of the edited video
+    Frame {
+        /// A recording folder
+        project: PathBuf,
+        /// Seconds from the start of the edited video
+        #[arg(long, value_name = "SECONDS", value_parser = seconds)]
+        at: Ticks,
+        /// The PNG file to write; it must not exist
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
+        #[arg(long, value_enum, default_value = "720")]
+        size: Size,
+    },
+    /// Write frames spread over the edited video as one picture
+    ContactSheet {
+        /// A recording folder
+        project: PathBuf,
+        /// The PNG file to write; it must not exist
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
+        #[arg(long, value_name = "N", default_value_t = 12,
+              value_parser = clap::value_parser!(u32).range(2..=24))]
+        count: u32,
+        #[arg(long, value_name = "SECONDS", value_parser = seconds)]
+        from: Option<Ticks>,
+        #[arg(long, value_name = "SECONDS", value_parser = seconds)]
+        to: Option<Ticks>,
+    },
+    /// Print the chapters as text for YouTube
+    Chapters {
+        /// A recording folder
+        project: PathBuf,
+    },
+    /// Make the video file of the edited recording
+    Export {
+        /// A recording folder
+        project: PathBuf,
+        /// The file to write; it must not exist
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
+        /// Taken from the file's extension when not given
+        #[arg(long, value_enum)]
+        format: Option<Format>,
+        #[arg(long, value_enum)]
+        size: Option<Size>,
+        #[arg(long, value_name = "N",
+              value_parser = clap::value_parser!(u32).range(1..=240))]
+        fps: Option<u32>,
+        #[arg(long, value_enum)]
+        quality: Option<Quality>,
+    },
     /// Print the JSON schema of the edit document or of the operations
     Schema { what: SchemaOf },
     /// Say whether a recording's edits are valid, and what is wrong with its files
@@ -89,6 +145,69 @@ pub enum Detail {
 pub enum SchemaOf {
     Edit,
     Ops,
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Size {
+    #[value(name = "720")]
+    P720,
+    #[value(name = "1080")]
+    P1080,
+    #[value(name = "4k")]
+    P2160,
+}
+
+impl Size {
+    fn export(self) -> ExportSize {
+        match self {
+            Size::P720 => ExportSize::P720,
+            Size::P1080 => ExportSize::P1080,
+            Size::P2160 => ExportSize::P2160,
+        }
+    }
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    Mp4,
+    Webm,
+    WebmVp9,
+    Gif,
+}
+
+impl Format {
+    fn export(self) -> ExportFormat {
+        match self {
+            Format::Mp4 => ExportFormat::Mp4,
+            Format::Webm => ExportFormat::WebmAv1,
+            Format::WebmVp9 => ExportFormat::WebmVp9,
+            Format::Gif => ExportFormat::Gif,
+        }
+    }
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quality {
+    Small,
+    Balanced,
+    High,
+}
+
+impl Quality {
+    fn export(self) -> ExportQuality {
+        match self {
+            Quality::Small => ExportQuality::Small,
+            Quality::Balanced => ExportQuality::Balanced,
+            Quality::High => ExportQuality::High,
+        }
+    }
+}
+
+fn seconds(text: &str) -> Result<Ticks, String> {
+    let seconds = text.parse::<f64>().ok().filter(|s| *s >= 0.0);
+    seconds
+        .and_then(Ticks::from_seconds)
+        .ok_or_else(|| "a number of seconds, 0 or more".to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,7 +241,11 @@ fn reply(ok: bool, fields: Value) -> Value {
 }
 
 pub fn run_studio(call: &StudioCall, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    match perform(call) {
+    run_on(&Host::user(), call, out, err)
+}
+
+fn run_on(host: &Host, call: &StudioCall, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    match perform(host, call, err) {
         Ok(done) => {
             let _ = match done.text.filter(|_| !call.json) {
                 Some(text) => writeln!(out, "{text}"),
@@ -146,8 +269,38 @@ pub fn run_studio(call: &StudioCall, out: &mut dyn Write, err: &mut dyn Write) -
     }
 }
 
-fn perform(call: &StudioCall) -> Result<Output, Failure> {
+fn perform(host: &Host, call: &StudioCall, err: &mut dyn Write) -> Result<Output, Failure> {
     match &call.verb {
+        StudioVerb::Frame {
+            project,
+            at,
+            out,
+            size,
+        } => pictures::frame(host, &absolute(project)?, *at, out, *size),
+        StudioVerb::ContactSheet {
+            project,
+            out,
+            count,
+            from,
+            to,
+        } => pictures::sheet(host, &absolute(project)?, *count, *from, *to, out),
+        StudioVerb::Chapters { project } => export::chapters(&absolute(project)?),
+        StudioVerb::Export {
+            project,
+            out,
+            format,
+            size,
+            fps,
+            quality,
+        } => {
+            let options = export::Options {
+                format: *format,
+                size: *size,
+                fps: *fps,
+                quality: *quality,
+            };
+            export::export(host, &absolute(project)?, out, &options, err)
+        }
         StudioVerb::Open { project } => facts::open(&absolute(project)?),
         StudioVerb::Check { project } => facts::check(&absolute(project)?),
         StudioVerb::Describe { project, detail } => {
