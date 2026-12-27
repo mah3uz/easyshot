@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-const FOLDER_SUFFIX: &str = "easyshotrec";
+pub const FOLDER_SUFFIX: &str = "easyshotrec";
 const VIDEO_EXTENSIONS: [&str; 5] = ["mp4", "webm", "mkv", "mov", "gif"];
-const PROJECT_VIDEOS: [&str; 2] = ["screen.mkv", "screen.mp4"];
+pub const PROJECT_VIDEOS: [&str; 2] = ["screen.mkv", "screen.mp4"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum MediaKind {

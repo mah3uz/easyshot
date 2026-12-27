@@ -1,0 +1,100 @@
+use crate::error::{Error, Result, first, reading};
+use crate::first;
+use crate::save::ProjectFile;
+use es_model::studio::{EditDocument, SourceId};
+use es_model::{PointerLevel, RecordingCapture};
+use es_store::edit::{self, EDIT};
+use es_store::media::FOLDER_SUFFIX;
+use es_store::recording::{self, CAPTURE};
+use es_store::streams::migrate_input;
+use es_studio::ops::Editor;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug)]
+pub struct Project {
+    pub editor: Editor,
+    pub file: ProjectFile,
+    pub pointer: PointerLevel,
+    pub cursor_in_video: bool,
+    pub warnings: Vec<Warning>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Warning {
+    MissingFile { source: SourceId, path: PathBuf },
+    PointerData(String),
+}
+
+pub fn open(dir: &Path) -> Result<Project> {
+    if !dir.is_dir() {
+        return Err(Error::NotARecording(dir.to_path_buf()));
+    }
+    let capture = recording::read::<RecordingCapture>(dir).map_err(reading(CAPTURE))?;
+    let Some(capture) = capture else {
+        let named = dir.extension().is_some_and(|e| e == FOLDER_SUFFIX);
+        let error = if named {
+            Error::Unfinished
+        } else {
+            Error::NotARecording
+        };
+        return Err(error(dir.to_path_buf()));
+    };
+    if let Some(version) = capture.newer_version() {
+        let file = CAPTURE;
+        return Err(Error::Newer { file, version });
+    }
+    let capture = capture.value;
+
+    let (editor, rev, mut warnings) = match edit::read(dir).map_err(reading(EDIT))? {
+        Some(file) => {
+            if let Some(version) = file.newer {
+                let file = EDIT;
+                return Err(Error::Newer { file, version });
+            }
+            let warnings = missing_files(dir, &file.document)?;
+            let rev = file.document.rev;
+            let editor = Editor::new(file.document).map_err(|e| Error::Damaged {
+                file: EDIT,
+                problem: first(&e),
+            })?;
+            (editor, Some(rev), warnings)
+        }
+        None => {
+            let document = first::document(dir, &capture)?;
+            let editor = Editor::new(document).map_err(Error::Invalid)?;
+            (editor, None, Vec::new())
+        }
+    };
+    let pointer = migrate_input(dir).map_or_else(
+        |e| {
+            warnings.push(Warning::PointerData(e.to_string()));
+            PointerLevel::None
+        },
+        |done| done.pointer,
+    );
+    Ok(Project {
+        editor,
+        file: ProjectFile::new(dir, rev),
+        pointer,
+        cursor_in_video: capture.cursor_in_video,
+        warnings,
+    })
+}
+
+/// Without the first source, the recording's own movie, there is nothing to edit.
+fn missing_files(dir: &Path, document: &EditDocument) -> Result<Vec<Warning>> {
+    let gone = |path: &PathBuf| Some(dir.join(path)).filter(|p| !p.is_file());
+    if let Some(movie) = document.sources.first().and_then(|s| gone(&s.path)) {
+        return Err(Error::MovieMissing(movie));
+    }
+    let files = document.sources.iter().flat_map(|s| {
+        let paths = std::iter::once(&s.path).chain(&s.camera_path);
+        paths.map(|path| (s.id, path))
+    });
+    Ok(files
+        .filter_map(|(source, path)| {
+            let path = gone(path)?;
+            Some(Warning::MissingFile { source, path })
+        })
+        .collect())
+}

@@ -2335,6 +2335,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "es-project"
+version = "0.4.0"
+dependencies = [
+ "es-media",
+ "es-model",
+ "es-store",
+ "es-studio",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "es-protocol"
 version = "0.4.0"
 dependencies = [
