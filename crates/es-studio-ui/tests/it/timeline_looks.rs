@@ -216,3 +216,104 @@ fn timelines() {
         studio.end();
     }
 }
+
+#[test]
+#[ignore = "makes pictures to look at"]
+fn timeline_edits() {
+    if gpu("timeline_edits").is_none() {
+        return;
+    }
+    for (name, mode) in MODES {
+        let recording = recording();
+        recording.keep_cursor_apart();
+        let mut studio = Studio::start(&recording, mode, 1440., 900.);
+        studio.wait_for_picture();
+        cut_up(&mut studio);
+        add_second_source(&recording, &mut studio);
+        let clips = studio.session(|s, _| s.document().unwrap().clips.clone());
+        let hide = |index: usize| {
+            Op::from(ClipSet {
+                hide_cursor: Some(true),
+                ..ClipSet::new(clips[index].id)
+            })
+        };
+        studio.apply([hide(1), hide(5), split(1.), split(1.5), split(2.6)]);
+        studio.wait_for_lanes();
+        let on_clip = |s: &mut Studio, second: f64| {
+            let frame = (second * 30.) as i64;
+            s.timeline(|t, _| t.clip_place(frame))
+        };
+        let keys = Modifiers::default();
+
+        let at = on_clip(&mut studio, 15.);
+        studio.click(at, keys);
+        let over = on_clip(&mut studio, 28.);
+        studio.move_to(over, false);
+        studio
+            .app
+            .screenshot(&format!("1-handles-and-narrow-clips-{name}"));
+
+        let end = on_clip(&mut studio, 18.98) - point(px(4.), px(0.));
+        studio.press(end);
+        studio.move_to(end - point(px(60.), px(0.)), true);
+        studio.wait_for_lanes();
+        studio.app.screenshot(&format!("2-trim-end-{name}"));
+        studio.key("escape");
+        studio.release(end);
+
+        let start = on_clip(&mut studio, 25.98) + point(px(5.), px(0.));
+        studio.press(start);
+        studio.move_to(start + point(px(70.), px(0.)), true);
+        studio.wait_for_lanes();
+        studio.app.screenshot(&format!("3-trim-start-{name}"));
+        studio.key("escape");
+        studio.release(start);
+
+        let from = on_clip(&mut studio, 35.);
+        studio.press(from);
+        let to = on_clip(&mut studio, 21.);
+        studio.move_to(to, true);
+        studio.wait_for_lanes();
+        studio.app.screenshot(&format!("4-move-{name}"));
+        studio.key("escape");
+        studio.release(to);
+
+        let at = on_clip(&mut studio, 15.);
+        studio.right_click(at);
+        for key in ["down", "down", "right"] {
+            studio.key(key);
+        }
+        studio.app.screenshot(&format!("5-menu-with-speeds-{name}"));
+        studio.key("escape");
+        for _ in 0..4 {
+            let at = on_clip(&mut studio, 1.2);
+            studio.wheel(
+                at,
+                3.,
+                Modifiers {
+                    control: true,
+                    ..keys
+                },
+            );
+        }
+        let at = on_clip(&mut studio, 1.25);
+        studio.click(at, keys);
+        studio.wait_for_lanes();
+        studio.app.screenshot(&format!("6-closer-{name}"));
+        studio.key("ctrl-s");
+        studio.end();
+
+        recording.set("cursor_in_video", true.into());
+        let agent = recording.agent();
+        let mut studio = Studio::start(&recording, mode, 1100., 720.);
+        studio.wait_for_picture();
+        studio.wait_for_lanes();
+        let at = on_clip(&mut studio, 30.);
+        studio.right_click(at);
+        studio
+            .app
+            .screenshot(&format!("7-read-only-menu-smallest-{name}"));
+        studio.end();
+        drop(agent);
+    }
+}

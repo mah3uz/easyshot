@@ -201,6 +201,32 @@ impl Studio {
         self.session(|s, cx| s.apply(&Batch::new(ops), cx)).unwrap();
     }
 
+    pub fn right_click(&mut self, position: Point<Pixels>) {
+        self.move_to(position, false);
+        let button = MouseButton::Right;
+        self.send(PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position,
+            modifiers: Default::default(),
+            click_count: 1,
+            first_mouse: false,
+        }));
+        self.send(PlatformInput::MouseUp(MouseUpEvent {
+            button,
+            position,
+            modifiers: Default::default(),
+            click_count: 1,
+        }));
+    }
+
+    pub fn hold(&mut self, position: Point<Pixels>, modifiers: Modifiers) {
+        self.send(PlatformInput::MouseMove(MouseMoveEvent {
+            position,
+            pressed_button: Some(MouseButton::Left),
+            modifiers,
+        }));
+    }
+
     pub fn press(&mut self, position: Point<Pixels>) {
         self.send(PlatformInput::MouseDown(MouseDownEvent {
             button: MouseButton::Left,

@@ -10,6 +10,7 @@ use crate::window::{Canvas, CanvasEvent};
 use crate::{Changes, StudioEvent, StudioSession};
 use es_engine::player::{Output, Player, PlayerError, Records, Seek, Shown, State};
 use es_model::studio::{EditDocument, FrameRate, Ticks};
+use es_studio::TimeMap;
 use futures::FutureExt;
 use futures::future::Shared;
 use gpui::{
@@ -204,6 +205,8 @@ impl Playback {
         };
         self.fit(cx);
         if let Some(player) = &self.player {
+            // The player tells its own later, and a seek past the old end must not wait for it.
+            self.state.length = TimeMap::new(&document).frames();
             player.set_document(document, records);
         }
     }

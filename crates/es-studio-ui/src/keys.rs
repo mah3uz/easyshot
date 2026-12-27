@@ -37,6 +37,9 @@ pub enum Command {
     Fit,
     NextClip,
     PreviousClip,
+    MoveClipEarlier,
+    MoveClipLater,
+    ClipMenu,
 }
 
 impl Command {
@@ -54,13 +57,19 @@ impl Command {
                 | Self::ZoomOut
                 | Self::NextClip
                 | Self::PreviousClip
+                | Self::MoveClipEarlier
+                | Self::MoveClipLater
         )
     }
 
     fn context(self) -> &'static str {
         match self {
             Self::PreviousFrame | Self::NextFrame => NOT_ON_A_CHOICE,
-            Self::NextClip | Self::PreviousClip => CLIPS,
+            Self::NextClip
+            | Self::PreviousClip
+            | Self::MoveClipEarlier
+            | Self::MoveClipLater
+            | Self::ClipMenu => CLIPS,
             _ => CONTEXT,
         }
     }
@@ -94,6 +103,8 @@ pub fn command_for(id: &str) -> Option<Command> {
         "video-zoom-in" => Command::ZoomIn,
         "video-zoom-out" => Command::ZoomOut,
         "video-fit" => Command::Fit,
+        "video-move-earlier" => Command::MoveClipEarlier,
+        "video-move-later" => Command::MoveClipLater,
         _ => return None,
     })
 }
@@ -105,6 +116,8 @@ pub const EXTRAS: &[(&str, Command)] = &[
     ("escape", Command::StepBack),
     ("tab", Command::NextClip),
     ("shift-tab", Command::PreviousClip),
+    ("menu", Command::ClipMenu),
+    ("shift-f10", Command::ClipMenu),
 ];
 
 pub fn bindings(overrides: &BTreeMap<String, String>) -> Vec<(String, Command)> {
@@ -157,6 +170,9 @@ impl StudioWindow {
                 return true;
             }
             return false;
+        }
+        if self.timeline().read(cx).keeps_keys(command) {
+            return true;
         }
         let repeat = self.held.replace(command) == Some(command);
         if !repeat || command.repeats() {

@@ -13,7 +13,8 @@ asks when that fails, and waits for the player's threads off the UI thread.
 `layout`, which know nothing of drawing. The lanes and the playhead over them are two views, so
 playing redraws only the playhead, and only what is in view is laid out. Pictures and waveforms are
 made off the UI thread, into the project's `cache` folder; one that cannot be made leaves the clip
-plain.
+plain. Pressing a clip starts a gesture, which becomes a trim or a move after 4 px and otherwise is
+a click. A trim edits the document as it goes, as one step; a move edits it when it is dropped.
 
 `StudioSession::open` reads the project and takes its lock off the UI thread. Edits are saved two
 seconds after the last one, by one job at a time that holds the project file while it runs. A file

@@ -1,4 +1,5 @@
 use super::scale::Scale;
+use super::trim::Edge;
 use es_media::{Peak, Peaks};
 use es_model::studio::{EditDocument, FrameRate, Ticks};
 use es_studio::{MappedClip, TimeMap};
@@ -6,6 +7,9 @@ use std::ops::Range;
 
 pub const BAR_PITCH: f64 = 3.;
 const NARROWEST_WITH_PICTURES: f64 = 14.;
+const HANDLE: f64 = 8.;
+const NARROWEST_HANDLE: f64 = 3.;
+const ROOM_TO_SELECT: f64 = 10.;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tile {
@@ -31,6 +35,23 @@ pub fn edges(scale: &Scale, clip: &MappedClip) -> (f64, f64) {
     (scale.x(start as f64), scale.x(end as f64))
 }
 
+pub fn handle(width: f64) -> f64 {
+    let room = ((width - ROOM_TO_SELECT) / 2.).min(HANDLE);
+    if room < NARROWEST_HANDLE { 0. } else { room }
+}
+
+pub fn grip(scale: &Scale, clip: &MappedClip, x: f64) -> Option<Edge> {
+    let (left, right) = edges(scale, clip);
+    let handle = handle(right - left);
+    if x < left + handle {
+        Some(Edge::Start)
+    } else if x > right - handle {
+        Some(Edge::End)
+    } else {
+        None
+    }
+}
+
 pub fn visible<'a>(map: &'a TimeMap, scale: &Scale) -> &'a [MappedClip] {
     let clips = map.clips();
     let Range { start, end } = scale.visible();
@@ -39,7 +60,7 @@ pub fn visible<'a>(map: &'a TimeMap, scale: &Scale) -> &'a [MappedClip] {
     &clips[first..last.max(first)]
 }
 
-fn a_frame(fps: FrameRate, clip: &MappedClip) -> f64 {
+pub fn a_frame(fps: FrameRate, clip: &MappedClip) -> f64 {
     Ticks::PER_SECOND as f64 / fps.as_f64() * f64::from(clip.speed.percent()) / 100.
 }
 
@@ -137,22 +158,30 @@ pub fn cuts(doc: &EditDocument, map: &TimeMap) -> Vec<Cut> {
     cuts
 }
 
-/// The same picture where it is still there, otherwise the place it was cut from.
-pub fn after_delete(before: &TimeMap, after: &TimeMap, frame: i64) -> i64 {
+/// Where the picture at a frame is after an edit, or the nearest place that is left.
+pub fn same_picture(before: &TimeMap, after: &TimeMap, frame: i64) -> i64 {
     let last = (after.frames() - 1).max(0);
     let Some((index, clip)) = before.clip_at(frame) else {
         return frame.min(last);
     };
     let place = |of: &MappedClip| after.clips().iter().find(|c| c.id == of.id);
     if let Some(kept) = place(clip) {
-        return kept.first_frame + (frame - clip.first_frame).min(kept.frames - 1);
+        let Some((_, time)) = before.source_at(frame) else {
+            return kept.first_frame;
+        };
+        let mut frames = after.frames_of(time);
+        return match frames.find(|f| kept.output().contains(f)) {
+            Some(same) => same,
+            None if time.at < kept.span.start => kept.first_frame,
+            None => kept.output().end - 1,
+        };
     }
     let next = before.clips()[index..].iter().find_map(place);
     next.map_or(last, |next| next.first_frame)
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use es_model::studio::{Clip, Source, SourceId, SourceKind, SourceSpan, Speed};
     use std::cell::Cell;
@@ -160,7 +189,7 @@ mod tests {
 
     const SECOND: i64 = Ticks::PER_SECOND;
 
-    fn document(clips: &[(i64, i64, u32)]) -> EditDocument {
+    pub fn document(clips: &[(i64, i64, u32)]) -> EditDocument {
         let mut doc = EditDocument::default();
         let source: SourceId = doc.next_id.mint();
         doc.sources.push(Source {
@@ -305,6 +334,25 @@ mod tests {
     }
 
     #[test]
+    fn handles_leave_room_to_select_a_narrow_clip() {
+        let doc = document(&[(0, 100, 100), (100, 101, 100)]);
+        let map = TimeMap::new(&doc);
+        for per_frame in [0.4, 0.6, 1., 4.] {
+            let mut scale = view(&map, per_frame);
+            scale.pan(1e9);
+            let clip = &map.clips()[1];
+            let (left, right) = edges(&scale, clip);
+            let at = |x| grip(&scale, clip, x);
+            assert_eq!(at((left + right) / 2.), None);
+            let is_wide = right - left >= 16.;
+            assert_eq!(at(left + 1.), is_wide.then_some(Edge::Start));
+            assert_eq!(at(right - 1.), is_wide.then_some(Edge::End));
+            let handle = handle(right - left);
+            assert!(handle <= 8. && right - left - 2. * handle >= 10.);
+        }
+    }
+
+    #[test]
     fn a_split_leaves_no_mark_and_a_cut_does() {
         let doc = document(&[(0, 10, 100), (10, 20, 100), (25, 1000, 100)]);
         let map = TimeMap::new(&doc);
@@ -332,10 +380,19 @@ mod tests {
             });
             TimeMap::new(&doc)
         };
-        assert_eq!(after_delete(&before, &without(&[1]), 450), 300);
-        assert_eq!(after_delete(&before, &without(&[1]), 100), 100);
-        assert_eq!(after_delete(&before, &without(&[1]), 700), 400);
-        assert_eq!(after_delete(&before, &without(&[2]), 700), 599);
-        assert_eq!(after_delete(&before, &without(&[0, 1, 2]), 700), 0);
+        assert_eq!(same_picture(&before, &without(&[1]), 450), 300);
+        assert_eq!(same_picture(&before, &without(&[1]), 100), 100);
+        assert_eq!(same_picture(&before, &without(&[1]), 700), 400);
+        assert_eq!(same_picture(&before, &without(&[2]), 700), 599);
+        assert_eq!(same_picture(&before, &without(&[0, 1, 2]), 700), 0);
+
+        let mut trimmed = doc.clone();
+        trimmed.clips[1].span.start = Ticks(24 * SECOND);
+        trimmed.clips[1].span.end = Ticks(28 * SECOND);
+        let trimmed = TimeMap::new(&trimmed);
+        assert_eq!(same_picture(&before, &trimmed, 450), 330, "still there");
+        assert_eq!(same_picture(&before, &trimmed, 330), 300, "cut off before");
+        assert_eq!(same_picture(&before, &trimmed, 590), 419, "cut off after");
+        assert_eq!(same_picture(&before, &trimmed, 610), 430, "in the next");
     }
 }

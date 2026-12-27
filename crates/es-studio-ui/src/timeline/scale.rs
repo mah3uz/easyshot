@@ -19,6 +19,14 @@ pub struct Scale {
     /// Pixels a frame; `None` keeps the whole video in view.
     zoom: Option<f64>,
     scroll: f64,
+    held: Option<Held>,
+}
+
+/// While an edge is dragged the view neither fits itself again nor stops at the ends of the video.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Held {
+    per_frame: f64,
+    scroll: f64,
 }
 
 impl Scale {
@@ -43,6 +51,9 @@ impl Scale {
     }
 
     pub fn per_frame(&self) -> f64 {
+        if let Some(held) = self.held {
+            return held.per_frame;
+        }
         let least = self.least();
         self.zoom.map_or(least, |z| z.clamp(least, self.most()))
     }
@@ -60,6 +71,9 @@ impl Scale {
     }
 
     pub fn scroll(&self) -> f64 {
+        if let Some(held) = self.held {
+            return held.scroll;
+        }
         self.scroll.clamp(0., self.furthest())
     }
 
@@ -83,6 +97,34 @@ impl Scale {
 
     pub fn shows(&self, frame: i64) -> bool {
         (0. ..=self.width).contains(&self.x(frame as f64))
+    }
+
+    pub fn shifted(&self, by: f64) -> Scale {
+        let held = Held {
+            per_frame: self.per_frame(),
+            scroll: self.scroll() - by,
+        };
+        Scale {
+            held: Some(held),
+            ..*self
+        }
+    }
+
+    pub fn hold_as(&mut self, other: &Scale) {
+        self.held = other.shifted(0.).held;
+    }
+
+    pub fn let_go(&mut self) {
+        self.held = None;
+    }
+
+    pub fn let_go_here(&mut self) {
+        if let Some(held) = self.held.take()
+            && !self.is_fitted()
+        {
+            self.scroll = held.scroll;
+            self.scroll = self.scroll();
+        }
     }
 
     pub fn pan(&mut self, by: f64) {
@@ -129,11 +171,14 @@ impl Scale {
     }
 
     pub fn snapped(&self, x: f64, to: impl IntoIterator<Item = i64>) -> i64 {
+        self.caught(x, to).unwrap_or_else(|| self.nearest_frame(x))
+    }
+
+    pub fn caught(&self, x: f64, to: impl IntoIterator<Item = i64>) -> Option<i64> {
         let away = |frame: &i64| (self.x(*frame as f64) - x).abs();
         to.into_iter()
             .filter(|frame| away(frame) <= SNAP)
             .min_by(|a, b| away(a).total_cmp(&away(b)))
-            .unwrap_or_else(|| self.nearest_frame(x))
     }
 }
 
@@ -284,6 +329,31 @@ mod tests {
         assert!(view.x(100.) <= 1000.);
         view.set_frames(10_000);
         assert_eq!(view, before);
+    }
+
+    #[test]
+    fn a_held_view_keeps_its_scale_and_goes_past_the_ends() {
+        let mut view = scale(1000., 3000);
+        let fitted = view;
+        view.hold_as(&fitted.shifted(50.));
+        view.set_frames(1500);
+        assert_eq!(view.x(0.), fitted.x(0.) + 50.);
+        assert_eq!(view.per_frame(), fitted.per_frame());
+        view.let_go_here();
+        assert!(view.is_fitted());
+        assert!((view.x(1500.) - fitted.x(3000.)).abs() < 1e-6);
+
+        let mut view = scale(1000., 10_000);
+        view.zoom_to(2., 0.);
+        view.pan(300.);
+        let before = view;
+        view.hold_as(&before.shifted(-40.));
+        let held = view.x(500.);
+        let mut cancelled = view;
+        cancelled.let_go();
+        assert_eq!(cancelled, before);
+        view.let_go_here();
+        assert_eq!(view.x(500.), held, "it stays where it was left");
     }
 
     #[test]

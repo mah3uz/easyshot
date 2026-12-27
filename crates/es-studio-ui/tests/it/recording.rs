@@ -48,10 +48,18 @@ impl Recording {
     }
 
     pub fn set_tracks(&self, roles: &[&str]) {
+        self.set("audio_tracks", roles.into());
+    }
+
+    pub fn keep_cursor_apart(&self) {
+        self.set("cursor_in_video", false.into());
+    }
+
+    pub fn set(&self, field: &str, value: serde_json::Value) {
         let path = self.dir.join("capture.json");
         let text = fs::read_to_string(&path).unwrap();
         let mut capture: serde_json::Value = serde_json::from_str(&text).unwrap();
-        capture["audio_tracks"] = roles.into();
+        capture[field] = value;
         fs::write(path, capture.to_string()).unwrap();
     }
 

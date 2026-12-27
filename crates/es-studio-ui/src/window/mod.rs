@@ -183,6 +183,11 @@ impl StudioWindow {
             Command::Fit => timeline.update(cx, |t, cx| t.fit(cx)),
             Command::NextClip => timeline.update(cx, |t, cx| t.go_to_clip(1, window, cx)),
             Command::PreviousClip => timeline.update(cx, |t, cx| t.go_to_clip(-1, window, cx)),
+            Command::MoveClipEarlier => timeline.update(cx, |t, cx| t.move_clip(-1, cx)),
+            Command::MoveClipLater => timeline.update(cx, |t, cx| t.move_clip(1, cx)),
+            Command::ClipMenu => {
+                timeline.update(cx, |t, cx| t.open_menu_with_a_key(window, cx));
+            }
         }
     }
 

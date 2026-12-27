@@ -17,27 +17,27 @@ macro_rules! needs_gpu {
     };
 }
 
-const NONE: Modifiers = Modifiers {
+pub const NONE: Modifiers = Modifiers {
     control: false,
     alt: false,
     shift: false,
     platform: false,
     function: false,
 };
-const CTRL: Modifiers = Modifiers {
+pub const CTRL: Modifiers = Modifiers {
     control: true,
     ..NONE
 };
-const ALT: Modifiers = Modifiers { alt: true, ..NONE };
+pub const ALT: Modifiers = Modifiers { alt: true, ..NONE };
 
-fn long(seconds: u32) -> Recording {
+pub fn long(seconds: u32) -> Recording {
     let video = format!("testsrc2=s=160x90:r=30:d={seconds}");
     let sound = format!("sine=d={seconds}");
     let inputs = ["-f", "lavfi", "-i", &video, "-f", "lavfi", "-i", &sound];
     Recording::made_of("demo.easyshot", &[&inputs[..], &["-g", "30"]].concat())
 }
 
-fn split(frame: i64, fps: i64) -> Op {
+pub fn split(frame: i64, fps: i64) -> Op {
     Split {
         output_at: Some(Ticks(frame * Ticks::PER_SECOND / fps)),
         ..Split::default()
@@ -51,15 +51,15 @@ fn starts(studio: &mut Studio) -> Vec<i64> {
     map.clips().iter().map(|c| c.first_frame).collect()
 }
 
-fn ids(studio: &mut Studio) -> Vec<ClipId> {
+pub fn ids(studio: &mut Studio) -> Vec<ClipId> {
     studio.session(|s, _| s.document().unwrap().clips.iter().map(|c| c.id).collect())
 }
 
-fn selected(studio: &mut Studio) -> Vec<Item> {
+pub fn selected(studio: &mut Studio) -> Vec<Item> {
     studio.session(|s, _| s.selection().iter().copied().collect())
 }
 
-fn frame(studio: &mut Studio) -> i64 {
+pub fn frame(studio: &mut Studio) -> i64 {
     studio.playback(|p, _| p.frame())
 }
 
@@ -67,16 +67,16 @@ fn on_ruler(studio: &mut Studio, frame: i64) -> Point<Pixels> {
     studio.timeline(|t, _| t.place(frame))
 }
 
-fn on_clip(studio: &mut Studio, frame: i64) -> Point<Pixels> {
+pub fn on_clip(studio: &mut Studio, frame: i64) -> Point<Pixels> {
     studio.timeline(|t, _| t.clip_place(frame))
 }
 
-fn seek(studio: &mut Studio, frame: i64) {
+pub fn seek(studio: &mut Studio, frame: i64) {
     let at = on_ruler(studio, frame);
     studio.click(at, ALT);
 }
 
-fn beside(at: Point<Pixels>, by: f32) -> Point<Pixels> {
+pub fn beside(at: Point<Pixels>, by: f32) -> Point<Pixels> {
     at + point(px(by), px(0.))
 }
 

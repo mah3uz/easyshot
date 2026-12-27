@@ -118,3 +118,24 @@ studio-step-delete = { $clips ->
 studio-split-too-short = Too close to the end of a clip. A clip is at least { $seconds } seconds long.
 studio-split-already = A clip already starts here.
 studio-split-outside = There is no clip here to split.
+studio-step-trim = Trim Clip
+studio-step-move = { $clips ->
+    [one] Move Clip
+   *[other] Move { $clips } Clips
+}
+studio-step-speed = Change Speed
+studio-step-mute = Mute When Sped Up
+studio-step-unmute = Unmute When Sped Up
+studio-step-hide-cursor = Hide Cursor
+studio-step-show-cursor = Show Cursor
+studio-speed-too-short = Too short for this speed. A clip is at least { $seconds } seconds long.
+studio-trimmed-a11y = { $change }, now { $length } long
+studio-cursor-hidden = Cursor hidden
+
+## A clip's menu
+studio-menu-split-here = Split Here
+studio-menu-split-playhead = Split at Playhead
+studio-menu-speed = Speed
+studio-menu-mute = Mute When Sped Up
+studio-menu-hide-cursor = Hide Cursor
+studio-menu-cursor-in-video = Hide Cursor (it is part of the video)

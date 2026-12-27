@@ -65,9 +65,14 @@ pub enum EditError {
     Refused(#[from] ApplyError),
 }
 
+struct Drag {
+    id: String,
+    before: Editor,
+}
+
 struct Editing {
     editor: Editor,
-    drag: Option<String>,
+    drag: Option<Drag>,
     drags: u64,
     disk: Disk,
 }
@@ -233,16 +238,17 @@ impl StudioSession {
         let editing = self.editable()?;
         let mut batch = batch.clone();
         let answer = if let Some(drag) = &editing.drag {
-            batch.client_id = Some(drag.clone());
+            batch.client_id = Some(drag.id.clone());
             batch.base_rev = Some(editing.editor.document().rev);
             editing.editor.replace_last(&batch)?
         } else {
-            let drag = format!("drag-{}", editing.drags);
-            batch.client_id = Some(drag.clone());
+            let id = format!("drag-{}", editing.drags);
+            batch.client_id = Some(id.clone());
             batch.base_rev = None;
+            let before = editing.editor.clone();
             let answer = editing.editor.apply(&batch)?;
             editing.drags += 1;
-            editing.drag = Some(drag);
+            editing.drag = Some(Drag { id, before });
             answer
         };
         self.changed(cx);
@@ -253,6 +259,18 @@ impl StudioSession {
         if let Some(editing) = &mut self.editing {
             editing.drag = None;
         }
+    }
+
+    pub fn cancel_drag(&mut self, cx: &mut Context<Self>) {
+        let Ok(editing) = self.editable() else {
+            return;
+        };
+        let Some(Drag { mut before, .. }) = editing.drag.take() else {
+            return;
+        };
+        before.replaces(editing.editor.document());
+        editing.editor = before;
+        self.changed(cx);
     }
 
     pub fn undo(&mut self, cx: &mut Context<Self>) -> Option<StepInfo> {

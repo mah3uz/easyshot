@@ -1,11 +1,16 @@
+mod arrange;
 mod edit;
+mod gesture;
 mod lanes;
 mod layout;
 mod media;
+mod menu;
+mod pieces;
 mod playhead;
 mod rows;
 mod ruler;
 mod scale;
+mod trim;
 
 pub use edit::Tool;
 pub use lanes::Drawn;
@@ -19,6 +24,7 @@ use es_ui::a11y::{Accessible, Role};
 use es_ui::components::Tip;
 use es_ui::theme::tokens;
 use es_ui::tokens::{Tokens, Typeset};
+use gesture::Gesture;
 use gpui::{
     AppContext, Bounds, Context, CursorStyle, Entity, FocusHandle, InteractiveElement, IntoElement,
     Modifiers, MouseMoveEvent, ParentElement, Pixels, Point, Render, ScrollEvent, SharedString,
@@ -27,6 +33,7 @@ use gpui::{
 };
 use gpui_component::Icon;
 use lanes::Lanes;
+use menu::ClipMenu;
 use playhead::Playhead;
 use rows::{RULER, Row};
 use scale::Scale;
@@ -52,6 +59,10 @@ pub struct Timeline {
     snaps: bool,
     pointer: Option<(Pixels, Modifiers)>,
     seeking: bool,
+    gesture: Option<Gesture>,
+    held: Option<(Pixels, Modifiers)>,
+    pulling: Option<Task<()>>,
+    menu: Option<ClipMenu>,
     focus: FocusHandle,
     current: Option<ClipId>,
     refused: Option<SharedString>,
@@ -92,6 +103,10 @@ impl Timeline {
             snaps: true,
             pointer: None,
             seeking: false,
+            gesture: None,
+            held: None,
+            pulling: None,
+            menu: None,
             focus: cx.focus_handle().tab_stop(true),
             current: None,
             refused: None,
@@ -172,7 +187,8 @@ impl Timeline {
         }
         // A view that was moved away from the playhead stays there until playing starts again.
         let follows = started || !is_playing || self.scale.shows(before);
-        if follows && !self.seeking && !self.scale.shows(frame) {
+        let is_held = self.seeking || self.gesture.is_some();
+        if follows && !is_held && !self.scale.shows(frame) {
             self.scale.bring(frame);
             self.redraw(cx);
         }
@@ -225,6 +241,9 @@ impl Timeline {
     }
 
     fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        if self.is_dragging() {
+            return;
+        }
         let by = event.delta.pixel_delta(LINE);
         if event.modifiers.control {
             let x = f64::from(event.position.x - self.room.left());
@@ -358,5 +377,6 @@ impl Render for Timeline {
             .flex()
             .when(!rows.is_empty(), |d| d.child(names))
             .child(lanes)
+            .children(self.menu())
     }
 }

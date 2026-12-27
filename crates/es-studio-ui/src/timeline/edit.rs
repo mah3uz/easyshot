@@ -1,4 +1,4 @@
-use super::layout::after_delete;
+use super::layout::same_picture;
 use super::{Timeline, layout};
 use crate::strings::fl;
 use crate::{EditError, Item};
@@ -50,21 +50,24 @@ impl Timeline {
     }
 
     fn along(&self, x: Pixels) -> f64 {
-        f64::from(x - self.room.left()).clamp(0., self.scale.width())
+        self.across(x).clamp(0., self.scale.width())
+    }
+
+    pub(super) fn is_snapping(&self, keys: Modifiers) -> bool {
+        self.snaps && !keys.alt
     }
 
     /// Not to the edges of clips, where there is nothing to split.
     pub(super) fn split_place(&self, x: Pixels, keys: Modifiers) -> i64 {
-        let snaps = self.snaps && !keys.alt;
-        let targets = snaps.then_some(self.frame);
+        let targets = self.is_snapping(keys).then_some(self.frame);
         self.scale.snapped(self.along(x), targets)
     }
 
     pub(super) fn seek_to(&mut self, x: Pixels, keys: Modifiers, cx: &mut Context<Self>) {
         self.seeking = true;
         let edges = self.map.clips().iter().map(|c| c.first_frame);
-        let snaps = self.snaps && !keys.alt;
-        let targets = edges.filter(|_| snaps);
+        let is_snapping = self.is_snapping(keys);
+        let targets = edges.filter(|_| is_snapping);
         let frame = self.scale.snapped(self.along(x), targets);
         self.playback.update(cx, |p, cx| p.drag_to(frame, cx));
     }
@@ -82,7 +85,7 @@ impl Timeline {
         self.seeking
     }
 
-    fn refuse(&mut self, why: SharedString, cx: &mut Context<Self>) {
+    pub(super) fn refuse(&mut self, why: SharedString, cx: &mut Context<Self>) {
         self.refused = Some(why);
         self.forgetting = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(REFUSAL_STAYS).await;
@@ -131,36 +134,50 @@ impl Timeline {
     }
 
     pub(crate) fn delete_selected(&mut self, cx: &mut Context<Self>) {
-        let session = self.session.read(cx);
-        let clips: Vec<ClipId> = session.selection().iter().filter_map(clip).collect();
-        if clips.is_empty() {
-            return;
-        }
+        let clips = self.selected_clips(cx);
         let ops = clips
             .iter()
             .map(|id| Op::from(DeleteClip { id: (*id).into() }));
+        let before = self.map.clone();
+        let label = fl!("studio-step-delete", clips = clips.len());
+        if let Err(error) = self.edit(label, ops.collect(), cx) {
+            self.refuse(error.to_string().into(), cx);
+            return;
+        }
+        let after = self.document_map(cx);
+        self.current = self.current.map(|id| next_kept(&before, &after, id));
+    }
+
+    pub(super) fn document_map(&self, cx: &gpui::App) -> TimeMap {
+        let document = self.session.read(cx).document();
+        document.map_or_else(|| self.map.clone(), |doc| TimeMap::new(doc))
+    }
+
+    pub(super) fn edit(
+        &mut self,
+        label: String,
+        ops: Vec<Op>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), EditError> {
+        if ops.is_empty() || !self.can_edit(cx) {
+            return Ok(());
+        }
         let batch = Batch {
-            label: Some(fl!("studio-step-delete", clips = clips.len())),
+            label: Some(label),
             ..Batch::new(ops)
         };
-        let before = self.map.clone();
         let frame = self.playback.read(cx).frame();
-        if self
-            .session
-            .update(cx, |s, cx| s.apply(&batch, cx))
-            .is_err()
-        {
-            return;
-        }
-        let Some(after) = self.session.read(cx).document().map(|d| TimeMap::new(d)) else {
-            return;
-        };
-        self.current = self.current.map(|id| next_kept(&before, &after, id));
-        let to = after_delete(&before, &after, frame);
+        self.refused = None;
+        self.session.update(cx, |s, cx| s.apply(&batch, cx))?;
+        let after = self.document_map(cx);
+        let to = same_picture(&self.map, &after, frame);
         if to != frame && after.frames() > 0 {
-            self.playback
-                .update(cx, |p, cx| p.seek(to, Seek::Exact, cx));
+            let playback = self.playback.clone();
+            // After the player has been told of the edit.
+            cx.defer(move |cx| playback.update(cx, |p, cx| p.seek(to, Seek::Exact, cx)));
         }
+        cx.notify();
+        Ok(())
     }
 
     pub(crate) fn select_all(&mut self, cx: &mut Context<Self>) {
@@ -169,6 +186,9 @@ impl Timeline {
     }
 
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
+        if self.cancel_gesture(cx) {
+            return;
+        }
         if self.session.read(cx).selection().is_empty() {
             self.set_tool(Tool::Select, cx);
         } else {
@@ -237,7 +257,7 @@ impl Timeline {
     }
 }
 
-fn clip(item: &Item) -> Option<ClipId> {
+pub(super) fn clip_of(item: &Item) -> Option<ClipId> {
     match item {
         Item::Clip(id) => Some(*id),
         _ => None,

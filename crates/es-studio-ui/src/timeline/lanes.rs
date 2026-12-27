@@ -1,6 +1,10 @@
 use super::Timeline;
-use super::layout::{self, Bar, Cut};
-use super::media::{Media, Picture, later};
+use super::edit::Tool;
+use super::layout::{self, Bar};
+use super::media::{Media, later};
+use super::pieces::{
+    Placed, RADIUS, Shown, badges, handles, marks, over, radius, speed_label, strip, wave,
+};
 use super::rows::{self, Kind, Row};
 use super::ruler;
 use super::scale::{self, Scale};
@@ -9,31 +13,25 @@ use crate::keys::CLIPS;
 use crate::strings::fl;
 use crate::window::clock;
 use es_model::Swatch;
-use es_model::studio::{Clip, ClipId, EditDocument, ItemId, SourceId, SpedAudio, Speed, Ticks};
+use es_model::studio::{ClipId, EditDocument, ItemId, SourceId, SpedAudio, Ticks};
 use es_studio::{MappedClip, TimeMap};
 use es_ui::a11y::{Accessible, Role};
-use es_ui::components::Tip;
 use es_ui::icons::IconName;
 use es_ui::theme::tokens;
-use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
-    AnyElement, Bounds, Context, Corners, Div, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, Stateful, StatefulInteractiveElement, Styled, WeakEntity,
-    Window, canvas, div, fill, point, prelude::FluentBuilder, px, size,
+    Context, Div, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
+    Stateful, StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder,
+    px,
 };
 use gpui_component::Icon;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const RADIUS: Pixels = px(6.);
 const PICTURE_HEIGHT: f32 = 72.;
 const NARROWEST_TILE: f64 = 24.;
 /// How far a clip is laid out past the edge of the view, so that its own edge is not seen there.
 const OUT_OF_VIEW: f64 = 16.;
-const ROOM_FOR_A_BADGE: f64 = 44.;
-const MARK: f64 = 16.;
-const QUIETEST: f64 = 2.;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Drawn {
@@ -52,22 +50,6 @@ pub struct Lanes {
     drawn: Drawn,
 }
 
-struct Shown<'a> {
-    clip: &'a Clip,
-    mapped: &'a MappedClip,
-    left: f64,
-    right: f64,
-    is_selected: bool,
-    colour: Option<Hsla>,
-}
-
-struct Placed {
-    left: f64,
-    right: f64,
-    whole: f64,
-    picture: Picture,
-}
-
 fn clip_label(map: &TimeMap, index: usize, clip: &MappedClip) -> String {
     let time = |frame| clock(map.fps().frame_start(frame));
     let number = index + 1;
@@ -79,11 +61,6 @@ fn clip_label(map: &TimeMap, index: usize, clip: &MappedClip) -> String {
         length = time(clip.frames),
         speed = speed_label(clip.speed)
     )
-}
-
-fn speed_label(speed: Speed) -> String {
-    let times = f64::from(speed.percent()) / 100.;
-    fl!("studio-speed", times = times.to_string())
 }
 
 fn colours(doc: &EditDocument) -> HashMap<SourceId, Hsla> {
@@ -144,7 +121,6 @@ impl Lanes {
 
     fn placed(
         &mut self,
-        scale: &Scale,
         clips: &[Shown],
         row: &Row,
         head: f64,
@@ -159,7 +135,7 @@ impl Lanes {
             };
             let shape = f64::from(source.width) / f64::from(source.height.max(1));
             let whole = (row.height * shape).max(NARROWEST_TILE);
-            let tiles = layout::tiles(scale, self.map.fps(), shown.mapped, whole);
+            let tiles = layout::tiles(shown.scale, self.map.fps(), shown.mapped, whole);
             let tiles = tiles.into_iter().map(|tile| (shown.clip.id, tile, whole));
             wanted.entry(id).or_default().extend(tiles);
         }
@@ -191,7 +167,7 @@ impl Lanes {
         placed
     }
 
-    fn bars(&mut self, scale: &Scale, track: usize, shown: &Shown) -> Vec<Bar> {
+    fn bars(&mut self, track: usize, shown: &Shown) -> Vec<Bar> {
         let doc = &self.document;
         let Some(track) = doc.audio.tracks.get(track) else {
             return Vec::new();
@@ -201,15 +177,16 @@ impl Lanes {
         };
         let later = later(doc, track);
         let read = |level, range| peaks.read(level, range);
-        let bars = layout::bars(scale, self.map.fps(), shown.mapped, later, read);
+        let bars = layout::bars(shown.scale, self.map.fps(), shown.mapped, later, read);
         self.drawn.bars += bars.len();
         bars
     }
 
     fn piece(&self, id: (&'static str, u64), row: &Row, shown: &Shown) -> Stateful<Div> {
         let width = shown.right - shown.left;
-        let timeline = self.timeline.clone();
+        let [press, menu, timeline] = [(); 3].map(|()| self.timeline.clone());
         let clip = shown.clip.id;
+        let has_edges = row.kind == Kind::Clips;
         div()
             .id(id)
             .group("clip")
@@ -219,6 +196,21 @@ impl Lanes {
             .h(px(row.height as f32))
             .rounded(radius(shown))
             .overflow_hidden()
+            .when(shown.is_lifted, |d| {
+                d.top(px(-4.)).opacity(0.95).shadow_lg()
+            })
+            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                let _ = press.update(cx, |timeline, cx| {
+                    timeline.press(clip, has_edges, event.position.x, window, cx);
+                });
+            })
+            .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                cx.stop_propagation();
+                let at = Some((event.position, event.modifiers));
+                let _ = menu.update(cx, |timeline, cx| {
+                    timeline.open_menu(clip, at, window, cx);
+                });
+            })
             .on_click(move |event, window, cx| {
                 let _ = timeline.update(cx, |timeline, cx| {
                     timeline.click_clip(clip, event, window, cx);
@@ -226,138 +218,6 @@ impl Lanes {
                 cx.stop_propagation();
             })
     }
-}
-
-fn radius(shown: &Shown) -> Pixels {
-    RADIUS.min(px((shown.right - shown.left) as f32 / 3.))
-}
-
-fn over(shown: &Shown, t: &Tokens, is_focused: bool) -> Div {
-    let hover = t.hover_fill;
-    let wide = shown.right - shown.left > 6.;
-    let edge = if wide { px(2.) } else { px(1.) };
-    div()
-        .absolute()
-        .inset_0()
-        .rounded(radius(shown))
-        .group_hover("clip", move |s| s.bg(hover))
-        .when(shown.is_selected, |d| {
-            d.border(edge)
-                .border_color(t.accent)
-                .bg(t.accent.opacity(0.22))
-        })
-        .when(is_focused, |d| {
-            d.child(
-                div()
-                    .absolute()
-                    .inset(if shown.is_selected { px(2.) } else { px(0.) })
-                    .rounded(RADIUS - px(2.))
-                    .border(t.metrics.focus_ring)
-                    .border_color(t.text),
-            )
-        })
-}
-
-fn strip(shown: &Shown, placed: Vec<Placed>) -> impl IntoElement {
-    let (left, right) = (shown.left, shown.right);
-    canvas(
-        |_, _, _| {},
-        move |room, (), window, _| {
-            let radius = RADIUS.min(room.size.width / 3.);
-            for tile in placed {
-                let corner = room.origin + point(px((tile.left - left) as f32), px(0.));
-                let whole = Bounds::new(corner, size(px(tile.whole as f32), room.size.height));
-                let end = tile.right.min(right);
-                let seen = size(px((end - tile.left) as f32), room.size.height);
-                let (first, last) = (tile.left <= left, end >= right);
-                let round = |is_edge| if is_edge { radius } else { px(0.) };
-                let corners = Corners {
-                    top_left: round(first),
-                    bottom_left: round(first),
-                    top_right: round(last),
-                    bottom_right: round(last),
-                };
-                let seen = Bounds::new(corner, seen);
-                let _ = window.paint_image(seen, whole, corners, tile.picture.image, 0, false);
-            }
-        },
-    )
-    .absolute()
-    .size_full()
-}
-
-fn badge(shown: &Shown, t: &Tokens) -> Option<impl IntoElement + use<>> {
-    let room = shown.right - shown.left.max(0.);
-    let is_changed = shown.clip.speed_percent != Speed::NORMAL;
-    (is_changed && room >= ROOM_FOR_A_BADGE).then(|| {
-        div()
-            .absolute()
-            .top(px(5.))
-            .left(px((-shown.left).max(0.) as f32 + 5.))
-            .h(px(16.))
-            .px(px(5.))
-            .flex()
-            .items_center()
-            .rounded(px(4.))
-            .bg(t.window.opacity(0.85))
-            .text_color(t.text)
-            .typeset(t.type_scale.value)
-            .text_size(px(10.))
-            .child(speed_label(shown.clip.speed_percent))
-    })
-}
-
-fn wave(bars: Vec<Bar>, left: f64, colour: Hsla) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |room, (), window, _| {
-            let most = f64::from(room.size.height) - 10.;
-            for bar in bars {
-                let tall = px((bar.loudness.sqrt() * most).max(QUIETEST) as f32);
-                let across = px((bar.x - left) as f32);
-                let corner = room.origin + point(across, (room.size.height - tall) / 2.);
-                let quad = fill(Bounds::new(corner, size(px(2.), tall)), colour);
-                window.paint_quad(quad.corner_radii(px(1.)));
-            }
-        },
-    )
-    .absolute()
-    .size_full()
-}
-
-fn marks(cuts: Vec<Cut>, scale: &Scale, row: &Row, end: i64, t: &Tokens) -> Vec<AnyElement> {
-    let mut before = f64::NEG_INFINITY;
-    let mut marks = Vec::new();
-    for cut in cuts {
-        let x = scale.x(cut.frame as f64);
-        let left = match cut.frame {
-            0 => x + 4.,
-            frame if frame == end => x - MARK - 5.,
-            _ => x - MARK / 2.,
-        };
-        if left < before + MARK + 4. || left < -MARK || left > scale.width() {
-            continue;
-        }
-        before = left;
-        let words = fl!("studio-cut-out", length = clock(cut.removed));
-        let mark = div()
-            .id(("cut", cut.frame as u64))
-            .accessible(Role::Label, words.clone())
-            .absolute()
-            .left(px(left as f32))
-            .top(px((row.top + row.height - MARK - 5.) as f32))
-            .size(px(MARK as f32))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .bg(t.window.opacity(0.85))
-            .text_color(t.text)
-            .tip(words)
-            .child(Icon::new(IconName::Scissors).size(px(10.)));
-        marks.push(mark.into_any_element());
-    }
-    marks
 }
 
 impl Render for Lanes {
@@ -387,18 +247,32 @@ impl Render for Lanes {
         let selection = timeline.session.read(cx).selection().clone();
         let colours = colours(&document);
 
-        let visible = layout::visible(&map, &scale);
-        let first = visible.first().map(|c| c.id);
-        let first = map.clips().iter().position(|c| Some(c.id) == first);
-        let first = first.unwrap_or_default();
-        let clips: Vec<Shown> = document.clips[first..]
-            .iter()
-            .zip(visible)
-            .map(|(clip, mapped)| {
-                let (left, right) = layout::edges(&scale, mapped);
+        let can_edit = timeline.can_edit(cx) && timeline.tool(cx) == Tool::Select;
+        let has_handles = can_edit && timeline.moving().is_none();
+        let (lifted, by) = timeline.lifted().unwrap_or_default();
+        let lifted: HashSet<ClipId> = lifted.iter().copied().collect();
+        let lifted_scale = scale.shifted(by);
+
+        let numbered = |scale: &Scale| {
+            let visible = layout::visible(&map, scale);
+            let first = visible.first().map(|c| c.id);
+            let first = map.clips().iter().position(|c| Some(c.id) == first);
+            (first.unwrap_or_default()..).zip(visible)
+        };
+        let still = numbered(&scale).map(|clip| (clip, &scale, false));
+        let moving = numbered(&lifted_scale).map(|clip| (clip, &lifted_scale, true));
+        let clips: Vec<Shown> = still
+            .chain(moving)
+            .filter(|((_, mapped), _, is_lifted)| lifted.contains(&mapped.id) == *is_lifted)
+            .map(|((number, mapped), scale, is_lifted)| {
+                let clip = &document.clips[number];
+                let (left, right) = layout::edges(scale, mapped);
                 let gap = if right - left > 4. { 1. } else { 0.5 };
                 let left = left.max(-OUT_OF_VIEW);
                 Shown {
+                    scale,
+                    number,
+                    is_lifted,
                     clip,
                     mapped,
                     left,
@@ -423,18 +297,18 @@ impl Render for Lanes {
             let lane = match row.kind {
                 Kind::Clips => {
                     let density = window.scale_factor();
-                    let mut placed = self.placed(&scale, &clips, row, head, density, cx);
-                    let pieces = clips.iter().enumerate().map(|(i, shown)| {
+                    let mut placed = self.placed(&clips, row, head, density, cx);
+                    let pieces = clips.iter().map(|shown| {
                         let id = shown.clip.id;
                         let is_stop = Some(id) == tab_stop;
                         let pictures = placed.remove(&id).unwrap_or_default();
                         self.piece(("clip", id.number()), row, shown)
                             .accessible(
                                 Role::ListBoxOption,
-                                clip_label(&map, first + i, shown.mapped),
+                                clip_label(&map, shown.number, shown.mapped),
                             )
                             .aria_selected(shown.is_selected)
-                            .aria_position_in_set(first + i + 1)
+                            .aria_position_in_set(shown.number + 1)
                             .aria_size_of_set(map.clips().len())
                             .when(is_stop, |d| d.key_context(CLIPS).track_focus(&focus))
                             .bg(t.fill)
@@ -447,8 +321,9 @@ impl Render for Lanes {
                                     .border_b(px(4.))
                                     .border_color(colour)
                             }))
-                            .children(badge(shown, &t))
                             .child(over(shown, &t, is_stop && is_focused))
+                            .child(badges(shown, &t))
+                            .when(has_handles, |d| d.children(handles(shown, &t)))
                     });
                     lane.id("clips")
                         .accessible(Role::ListBox, fl!("studio-clips-a11y"))
@@ -471,7 +346,7 @@ impl Render for Lanes {
                         let bars = if is_off {
                             Vec::new()
                         } else {
-                            self.bars(&scale, track, shown)
+                            self.bars(track, shown)
                         };
                         let colour = shown.colour.unwrap_or(t.text_secondary);
                         let id = ("sound", shown.clip.id.number());
