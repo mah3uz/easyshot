@@ -139,6 +139,7 @@ todo = "warn"
 gpui-pre = { path = "vendor/gpui-pre" }
 gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
 whisper-rs-sys = { path = "vendor/whisper-rs-sys" }
+harfrust = { path = "vendor/harfrust" }
 
 # Full debug info in every GPUI-sized test binary filled hundreds of GB; `--profile dbg` restores it.
 [profile.dev]
