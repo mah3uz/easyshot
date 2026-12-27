@@ -11,6 +11,7 @@ mod pictures;
 #[cfg(test)]
 mod tests;
 mod transcript;
+mod trim;
 
 use super::annotate::{Failure, failed, invalid, missing, read_ops};
 use clap::{Subcommand, ValueEnum};
@@ -146,6 +147,41 @@ pub enum StudioVerb {
         #[arg(long, value_name = "N")]
         base_rev: Option<u64>,
     },
+    /// Cut out um, uh and other filler words
+    RemoveFillers {
+        /// A recording folder
+        project: PathBuf,
+        /// Words to cut instead of the built-in ones, as um,"you know"
+        #[arg(long, value_name = "WORDS", value_delimiter = ',')]
+        list: Option<Vec<String>>,
+        /// Say what would change and write nothing
+        #[arg(long)]
+        dry_run: bool,
+        /// Refuse when the document's rev is another
+        #[arg(long, value_name = "N")]
+        base_rev: Option<u64>,
+    },
+    /// Cut out the parts without sound
+    RemoveSilence {
+        /// A recording folder
+        project: PathBuf,
+        /// Sound under this many dB is silence, -80 to -10
+        #[arg(long, value_name = "DB", default_value = "-35",
+              allow_negative_numbers = true, value_parser = threshold)]
+        threshold: i32,
+        /// The shortest silence to cut, 0.1 to 60 seconds
+        #[arg(long, value_name = "SECONDS", default_value = "0.6", value_parser = shortest)]
+        min: Ticks,
+        /// How much of a silence stays at each side, 0 to 5 seconds
+        #[arg(long, value_name = "SECONDS", default_value = "0.12", value_parser = kept)]
+        keep: Ticks,
+        /// Say what would change and write nothing
+        #[arg(long)]
+        dry_run: bool,
+        /// Refuse when the document's rev is another
+        #[arg(long, value_name = "N")]
+        base_rev: Option<u64>,
+    },
     /// Print the chapters as text for YouTube
     Chapters {
         /// A recording folder
@@ -260,6 +296,24 @@ fn seconds(text: &str) -> Result<Ticks, String> {
         .ok_or_else(|| "a number of seconds, 0 or more".to_owned())
 }
 
+fn threshold(text: &str) -> Result<i32, String> {
+    let db = text.parse().ok().filter(|db| (-80..=-10).contains(db));
+    db.ok_or_else(|| "a whole number of dB from -80 to -10".to_owned())
+}
+
+fn shortest(text: &str) -> Result<Ticks, String> {
+    within(text, 100, 60_000).ok_or_else(|| "from 0.1 to 60 seconds".to_owned())
+}
+
+fn kept(text: &str) -> Result<Ticks, String> {
+    within(text, 0, 5_000).ok_or_else(|| "from 0 to 5 seconds".to_owned())
+}
+
+fn within(text: &str, from: i64, to: i64) -> Option<Ticks> {
+    let range = Ticks::from_millis(from)..=Ticks::from_millis(to);
+    seconds(text).ok().filter(|t| range.contains(t))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StudioCall {
     pub verb: StudioVerb,
@@ -368,6 +422,33 @@ fn perform(host: &Host, call: &StudioCall, err: &mut dyn Write) -> Result<Output
             dry_run,
             base_rev,
         } => cut_words::cut(&absolute(project)?, words, *dry_run, *base_rev),
+        StudioVerb::RemoveFillers {
+            project,
+            list,
+            dry_run,
+            base_rev,
+        } => trim::fillers(
+            host,
+            &absolute(project)?,
+            list.as_deref(),
+            *dry_run,
+            *base_rev,
+        ),
+        StudioVerb::RemoveSilence {
+            project,
+            threshold,
+            min,
+            keep,
+            dry_run,
+            base_rev,
+        } => {
+            let ask = es_studio::Silence {
+                threshold_db: *threshold,
+                min: *min,
+                keep: *keep,
+            };
+            trim::silence(host, &absolute(project)?, &ask, *dry_run, *base_rev)
+        }
         StudioVerb::Chapters { project } => export::chapters(&absolute(project)?),
         StudioVerb::Export {
             project,

@@ -374,3 +374,139 @@ fn a_cancelled_build_keeps_the_old_words() {
     assert!(asked.elapsed() < Duration::from_secs(20));
     assert_eq!(f.texts(false), ["old"]);
 }
+
+impl Fixture {
+    fn sounding(&self, quiet: &[Option<(u32, u32)>]) {
+        let mut command = Command::new("ffmpeg");
+        command.args(["-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i"]);
+        command.arg("testsrc2=s=320x180:r=30:d=4");
+        for quiet in quiet {
+            let tone = match quiet {
+                Some((a, b)) => format!("aevalsrc='sin(880*PI*t)*(lt(t,{a})+gte(t,{b}))':d=4"),
+                None => "sine=d=4".to_owned(),
+            };
+            command.args(["-f", "lavfi", "-i", &tone]);
+        }
+        for i in 0..=quiet.len() {
+            command.args(["-map", &i.to_string()]);
+        }
+        command.args(["-pix_fmt", "yuv420p", "-c:a", "pcm_s16le"]);
+        let made = command.arg(self.dir.join("screen.mkv")).status().unwrap();
+        assert!(made.success());
+        let capture = RecordingCapture {
+            fps: 30,
+            audio_tracks: [AudioTrack::Mic, AudioTrack::System][..quiet.len()].to_vec(),
+            ..RecordingCapture::default()
+        };
+        es_store::recording::write(&self.dir, &capture).unwrap();
+    }
+
+    fn trim(&self, verb: &str, more: &[&str]) -> (i32, Value) {
+        let dir = self.dir.to_str().unwrap();
+        let args = [&[verb, dir], more].concat();
+        let (code, reply, _) = self.ask(&self.teller(false, ""), &args);
+        (code, reply)
+    }
+}
+
+#[test]
+fn silence_is_cut_where_it_is_heard_in_one_step() {
+    let f = Fixture::new();
+    f.sounding(&[Some((1, 3))]);
+    f.change(|doc| {
+        doc.sources[0].offsets.mic = ms(200);
+        doc.clips[0].speed_percent = es_model::studio::Speed::from_percent(200).unwrap();
+    });
+    let before = fs::read(f.dir.join("edit.json")).unwrap();
+    let (code, dry) = f.trim("remove-silence", &["--dry-run"]);
+    assert_eq!(code, 0, "{dry}");
+    assert_eq!(fs::read(f.dir.join("edit.json")).unwrap(), before);
+    // The tone stops at 1.2 and starts at 3.2 of the source; 0.12 stays at each side.
+    let cut = &dry["cuts"][0];
+    let near = |field: &str, to: f64| (cut[field].as_f64().unwrap() - to).abs() < 0.07;
+    assert!(
+        near("source_start", 1.32) && near("source_end", 3.08),
+        "{dry}"
+    );
+    assert!(near("start", 0.66) && near("end", 1.54), "{dry}");
+    assert_eq!(dry["cuts"].as_array().unwrap().len(), 1);
+    assert_eq!(dry["length_before"], 2.0);
+
+    let (code, stale) = f.trim("remove-silence", &["--base-rev", "0"]);
+    assert_ne!(code, 0, "{stale}");
+    let (code, done) = f.trim("remove-silence", &["--base-rev", "1"]);
+    assert_eq!(code, 0, "{done}");
+    assert_eq!(done["length_after"], dry["length_after"]);
+    assert!(done["length_after"].as_f64().unwrap() < 1.2, "{done}");
+
+    let (code, again) = f.trim("remove-silence", &[]);
+    assert_eq!((code, &again["rev"]), (0, &done["rev"]), "{again}");
+    assert_eq!(again["cuts"], json!([]));
+    assert!(again["note"].is_string(), "{again}");
+
+    let (code, undone) = f.run(StudioVerb::Undo {
+        project: f.dir.clone(),
+        steps: 1,
+        base_rev: None,
+    });
+    assert_eq!(code, 0, "{undone}");
+    assert_eq!(f.open().1["length"], 2.0);
+}
+
+#[test]
+fn a_muted_track_does_not_break_a_silence() {
+    let f = Fixture::new();
+    f.sounding(&[Some((1, 3)), None]);
+    let (code, both) = f.trim("remove-silence", &["--dry-run"]);
+    assert_eq!((code, &both["cuts"]), (0, &json!([])), "{both}");
+    assert!(!f.saved());
+    f.change(|doc| doc.audio.tracks[1].mute = true);
+    let (code, one) = f.trim("remove-silence", &["--dry-run"]);
+    assert_eq!(code, 0, "{one}");
+    assert_eq!(one["cuts"].as_array().unwrap().len(), 1, "{one}");
+
+    f.change(|doc| doc.audio.tracks[0].mute = true);
+    let (code, none) = f.trim("remove-silence", &[]);
+    assert_ne!(code, 0, "{none}");
+    let message = none["error"]["message"].as_str().unwrap();
+    assert!(message.contains("no sound"), "{message}");
+}
+
+#[test]
+fn a_video_without_sound_is_an_error_and_limits_are_kept() {
+    let f = Fixture::new();
+    f.sounding(&[]);
+    let (code, none) = f.trim("remove-silence", &[]);
+    assert_ne!(code, 0, "{none}");
+    assert!(!f.saved());
+    let dir = f.dir.to_str().unwrap();
+    for bad in [["--threshold", "-5"], ["--min", "0"], ["--keep", "6"]] {
+        let line = ["easyshot", "agent", "studio", "remove-silence", dir];
+        let parsed = Cli::try_parse_from(line.iter().chain(&bad));
+        assert!(parsed.is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn fillers_are_cut_and_listed_and_a_list_replaces_them() {
+    let f = Fixture::new();
+    f.said(&[("Um,", 100, 300), ("you", 600, 800), ("know", 900, 1100)]);
+    let (code, dry) = f.trim("remove-fillers", &["--dry-run"]);
+    assert_eq!(code, 0, "{dry}");
+    assert_eq!(dry["cuts"][0]["words"], json!(["w_1"]));
+    assert_eq!(dry["cuts"][0]["text"], "Um,");
+    assert!(!f.saved());
+
+    let (code, done) = f.trim("remove-fillers", &["--list", "you know"]);
+    assert_eq!(code, 0, "{done}");
+    assert_eq!(done["cuts"][0]["words"], json!(["w_2", "w_3"]));
+    assert_eq!(f.texts(false), ["Um,"]);
+
+    let mut german = es_project::transcript(&f.dir).unwrap().unwrap();
+    german.sources[0].language = "de".into();
+    f.lock().write_transcript(&german).unwrap();
+    let (code, kept) = f.trim("remove-fillers", &[]);
+    assert_eq!((code, &kept["rev"]), (0, &done["rev"]), "{kept}");
+    let how = kept["note"].as_str().unwrap();
+    assert!(how.contains("--list"), "{how}");
+}

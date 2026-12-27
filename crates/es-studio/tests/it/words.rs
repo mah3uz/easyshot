@@ -156,3 +156,72 @@ fn words_are_placed_with_the_microphones_offset_and_the_clips_speed() {
     let shown = shown(&TimeMap::new(&doc), &words);
     assert_eq!((shown[0].start, shown[0].end), (ms(1000), ms(1250)));
 }
+
+fn transcript(language: &str, said: &str) -> Transcript {
+    let words = said.split(' ').enumerate().map(|(i, text)| TranscriptWord {
+        id: WordId::from_number(i as u64 + 1),
+        text: text.into(),
+        heard: None,
+        start: ms(i as i64 * 400),
+        end: ms(i as i64 * 400 + 300),
+        confidence: 1.0,
+    });
+    Transcript {
+        next_word: Default::default(),
+        sources: vec![SourceTranscript {
+            source: source(),
+            duration: ms(100_000),
+            language: language.into(),
+            model: "m".into(),
+            segments: vec![TranscriptSegment {
+                words: words.collect(),
+            }],
+        }],
+    }
+}
+
+fn found(language: &str, said: &str, list: Option<&[&str]>) -> Vec<String> {
+    let transcript = transcript(language, said);
+    let list: Option<Vec<String>> = list.map(|l| l.iter().map(|&e| e.into()).collect());
+    let found = fillers(&transcript, list.as_deref());
+    let mut ids: Vec<WordId> = found.words.into_iter().collect();
+    ids.sort();
+    let said: Vec<&str> = said.split(' ').collect();
+    ids.iter()
+        .map(|id| said[id.number() as usize - 1].to_owned())
+        .collect()
+}
+
+#[test]
+fn filler_words_are_found_whatever_their_case_punctuation_and_length() {
+    let said = "Um, uh... \"Er\" erm: HMM. umm uhh ehm hmmm ummmm uhm errr";
+    let all: Vec<&str> = said.split(' ').collect();
+    assert_eq!(found("en", said, None), all);
+}
+
+#[test]
+fn words_that_only_look_like_fillers_stay() {
+    let said = "umbrella err her hum uh-huh uh-uh ah he hm m u e summer rum";
+    assert_eq!(found("en", said, None), Vec::<String>::new());
+}
+
+#[test]
+fn another_language_keeps_its_words_until_a_list_is_given() {
+    let said = "er ist um drei da";
+    let german = transcript("de", said);
+    let found_there = fillers(&german, None);
+    assert_eq!(
+        (found_there.words.len(), found_there.other_language),
+        (0, vec![source()])
+    );
+    assert_eq!(found("de", said, Some(&["drei"])), ["drei"]);
+}
+
+#[test]
+fn a_list_replaces_the_built_in_words_and_may_hold_several_in_a_row() {
+    let said = "um you KNOW, you see you, know know";
+    assert_eq!(
+        found("en", said, Some(&["you know"])),
+        ["you", "KNOW,", "you,", "know"]
+    );
+}

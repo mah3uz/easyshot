@@ -5,6 +5,7 @@ mod motion_cursor;
 mod motion_zoom;
 mod ops;
 mod random;
+mod silence;
 mod stretch;
 mod time_map;
 mod words;

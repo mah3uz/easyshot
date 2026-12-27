@@ -47,6 +47,69 @@ pub fn spoken(doc: &EditDocument, transcript: &Transcript) -> Vec<Spoken> {
     all
 }
 
+pub struct Fillers {
+    pub words: HashSet<WordId>,
+    pub other_language: Vec<SourceId>,
+}
+
+pub fn fillers(transcript: &Transcript, list: Option<&[String]>) -> Fillers {
+    let phrases: Option<Vec<Vec<String>>> = list.map(|list| {
+        let tokens = |entry: &String| entry.split_whitespace().map(bare).collect();
+        let phrases = list.iter().map(tokens);
+        phrases.filter(|p: &Vec<String>| !p.is_empty()).collect()
+    });
+    let mut found = Fillers {
+        words: HashSet::new(),
+        other_language: Vec::new(),
+    };
+    for source in &transcript.sources {
+        let said: Vec<(WordId, String)> = source
+            .segments
+            .iter()
+            .flat_map(|s| &s.words)
+            .map(|w| (w.id, bare(&w.text)))
+            .collect();
+        match &phrases {
+            Some(phrases) => {
+                for phrase in phrases {
+                    let here = said.windows(phrase.len());
+                    let here = here.filter(|w| w.iter().map(|(_, t)| t).eq(phrase));
+                    found.words.extend(here.flatten().map(|&(id, _)| id));
+                }
+            }
+            None if source.language.to_lowercase().starts_with("en") => {
+                let here = said.iter().filter(|(_, t)| is_filler(t));
+                found.words.extend(here.map(|&(id, _)| id));
+            }
+            None => found.other_language.push(source.source),
+        }
+    }
+    found
+}
+
+fn bare(word: &str) -> String {
+    let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+    word.to_lowercase()
+}
+
+fn drawn_out(word: &str, letters: &str) -> bool {
+    let mut rest = word;
+    letters.chars().all(|letter| {
+        let shorter = rest.trim_start_matches(letter);
+        let found = shorter.len() < rest.len();
+        rest = shorter;
+        found
+    }) && rest.is_empty()
+}
+
+fn is_filler(word: &str) -> bool {
+    ["um", "uh", "uhm", "erm", "ehm"]
+        .iter()
+        .any(|letters| drawn_out(word, letters))
+        || (drawn_out(word, "er") && word != "err")
+        || (drawn_out(word, "hm") && word.matches('m').count() > 1)
+}
+
 fn holds(clip: &MappedClip, word: &Spoken) -> bool {
     let middle = Ticks((word.start.0 + word.end.0) / 2);
     clip.span.contains(SourceTime {
@@ -127,7 +190,8 @@ pub fn plan_cut(doc: &EditDocument, words: &[Spoken], chosen: &HashSet<WordId>) 
     for clip in map.clips() {
         let here = spans.iter().filter(|s| s.source == clip.span.source);
         let frames = here.filter_map(|s| s.frames_in(clip)).collect();
-        plan.cuts.extend(joined(clip, map.fps(), frames));
+        plan.cuts
+            .extend(joined(clip, map.fps(), frames, &|_| false));
     }
     plan.cuts.reverse();
 
@@ -188,7 +252,12 @@ impl Padded {
     }
 }
 
-fn joined(clip: &MappedClip, fps: FrameRate, mut cuts: Vec<Range<i64>>) -> Vec<Range<i64>> {
+pub(crate) fn joined(
+    clip: &MappedClip,
+    fps: FrameRate,
+    mut cuts: Vec<Range<i64>>,
+    stays: &dyn Fn(Range<i64>) -> bool,
+) -> Vec<Range<i64>> {
     let slowest = i64::from(clip.speed.percent().min(100));
     let shortest = i128::from(MIN_CLIP.0) * i128::from(fps.num()) * 100
         / (i128::from(Ticks::PER_SECOND) * i128::from(fps.den()) * i128::from(slowest));
@@ -196,18 +265,34 @@ fn joined(clip: &MappedClip, fps: FrameRate, mut cuts: Vec<Range<i64>>) -> Vec<R
     cuts.sort_by_key(|c| c.start);
     let mut all: Vec<Range<i64>> = Vec::new();
     for mut cut in cuts {
-        if cut.start - clip.first_frame < shortest {
-            cut.start = clip.first_frame;
+        let from = all.last().map_or(clip.first_frame, |last| last.end);
+        if cut.start - from < shortest {
+            if stays(from..cut.start) {
+                cut.start = from + shortest;
+                if cut.start >= cut.end {
+                    continue;
+                }
+            } else if let Some(last) = all.last_mut() {
+                last.end = last.end.max(cut.end);
+                continue;
+            } else {
+                cut.start = clip.first_frame;
+            }
         }
-        match all.last_mut() {
-            Some(last) if cut.start - last.end < shortest => last.end = last.end.max(cut.end),
-            _ => all.push(cut),
-        }
+        all.push(cut);
     }
+    let end = clip.output().end;
     if let Some(last) = all.last_mut()
-        && clip.output().end - last.end < shortest
+        && end - last.end < shortest
     {
-        last.end = clip.output().end;
+        if stays(last.end..end) {
+            last.end = end - shortest;
+            if last.is_empty() {
+                all.pop();
+            }
+        } else {
+            last.end = end;
+        }
     }
     all
 }

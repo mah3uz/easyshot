@@ -207,7 +207,7 @@ fn all_words(transcript: &Transcript) -> impl Iterator<Item = &TranscriptWord> {
     segments.flat_map(|s| &s.words)
 }
 
-fn texts(
+pub(super) fn texts(
     host: &Host,
     transcript: &Transcript,
 ) -> Result<(HashMap<WordId, String>, Redaction), Failure> {
