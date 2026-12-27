@@ -2,6 +2,7 @@ a-large-small
 app-window
 arrow-up-down
 arrow-up-right
+audio-lines
 camera
 check
 chevron-down
@@ -51,6 +52,7 @@ minus
 monitor
 mouse-pointer-2
 mouse-pointer-2-off
+music
 panel-bottom
 panel-left
 panel-right
@@ -93,3 +95,4 @@ video-off
 volume-2
 volume-off
 x
+zoom-in

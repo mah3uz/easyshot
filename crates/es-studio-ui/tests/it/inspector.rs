@@ -26,7 +26,7 @@ macro_rules! needs_gpu {
     };
 }
 
-fn tall(recording: &Recording) -> Studio {
+pub fn tall(recording: &Recording) -> Studio {
     let mut studio = Studio::start(recording, ThemeMode::Dark, 1100., 2000.);
     studio.wait_for_picture();
     studio
@@ -36,11 +36,11 @@ fn style(studio: &mut Studio) -> VideoStyle {
     studio.session(|s, _| s.document().unwrap().style.clone())
 }
 
-fn last_step(studio: &mut Studio) -> Option<String> {
+pub fn last_step(studio: &mut Studio) -> Option<String> {
     studio.session(|s, _| s.undo_step().and_then(|step| step.label.clone()))
 }
 
-fn undo_steps(studio: &mut Studio) -> usize {
+pub fn undo_steps(studio: &mut Studio) -> usize {
     studio.session(|s, cx| {
         let mut steps = 0;
         while s.undo(cx).is_some() {
@@ -53,7 +53,7 @@ fn undo_steps(studio: &mut Studio) -> usize {
     })
 }
 
-fn value(studio: &mut Studio, knob: Knob) -> f64 {
+pub fn value(studio: &mut Studio, knob: Knob) -> f64 {
     studio.inspector(|i, _, cx| i.slider(knob).read(cx).value())
 }
 
@@ -62,7 +62,7 @@ fn at(studio: &mut Studio, knob: Knob, along: f32) -> Point<Pixels> {
     point(track.left() + track.size.width * along, track.center().y)
 }
 
-fn drag(studio: &mut Studio, knob: Knob, stops: &[f32]) {
+pub fn drag(studio: &mut Studio, knob: Knob, stops: &[f32]) {
     let from = at(studio, knob, stops[0]);
     studio.press(from);
     for along in stops {
@@ -73,14 +73,14 @@ fn drag(studio: &mut Studio, knob: Knob, stops: &[f32]) {
     studio.release(to);
 }
 
-fn focus(studio: &mut Studio, knob: Knob) {
+pub fn focus(studio: &mut Studio, knob: Knob) {
     studio.inspector(|i, window, cx| {
         let focus = i.slider(knob).focus_handle(cx);
         window.focus(&focus, cx);
     });
 }
 
-fn is_disabled(studio: &mut Studio, knob: Knob) -> bool {
+pub fn is_disabled(studio: &mut Studio, knob: Knob) -> bool {
     studio.inspector(|i, _, cx| i.slider(knob).read(cx).is_disabled())
 }
 
@@ -92,7 +92,7 @@ fn watermark(path: &Path) -> Op {
     .into()
 }
 
-fn picture(recording: &Recording, name: &str) -> PathBuf {
+pub fn picture(recording: &Recording, name: &str) -> PathBuf {
     let path = recording.dir.with_file_name(name);
     image::RgbaImage::from_pixel(40, 20, image::Rgba([255, 0, 0, 255]))
         .save(&path)
@@ -100,14 +100,14 @@ fn picture(recording: &Recording, name: &str) -> PathBuf {
     path.canonicalize().unwrap()
 }
 
-fn answer_with(studio: &mut Studio, path: &Path) {
+pub fn answer_with(studio: &mut Studio, path: &Path) {
     let path = path.to_path_buf();
     studio.inspector(|i, _, _| {
         i.set_chooser(Rc::new(move |_, _| Task::ready(Some(path.clone()))));
     });
 }
 
-fn until_step(studio: &mut Studio, step: &str) {
+pub fn until_step(studio: &mut Studio, step: &str) {
     let window = studio.window.clone();
     studio.app.until(step, |cx| {
         let session = window.read(cx).session().read(cx);

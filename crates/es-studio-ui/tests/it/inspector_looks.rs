@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-const MODES: [(&str, ThemeMode); 2] = [("dark", ThemeMode::Dark), ("light", ThemeMode::Light)];
+pub const MODES: [(&str, ThemeMode); 2] = [("dark", ThemeMode::Dark), ("light", ThemeMode::Light)];
 
 fn recording() -> Recording {
     let video = "gradients=s=1280x720:r=30:d=4:speed=0.02:nb_colors=5:seed=3";
@@ -21,7 +21,7 @@ fn recording() -> Recording {
     )
 }
 
-fn open(recording: &Recording, mode: ThemeMode, width: f32, height: f32) -> Studio {
+pub fn open(recording: &Recording, mode: ThemeMode, width: f32, height: f32) -> Studio {
     let mut studio = Studio::start(recording, mode, width, height);
     studio.app.cx.update(|cx| set_reduce_motion(true, cx));
     studio.wait_for_picture();
@@ -43,14 +43,14 @@ fn background(background: BackgroundStyle) -> Op {
     .into()
 }
 
-fn take(studio: &mut Studio, name: &str) {
+pub fn take(studio: &mut Studio, name: &str) {
     studio.wait_for_picture();
     std::thread::sleep(Duration::from_millis(400));
     studio.pass(Duration::from_secs(1));
     studio.app.screenshot(name);
 }
 
-fn scroll_down(studio: &mut Studio) {
+pub fn scroll_down(studio: &mut Studio) {
     studio.inspector(|i, _, cx| {
         let most = i.scroll().max_offset();
         i.scroll().set_offset(point(px(0.), -most.y));

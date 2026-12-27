@@ -1,7 +1,7 @@
 use super::ReadOnly;
 use crate::strings::fl;
 use es_model::studio::EditDocument;
-use es_model::{KeyRecord, PointerLevel};
+use es_model::{ClickRecord, KeyRecord, PointerLevel};
 use es_project::{Error, HeldBy, Project, ProjectFile, Result, Warning};
 use es_store::edit::{self, EDIT};
 use es_store::streams::StreamReader;
@@ -10,6 +10,7 @@ use es_studio::ops::Editor;
 use gpui::SharedString;
 use std::io::ErrorKind;
 use std::path::Path;
+use std::sync::Arc;
 
 pub(super) struct Contents {
     pub editor: Editor,
@@ -20,6 +21,7 @@ pub(super) struct Facts {
     pub pointer: PointerLevel,
     pub cursor_in_video: bool,
     pub has_keys: bool,
+    pub clicks: Arc<[ClickRecord]>,
     pub warnings: Vec<Warning>,
 }
 
@@ -29,6 +31,7 @@ impl Default for Facts {
             pointer: PointerLevel::None,
             cursor_in_video: false,
             has_keys: false,
+            clicks: Arc::default(),
             warnings: Vec::new(),
         }
     }
@@ -83,6 +86,7 @@ fn split(project: Project) -> (Contents, ProjectFile) {
         pointer: project.pointer,
         cursor_in_video: project.cursor_in_video,
         has_keys: has_keys(project.file.dir()),
+        clicks: clicks(project.file.dir()),
         warnings: project.warnings,
     };
     let editor = project.editor;
@@ -92,6 +96,15 @@ fn split(project: Project) -> (Contents, ProjectFile) {
 fn has_keys(dir: &Path) -> bool {
     let reader = StreamReader::<KeyRecord>::open(dir).ok().flatten();
     reader.is_some_and(|mut keys| keys.any(|key| key.is_ok()))
+}
+
+fn clicks(dir: &Path) -> Arc<[ClickRecord]> {
+    let reader = StreamReader::open(dir).ok().flatten();
+    let clicks = reader
+        .into_iter()
+        .flatten()
+        .collect::<std::result::Result<_, _>>();
+    clicks.unwrap_or_default()
 }
 
 /// es-store gives an empty document for a newer file that it cannot read as one of ours.

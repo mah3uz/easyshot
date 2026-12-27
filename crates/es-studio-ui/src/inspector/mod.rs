@@ -1,55 +1,70 @@
+mod audio;
 mod background;
 mod cursor;
+mod files;
 mod knobs;
 mod rows;
 mod thumbs;
 mod watermark;
+mod zoom;
 
 pub use background::Library;
+pub use files::{Chooser, Wanted};
 pub use knobs::Knob;
 
 use crate::keys::CHOICE;
+use crate::playback::Playback;
 use crate::strings::fl;
 use crate::{Changes, State, StudioEvent, StudioSession};
+use audio::{Fader, Sound};
 use background::Fills;
 use es_model::PointerLevel;
-use es_model::studio::VideoStyle;
-use es_render::beautify::wallpaper::decode_wallpaper;
-use es_store::{Paths, wallpapers};
+use es_model::studio::EditDocument;
+use es_store::Paths;
 use es_studio::ops::{Batch, Op};
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::{InspectorSlider, SliderEvent};
 use es_ui::icons::IconName;
 use es_ui::theme::tokens;
 use es_ui::tokens::{Tokens, Typeset};
+use files::ask_for_a_file;
 use gpui::{
     AnyElement, App, AppContext, Context, DispatchPhase, Entity, FocusHandle, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, PathPromptOptions, Pixels, Render,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
-    canvas, div, point, prelude::FluentBuilder, px,
+    IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, Render, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, point,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::Icon;
 use std::array::from_fn;
-use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use thumbs::Thumbs;
+use zoom::Zooms;
 
 const TABS_HEIGHT: Pixels = px(54.);
-const MOST_ROWS: usize = 16;
+const SHOWN: Changes = Changes::STYLE
+    .union(Changes::ZOOM)
+    .union(Changes::AUDIO)
+    .union(Changes::SOURCES)
+    .union(Changes::CLIPS);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Background,
     Cursor,
+    Zoom,
+    Audio,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 2] = [Tab::Background, Tab::Cursor];
+    pub const ALL: [Tab; 4] = [Tab::Background, Tab::Cursor, Tab::Zoom, Tab::Audio];
 
     fn label(self) -> String {
         match self {
             Tab::Background => fl!("studio-tab-background"),
             Tab::Cursor => fl!("studio-tab-cursor"),
+            Tab::Zoom => fl!("studio-tab-zoom"),
+            Tab::Audio => fl!("studio-tab-audio"),
         }
     }
 
@@ -57,23 +72,30 @@ impl Tab {
         match self {
             Tab::Background => IconName::Image,
             Tab::Cursor => IconName::MousePointer2,
+            Tab::Zoom => IconName::ZoomIn,
+            Tab::Audio => IconName::AudioLines,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Wanted {
-    Wallpaper,
-    Watermark,
-}
-
-pub type Chooser = Rc<dyn Fn(Wanted, &mut App) -> Task<Option<PathBuf>>>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum What {
     Knob(Knob),
+    Volume(Sound),
+    Offset(Sound),
     Fill,
     Ring,
+}
+
+impl What {
+    fn change(self, value: f64) -> Option<(String, Op)> {
+        match self {
+            What::Knob(Knob::ZoomAmount) | What::Fill | What::Ring => None,
+            What::Knob(knob) => Some((knob.step(), knob.op(value))),
+            What::Volume(sound) => Some(sound.volume(value)),
+            What::Offset(sound) => sound.offset(value),
+        }
+    }
 }
 
 /// Changes of one thing that are one undo step; `rev` is what the last of them made.
@@ -86,13 +108,16 @@ struct Run {
 /// Follows the session and never the playback, so playing leaves it as it is drawn.
 pub struct Inspector {
     session: Entity<StudioSession>,
+    playback: Entity<Playback>,
     paths: Paths,
     tab: Tab,
     tabs: [FocusHandle; Tab::ALL.len()],
-    rows: [FocusHandle; MOST_ROWS],
+    rows: Vec<FocusHandle>,
     row_in_view: Option<usize>,
     scroll: ScrollHandle,
     sliders: [Entity<InspectorSlider>; Knob::ALL.len()],
+    faders: Vec<Fader>,
+    zooms: Zooms,
     run: Option<Run>,
     fills: Fills,
     thumbs: Thumbs,
@@ -102,34 +127,30 @@ pub struct Inspector {
     _subscriptions: Vec<Subscription>,
 }
 
-fn ask_for_a_file(wanted: Wanted, cx: &mut App) -> Task<Option<PathBuf>> {
-    let prompt = match wanted {
-        Wanted::Wallpaper => fl!("studio-choose-wallpaper"),
-        Wanted::Watermark => fl!("studio-choose-watermark"),
-    };
-    let chosen = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: Some(prompt.into()),
+fn follow(
+    slider: &Entity<InspectorSlider>,
+    value: f64,
+    is_on: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    slider.update(cx, |slider, cx| {
+        slider.set_value(value, window, cx);
+        if slider.is_disabled() == is_on {
+            slider.set_disabled(!is_on, window, cx);
+        }
     });
-    cx.background_spawn(async move { chosen.await.ok()?.ok()??.into_iter().next() })
-}
-
-/// Wallpapers are never read through a link, and a watermark that cannot be read stops the picture.
-fn usable(path: &Path) -> Option<PathBuf> {
-    let path = path.canonicalize().ok()?;
-    decode_wallpaper(&wallpapers::read(&path)?).map(|_| path)
 }
 
 impl Inspector {
     pub(crate) fn new(
         session: Entity<StudioSession>,
+        playback: Entity<Playback>,
         paths: Paths,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let plain = VideoStyle::default();
+        let plain = EditDocument::default();
         let sliders = Knob::ALL.map(|knob| {
             let value = knob.read(&plain);
             cx.new(|cx| {
@@ -141,17 +162,17 @@ impl Inspector {
             &session,
             window,
             |this, _, event: &StudioEvent, window, cx| match event {
-                StudioEvent::DocumentChanged(changes) if changes.contains(Changes::STYLE) => {
-                    this.follow(window, cx);
+                StudioEvent::DocumentChanged(changes) if changes.intersects(SHOWN) => {
+                    this.follow(*changes, window, cx);
                 }
-                StudioEvent::StateChanged => this.follow(window, cx),
+                StudioEvent::StateChanged => this.follow(Changes::empty(), window, cx),
                 _ => {}
             },
         )];
         for (knob, slider) in Knob::ALL.into_iter().zip(&sliders) {
             subscriptions.push(
                 cx.subscribe(slider, move |this, _, event: &SliderEvent, cx| {
-                    this.slid(knob, event, cx);
+                    this.slid(What::Knob(knob), event, cx);
                 }),
             );
         }
@@ -159,13 +180,16 @@ impl Inspector {
         subscriptions.push(picker);
         let mut this = Inspector {
             session,
+            playback,
             paths,
             tab: Tab::Background,
             tabs: from_fn(|_| cx.focus_handle().tab_stop(true)),
-            rows: from_fn(|_| cx.focus_handle()),
+            rows: Vec::new(),
             row_in_view: None,
             scroll: ScrollHandle::new(),
             sliders,
+            faders: Vec::new(),
+            zooms: Zooms::default(),
             run: None,
             fills,
             thumbs: Thumbs::default(),
@@ -174,12 +198,8 @@ impl Inspector {
             draws: 0,
             _subscriptions: subscriptions,
         };
-        this.follow(window, cx);
+        this.follow(Changes::all(), window, cx);
         this
-    }
-
-    pub fn set_chooser(&mut self, chooser: Chooser) {
-        self.chooser = chooser;
     }
 
     pub fn tab(&self) -> Tab {
@@ -207,13 +227,8 @@ impl Inspector {
         self.draws
     }
 
-    pub fn refused(&self, wanted: Wanted) -> Option<&SharedString> {
-        let (what, why) = self.refused.as_ref()?;
-        (*what == wanted).then_some(why)
-    }
-
-    fn style<'a>(&self, cx: &'a App) -> Option<&'a VideoStyle> {
-        Some(&self.session.read(cx).document()?.style)
+    fn document(&self, cx: &App) -> Option<Arc<EditDocument>> {
+        self.session.read(cx).document().cloned()
     }
 
     fn can_edit(&self, cx: &App) -> bool {
@@ -226,12 +241,13 @@ impl Inspector {
             return Some(why.message());
         }
         match self.tab {
-            Tab::Background => None,
+            Tab::Background | Tab::Audio => None,
             Tab::Cursor if session.cursor_in_video() => Some(fl!("studio-cursor-in-video").into()),
             Tab::Cursor if session.pointer() == PointerLevel::None => {
                 Some(fl!("studio-no-pointer").into())
             }
-            Tab::Cursor => None,
+            Tab::Zoom if !self.has_pointer(cx) => Some(fl!("studio-no-pointer-zoom").into()),
+            Tab::Cursor | Tab::Zoom => None,
         }
     }
 
@@ -244,7 +260,9 @@ impl Inspector {
         self.has_cursor(cx) && self.session.read(cx).has_keys()
     }
 
-    fn is_on(&self, knob: Knob, style: &VideoStyle, cx: &App) -> bool {
+    fn is_on(&self, knob: Knob, document: &EditDocument, cx: &App) -> bool {
+        let (style, zoom) = (&document.style, &document.zoom);
+        let music = document.audio.music.as_ref();
         match knob {
             Knob::Padding | Knob::Corners | Knob::Shadow => self.can_edit(cx),
             Knob::MarkSize | Knob::MarkOpacity => self.can_edit(cx) && style.watermark.is_some(),
@@ -253,39 +271,63 @@ impl Inspector {
             }
             Knob::Delay => self.has_cursor(cx) && style.cursor.show && style.cursor.hide_idle,
             Knob::KeysSize => self.has_keys(cx) && style.keys.show,
+            Knob::ZoomAmount => {
+                let has_zooms = zoom.enabled && !zoom.cues.is_empty();
+                self.can_edit(cx) && self.has_pointer(cx) && has_zooms
+            }
+            Knob::Loudness => self.can_edit(cx) && document.audio.loudness.enabled,
+            Knob::MusicVolume => self.can_edit(cx) && music.is_some(),
+            Knob::Ducking => {
+                let is_quieter = music.is_some_and(|m| m.ducking.enabled);
+                self.can_edit(cx) && is_quieter && audio::has_sound(document)
+            }
         }
     }
 
-    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn follow(&mut self, changes: Changes, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
-        let Some(style) = self.style(cx).cloned() else {
+        let Some(document) = self.document(cx) else {
             return;
         };
         for (knob, slider) in Knob::ALL.into_iter().zip(&self.sliders) {
-            let is_off = !self.is_on(knob, &style, cx);
-            slider.update(cx, |slider, cx| {
-                slider.set_value(knob.read(&style), window, cx);
-                if slider.is_disabled() != is_off {
-                    slider.set_disabled(is_off, window, cx);
-                }
-            });
+            let is_on = self.is_on(knob, &document, cx);
+            // The amount is the document's only once it is applied.
+            let is_kept = knob == Knob::ZoomAmount && !changes.contains(Changes::ZOOM);
+            let value = match is_kept {
+                true => slider.read(cx).value(),
+                false => knob.read(&document),
+            };
+            follow(slider, value, is_on, window, cx);
         }
-        self.follow_fill(&style.background);
+        if changes.contains(Changes::CLIPS) {
+            self.clips_changed();
+        }
+        self.follow_sounds(&document, window, cx);
+        self.follow_fill(&document.style.background);
     }
 
-    fn slid(&mut self, knob: Knob, event: &SliderEvent, cx: &mut Context<Self>) {
-        let what = What::Knob(knob);
+    fn slid(&mut self, what: What, event: &SliderEvent, cx: &mut Context<Self>) {
         match *event {
-            SliderEvent::DragStarted => self.end_run(cx),
-            SliderEvent::Changed(value) => {
-                self.keep_changing(what, knob.step(), knob.op(value), cx)
+            SliderEvent::DragStarted => {
+                self.end_run(cx);
+                self.playback.update(cx, |p, _| p.hold_sound());
             }
-            SliderEvent::DragEnded => self.finish_run(),
+            SliderEvent::Changed(value) => match what.change(value) {
+                Some((step, op)) => self.keep_changing(what, step, op, cx),
+                None => cx.notify(),
+            },
+            SliderEvent::DragEnded => {
+                self.finish_run();
+                self.playback.update(cx, |p, cx| p.release_sound(cx));
+            }
             SliderEvent::Reset(value) => {
                 if let Some(run) = &mut self.run {
                     run.is_over = false;
                 }
-                self.keep_changing(what, knob.step(), knob.op(value), cx);
+                match what.change(value) {
+                    Some((step, op)) => self.keep_changing(what, step, op, cx),
+                    None => cx.notify(),
+                }
                 self.finish_run();
             }
         }
@@ -328,40 +370,24 @@ impl Inspector {
     }
 
     fn change(&mut self, step: String, op: impl Into<Op>, cx: &mut Context<Self>) {
+        self.change_all(step, [op.into()], cx);
+    }
+
+    fn change_all(
+        &mut self,
+        step: String,
+        ops: impl IntoIterator<Item = Op>,
+        cx: &mut Context<Self>,
+    ) {
         self.run = None;
         let batch = Batch {
             label: Some(step),
-            ..Batch::new([op.into()])
+            ..Batch::new(ops)
         };
         let changed = self.session.update(cx, |s, cx| s.apply(&batch, cx));
         if let Err(error) = changed {
             tracing::warn!(%error, "the look was not changed");
         }
-    }
-
-    pub fn choose(&mut self, wanted: Wanted, cx: &mut Context<Self>) {
-        let choosing = (self.chooser)(wanted, cx);
-        cx.spawn(async move |this, cx| {
-            let Some(path) = choosing.await else {
-                return;
-            };
-            let name = path.file_name().unwrap_or_default();
-            let name = name.to_string_lossy().into_owned();
-            let usable = cx.background_spawn(async move { usable(&path) }).await;
-            let _ = this.update(cx, |this, cx| {
-                this.refused = None;
-                match (usable, wanted) {
-                    (Some(path), Wanted::Wallpaper) => this.add_wallpaper(path, cx),
-                    (Some(path), Wanted::Watermark) => this.set_watermark(path, cx),
-                    (None, _) => {
-                        let why = fl!("studio-not-a-picture", name = name);
-                        this.refused = Some((wanted, why.into()));
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     fn tab_row(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
@@ -440,15 +466,21 @@ impl Render for Inspector {
         self.draws += 1;
         self.keep_focus_in_view(window, cx);
         let t = tokens(cx).clone();
-        let style = self.style(cx).cloned();
-        let rows: Vec<AnyElement> = style.map_or_else(Vec::new, |style| {
+        let document = self.document(cx);
+        let rows: Vec<AnyElement> = document.map_or_else(Vec::new, |document| {
             let why = self.why_not(cx).map(|why| rows::reason(why, &t));
+            let style = &document.style;
             let rows = match self.tab {
-                Tab::Background => self.background_rows(&style, &t, window, cx),
-                Tab::Cursor => self.cursor_rows(&style, &t, cx),
+                Tab::Background => self.background_rows(style, &t, window, cx),
+                Tab::Cursor => self.cursor_rows(style, &t, cx),
+                Tab::Zoom => self.zoom_rows(&document, &t, cx),
+                Tab::Audio => self.audio_rows(&document, &t, cx),
             };
             why.into_iter().chain(rows).collect()
         });
+        while self.rows.len() < rows.len() {
+            self.rows.push(cx.focus_handle());
+        }
         let rows = rows.into_iter().zip(&self.rows).map(|(row, focus)| {
             div()
                 .flex_none()

@@ -95,6 +95,16 @@ impl Recording {
         self
     }
 
+    pub fn click(&self, seconds: f64) {
+        self.add(&[ClickRecord {
+            t: Ticks::from_seconds(seconds).unwrap(),
+            x: Some(0.4),
+            y: Some(0.6),
+            button: 0,
+            phase: PressPhase::Down,
+        }]);
+    }
+
     pub fn set(&self, field: &str, value: serde_json::Value) {
         let path = self.dir.join("capture.json");
         let text = fs::read_to_string(&path).unwrap();

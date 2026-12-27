@@ -9,6 +9,8 @@ use std::time::Duration;
 
 /// Several edits in a row make the sound once.
 pub const SOUND_DELAY: Duration = Duration::from_millis(400);
+/// A drag that never tells of its end must not leave the video without its sound.
+const HELD_DELAY: Duration = Duration::from_secs(5);
 pub(crate) const CACHE: &str = "cache";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +54,13 @@ impl Playback {
 
     pub(super) fn make_sound(&mut self, wait: Duration, cx: &mut Context<Self>) {
         self.making = None;
+        let wait = match &mut self.held {
+            Some(is_changed) => {
+                *is_changed = true;
+                HELD_DELAY
+            }
+            None => wait,
+        };
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
         let task = cx.spawn(async move |this, cx| {
@@ -109,6 +118,16 @@ impl Playback {
         if self.sound != state {
             self.sound = state;
             cx.emit(PlaybackEvent::Changed);
+        }
+    }
+
+    pub(crate) fn hold_sound(&mut self) {
+        self.held = Some(false);
+    }
+
+    pub(crate) fn release_sound(&mut self, cx: &mut Context<Self>) {
+        if self.held.take() == Some(true) {
+            self.make_sound(SOUND_DELAY, cx);
         }
     }
 

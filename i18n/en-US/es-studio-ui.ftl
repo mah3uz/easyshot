@@ -255,6 +255,8 @@ studio-closing-stopping-wait = This window closes as soon as it has stopped.
 studio-tabs-a11y = Inspector tabs
 studio-tab-background = Background
 studio-tab-cursor = Cursor
+studio-tab-zoom = Zoom
+studio-tab-audio = Audio
 studio-look-padding = Padding
 studio-look-corners = Corners
 studio-look-shadow = Shadow
@@ -315,6 +317,59 @@ studio-no-keys = No keys were recorded with this video.
 studio-keys-show = Show keys
 studio-keys-place = Place
 
+## Inspector: zooms
+studio-no-pointer-zoom = The cursor's movements were not recorded, so there are no clicks to zoom in on.
+studio-zoom-show = Show zooms
+studio-zooms-none = This video has no zooms.
+studio-zooms = { $zooms ->
+    [one] 1 zoom
+   *[other] { $zooms } zooms
+}
+studio-zooms-cut-out = { $zooms ->
+    [one] The zoom is in a part that was cut out.
+   *[other] The { $zooms } zooms are in parts that were cut out.
+}
+studio-zoom-next = Next Zoom
+studio-zoom-next-a11y = Go to the start of the next zoom
+studio-no-clicks = No clicks were recorded with this video.
+studio-no-click-to-use = No click can be used. Each one is in a part that was cut out, in the last second, or in a zoom that is kept.
+studio-zoom-strength = Strength
+studio-zoom-gentle = Gentle
+studio-zoom-balanced = Balanced
+studio-zoom-intense = Intense
+studio-zoom-all = All Zooms
+studio-zoom-speed = Speed
+studio-zoom-slow = Slow
+studio-zoom-normal = Normal
+studio-zoom-fast = Fast
+studio-zoom-amount = Amount
+studio-zoom-apply-all = Apply to All
+
+## Inspector: sound
+studio-no-sound = This video has no sound.
+studio-sound-recorded = From this recording
+studio-sound-from = From { $name }
+studio-sound-volume = Volume
+studio-sound-move = Move sound
+studio-sound-in-time = In time with the picture
+studio-sound-later = { $seconds } seconds later than the picture
+studio-sound-earlier = { $seconds } seconds earlier than the picture
+studio-clean-up = Clean Up
+studio-denoise = Reduce noise
+studio-denoise-help = For the microphone and added videos. System audio stays as it is.
+studio-mono = Same sound on both sides
+studio-loudness = Even out loudness
+studio-loudness-target = Loudness in LUFS
+studio-loudness-quiet = Quiet, like television
+studio-loudness-usual = Usual, like a podcast
+studio-loudness-loud = Loud, like music online
+studio-music = Music
+studio-music-add = Add Music…
+studio-choose-music = Choose a Music File
+studio-not-a-sound = { $name } can't be used. Choose a file with sound in it, such as an MP3.
+studio-music-quieter = Quieter under speech
+studio-music-how-much = How much quieter
+
 ## Inspector: the names of its undo steps
 studio-step-padding = Change Padding
 studio-step-corners = Change Corners
@@ -339,6 +394,24 @@ studio-step-show-keys = Show Keys
 studio-step-hide-keys = Hide Keys
 studio-step-keys-size = Change Keys Size
 studio-step-keys-place = Move Keys
+studio-step-show-zooms = Show Zooms
+studio-step-hide-zooms = Hide Zooms
+studio-step-zoom-at-clicks = Zoom at Clicks
+studio-step-zoom-speed = Change Zoom Speed
+studio-step-zoom-amount = Change Zoom Amount
+studio-step-no-zooms = Remove All Zooms
+studio-step-sound-on = Turn Sound On
+studio-step-sound-off = Turn Sound Off
+studio-step-volume = Change Volume
+studio-step-move-sound = Move Sound
+studio-step-denoise = Change Noise Reduction
+studio-step-mono = Change Same Sound on Both Sides
+studio-step-loudness = Change Even Loudness
+studio-step-loudness-target = Change Loudness Target
+studio-step-music = Set Music
+studio-step-no-music = Remove Music
+studio-step-music-volume = Change Music Volume
+studio-step-music-quieter = Change Music Under Speech
 studio-frame-menu = Frame
 studio-frame-copy = Copy Frame
 studio-frame-edit = Open Frame in Image Editor

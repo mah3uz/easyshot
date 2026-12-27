@@ -1,4 +1,4 @@
-use es_model::studio::EditDocument;
+use es_model::studio::{EditDocument, Offsets, Source, Ticks};
 
 bitflags::bitflags! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +21,20 @@ bitflags::bitflags! {
         const RANGE = 1 << 15;
         const FPS = 1 << 16;
     }
+}
+
+fn pictures(sources: &[Source]) -> impl Iterator<Item = Source> {
+    sources.iter().cloned().map(|mut source| {
+        source.offsets = Offsets {
+            camera: source.offsets.camera,
+            ..Offsets::default()
+        };
+        source
+    })
+}
+
+fn sound_offsets(sources: &[Source]) -> impl Iterator<Item = (Ticks, Ticks)> {
+    sources.iter().map(|s| (s.offsets.mic, s.offsets.system))
 }
 
 impl Changes {
@@ -48,9 +62,13 @@ impl Changes {
             export,
             range,
         } = before;
+        let is_moved = sound_offsets(sources).ne(sound_offsets(&after.sources));
         [
             (Changes::FPS, *fps != after.fps),
-            (Changes::SOURCES, *sources != after.sources),
+            (
+                Changes::SOURCES,
+                pictures(sources).ne(pictures(&after.sources)),
+            ),
             (Changes::CLIPS, *clips != after.clips),
             (Changes::ZOOM, *zoom != after.zoom),
             (Changes::MASKS, *masks != after.masks),
@@ -60,7 +78,7 @@ impl Changes {
             (Changes::STYLE, *style != after.style),
             (Changes::SCENES, *scenes != after.scenes),
             (Changes::CAMERA, *camera != after.camera),
-            (Changes::AUDIO, *audio != after.audio),
+            (Changes::AUDIO, is_moved || *audio != after.audio),
             (Changes::CAPTIONS, *captions != after.captions),
             (Changes::MARKERS, *markers != after.markers),
             (Changes::COVER_FRAME, *cover_frame != after.cover_frame),
@@ -70,5 +88,35 @@ impl Changes {
         .into_iter()
         .filter_map(|(change, differs)| differs.then_some(change))
         .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use es_model::studio::{FrameRate, SourceKind};
+
+    #[test]
+    fn a_moved_sound_is_a_change_of_the_sound_and_a_moved_camera_of_the_picture() {
+        let mut before = EditDocument::default();
+        before.sources.push(Source {
+            id: before.next_id.mint(),
+            kind: SourceKind::Recorded,
+            path: "screen.mkv".into(),
+            camera_path: None,
+            duration: Ticks(Ticks::PER_SECOND),
+            width: 16,
+            height: 9,
+            rotation: 0,
+            fps: FrameRate::FPS_30,
+            offsets: Offsets::default(),
+        });
+        let later = Ticks::from_millis(10);
+        let mut after = before.clone();
+        after.sources[0].offsets.mic = later;
+        assert_eq!(Changes::between(&before, &after), Changes::AUDIO);
+        after.sources[0].offsets.camera = later;
+        let both = Changes::AUDIO | Changes::SOURCES;
+        assert_eq!(Changes::between(&before, &after), both);
     }
 }

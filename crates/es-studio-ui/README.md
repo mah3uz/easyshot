@@ -16,10 +16,11 @@ made off the UI thread, into the project's `cache` folder; one that cannot be ma
 plain. Pressing a clip starts a gesture, which becomes a trim or a move after 4 px and otherwise is
 a click. A trim edits the document as it goes, as one step; a move edits it when it is dropped.
 
-`Inspector` sets the video's look, on a Background and a Cursor tab. It follows the session and never
-the playback, so playing redraws none of it. A slider's drag, or a run of arrow keys on it, is one undo
-step, which any press of the mouse ends; every other choice is a step of its own. A chosen image is
-linked by its full path, not copied into the project.
+`Inspector` sets the video's look, zooms and sound, on the tabs Background, Cursor, Zoom and Audio. It
+follows the session and never the playback, so playing redraws none of it; it uses the playback only to go
+to the next zoom, and to make the sound once a drag has ended. A slider's drag, or a run of arrow keys on it, is one undo
+step, which any press of the mouse ends; every other choice is a step of its own. A chosen image or
+music file is linked by its full path, not copied into the project.
 
 `Export` is the Export button, its panel and the export that runs. The choices are edits of the
 document, one undo step a visit; the export has a thread of its own and the document as it was when

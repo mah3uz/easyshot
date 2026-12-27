@@ -42,6 +42,7 @@ icons! {
         AppWindow = "app-window",
         ArrowUpDown = "arrow-up-down",
         ArrowUpRight = "arrow-up-right",
+        AudioLines = "audio-lines",
         Camera = "camera",
         Check = "check",
         ChevronDown = "chevron-down",
@@ -91,6 +92,7 @@ icons! {
         Monitor = "monitor",
         MousePointer2 = "mouse-pointer-2",
         MousePointer2Off = "mouse-pointer-2-off",
+        Music = "music",
         PanelBottom = "panel-bottom",
         PanelLeft = "panel-left",
         PanelRight = "panel-right",
@@ -133,6 +135,7 @@ icons! {
         Volume2 = "volume-2",
         VolumeOff = "volume-off",
         X = "x",
+        ZoomIn = "zoom-in",
     }
     custom {
         Counter = "counter",

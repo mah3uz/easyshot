@@ -9,8 +9,8 @@ pub use item::Item;
 
 use crate::strings::fl;
 use disk::Disk;
-use es_model::PointerLevel;
 use es_model::studio::EditDocument;
+use es_model::{ClickRecord, PointerLevel};
 use es_project::{HeldBy, Holder, ProjectFile, Warning};
 use es_store::Paths;
 use es_studio::ops::{Answer, ApplyError, Batch, Editor, StepInfo};
@@ -209,6 +209,10 @@ impl StudioSession {
 
     pub fn has_keys(&self) -> bool {
         self.facts.has_keys
+    }
+
+    pub fn clicks(&self) -> &Arc<[ClickRecord]> {
+        &self.facts.clicks
     }
 
     pub fn warnings(&self) -> &[Warning] {

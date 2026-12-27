@@ -82,7 +82,10 @@ impl StudioWindow {
         let playback = cx.new(|cx| Playback::new(session.clone(), canvas.clone(), output, cx));
         let this = cx.weak_entity();
         let timeline = cx.new(|cx| Timeline::new(session.clone(), playback.clone(), cx));
-        let inspector = cx.new(|cx| Inspector::new(session.clone(), paths.clone(), window, cx));
+        let inspector = cx.new(|cx| {
+            let (session, playback) = (session.clone(), playback.clone());
+            Inspector::new(session, playback, paths.clone(), window, cx)
+        });
         let export = cx.new(|cx| Export::new(this.clone(), session.clone(), paths, cx));
         let toolbar = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());

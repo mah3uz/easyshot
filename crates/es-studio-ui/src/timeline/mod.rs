@@ -18,6 +18,7 @@ mod trim;
 
 pub use edit::Tool;
 pub use lanes::Drawn;
+pub(crate) use media::later;
 pub use points::{Flag, Points};
 
 use crate::playback::{Playback, PlaybackEvent};
@@ -41,6 +42,7 @@ use lanes::Lanes;
 use marks::Naming;
 use menu::OpenMenu;
 use playhead::Playhead;
+pub(crate) use rows::{Kind, rows};
 use rows::{RULER, Row, TICKS};
 use scale::Scale;
 

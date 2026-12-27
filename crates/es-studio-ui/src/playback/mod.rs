@@ -68,6 +68,8 @@ pub struct Playback {
     copying: Option<Task<()>>,
     sound: SoundState,
     making: Option<Making>,
+    /// `Some(true)` once a change waits for the end of the drag that made it.
+    held: Option<bool>,
     wav: Option<PathBuf>,
     listening: Option<Task<()>>,
     _subscriptions: [Subscription; 3],
@@ -118,6 +120,7 @@ impl Playback {
             copying: None,
             sound: SoundState::Ready,
             making: None,
+            held: None,
             wav: None,
             listening: None,
             _subscriptions: subscriptions,
