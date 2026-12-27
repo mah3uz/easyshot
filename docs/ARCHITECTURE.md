@@ -145,6 +145,7 @@ Layer 2  IO and system mechanisms — no GPUI
   es-media     decoding, exact seeking and facts about a video file (GStreamer)          → es-model
   es-whisper   speech to text with whisper.cpp in a child process: engine, worker, client, model downloads → es-model, es-store
   es-project   opening, locking and saving one video project: a recording folder and its edits → es-model, es-store, es-studio, es-media
+  es-engine    turns an edited video's document into its sound and its frames            → es-model, es-studio, es-media, es-compose
   es-backend   capability traits, Caps, the provider registry, compositor modules,
                test-mode decorators, doctor report                                       → es-wayland, es-desktop, es-record, es-protocol, es-geom, es-model
 Layer 3  GPUI
@@ -159,7 +160,7 @@ Layer 3  GPUI
   es-testkit   dev-only: shared headless-window test helper; never a normal dependency  → gpui, es-geom
 ```
 
-The app does not use es-compose or es-whisper. Only the hidden `easyshot agent studio` command,
+The app does not use es-compose, es-engine or es-whisper. Only the hidden `easyshot agent studio` command,
 which needs no daemon, uses es-project, es-studio and es-media.
 
 Layer-3 crates may depend on any layer 0–2 crate; the arrows list only the layer-3 edges.

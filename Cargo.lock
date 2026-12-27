@@ -2240,6 +2240,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "es-engine"
+version = "0.4.0"
+dependencies = [
+ "async-channel",
+ "es-compose",
+ "es-media",
+ "es-model",
+ "es-studio",
+ "gstreamer",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "es-geom"
 version = "0.4.0"
 dependencies = [

@@ -30,6 +30,7 @@ es-compose = { path = "crates/es-compose" }
 es-media = { path = "crates/es-media" }
 es-whisper = { path = "crates/es-whisper" }
 es-project = { path = "crates/es-project" }
+es-engine = { path = "crates/es-engine" }
 es-backend = { path = "crates/es-backend" }
 es-ui = { path = "crates/es-ui" }
 es-app = { path = "crates/es-app" }
