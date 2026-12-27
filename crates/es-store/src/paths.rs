@@ -95,6 +95,10 @@ impl Paths {
         self.data.join("wallpapers")
     }
 
+    pub fn speech_models_dir(&self) -> PathBuf {
+        self.data.join("models").join("whisper")
+    }
+
     pub fn history_index(&self) -> PathBuf {
         self.library_dir().join("index.json")
     }

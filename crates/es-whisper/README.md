@@ -2,9 +2,10 @@
 
 Speech to text on the processor, with whisper.cpp: words with their times, from 16 kHz mono sound.
 `engine` does the work, `worker` serves one request in a process of its own, and `client` starts
-that process, follows it and ends it.
+that process, follows it and ends it. `models` lists the three speech models, downloads one when
+asked and deletes it; es-store writes the files.
 
-May depend on: es-model.
+May depend on: es-model, es-store.
 
 Must not depend on: gpui*, es-ui, any layer-3 crate.
 

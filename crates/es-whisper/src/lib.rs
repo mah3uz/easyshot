@@ -1,5 +1,6 @@
 pub mod client;
 pub mod engine;
+pub mod models;
 mod timing;
 pub mod worker;
 

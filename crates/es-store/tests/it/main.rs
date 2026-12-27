@@ -8,6 +8,7 @@ mod edit;
 mod history;
 mod json_files;
 mod media;
+mod models;
 mod naming;
 mod recording;
 mod shares;

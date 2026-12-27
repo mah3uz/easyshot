@@ -143,7 +143,7 @@ Layer 2  IO and system mechanisms — no GPUI
   es-record    recorder providers, the window recorder (GStreamer), audio devices, input streams, project folder, clip export        → es-store, es-model, es-protocol, es-geom
   es-compose   draws one frame of an edited video from a FramePlan, with wgpu            → es-geom, es-model, es-text, es-render
   es-media     decoding, exact seeking and facts about a video file (GStreamer)          → es-model
-  es-whisper   speech to text with whisper.cpp in a child process: engine, worker, client → es-model
+  es-whisper   speech to text with whisper.cpp in a child process: engine, worker, client, model downloads → es-model, es-store
   es-project   opening, locking and saving one video project: a recording folder and its edits → es-model, es-store, es-studio, es-media
   es-backend   capability traits, Caps, the provider registry, compositor modules,
                test-mode decorators, doctor report                                       → es-wayland, es-desktop, es-record, es-protocol, es-geom, es-model
@@ -295,6 +295,7 @@ es-record calls). Videos, posters and exports are written by GStreamer and ffmpe
 | Deck staging | `$XDG_DATA_HOME/easyshot/deck/<uuid>/` |
 | Recordings | `$XDG_DATA_HOME/easyshot/recordings/<name>.easyshotrec/` (`screen.mkv`, `poster.jpg`, `input.json`, `project.json`, then `capture.json` last, when the recording is finished) |
 | Video edit document, format `easyshot.edit`; no part of the app reads or writes it | `edit.json` in the recording's folder |
+| Speech models (`es_store::models`, checked by hash before they get their name; nothing in the app downloads one) | `$XDG_DATA_HOME/easyshot/models/whisper/`, a download under way as `.part` |
 | Recording data streams, formats `easyshot.pointer`, `.clicks`, `.keys`, `.focus` and `.markers` (`es_store::streams`, which can also make the first three from `input.json`); no part of the app reads or writes them | `pointer.jsonl`, `clicks.jsonl`, `keys.jsonl`, `focus.jsonl`, `markers.jsonl` in the recording's folder |
 | Video edits, format `easyshot.edit` (`es_store::edit`, written only while holding the lock; opened through es-project) | `edit.json` and the lock `edit.lock` in the recording's folder |
 | Recovery journal | `$XDG_STATE_HOME/easyshot/recovery/<session>.json`, edited base `<session>.base-<uuid>.png` |

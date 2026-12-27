@@ -2568,12 +2568,15 @@ name = "es-whisper"
 version = "0.4.0"
 dependencies = [
  "es-model",
+ "es-store",
  "num_cpus",
  "rustix",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",
+ "ureq",
  "whisper-rs",
 ]
 
