@@ -12,7 +12,7 @@ use es_model::studio::{
 };
 use es_render::beautify::shadow::shadow_layer;
 
-const REFERENCE_SHORT_SIDE: f64 = 1080.0;
+pub(crate) const REFERENCE_SHORT_SIDE: f64 = 1080.0;
 const CURSOR_HEIGHT: f64 = 60.0;
 const CHIP_HEIGHT: f64 = 80.0;
 const CHIP_SLIDE: f64 = 6.0;
@@ -181,6 +181,11 @@ impl Motion {
             size,
             sources,
         }
+    }
+
+    pub(crate) fn magnification(&self, layer: &VideoLayer) -> f64 {
+        let source = self.sources.iter().find(|s| s.id == layer.source);
+        source.map_or(1.0, |s| s.placed.base.0) * self.crop.w / layer.crop.w
     }
 
     pub fn fill(&self, frame: i64, plan: &mut FramePlan) {

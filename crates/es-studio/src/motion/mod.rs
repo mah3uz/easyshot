@@ -5,6 +5,7 @@ mod keys;
 mod spring;
 mod zoom;
 
+pub(crate) use frame::REFERENCE_SHORT_SIDE;
 pub use frame::{Motion, SourceRecords};
 pub use zoom::{
     TYPING_SPEED, TypingSuggestions, ZoomStrength, ZoomSuggestion, auto_zoom, suggest_typing,
@@ -17,7 +18,7 @@ fn smooth(t: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-fn ramp(elapsed: Ticks, length: Ticks) -> f64 {
+pub(crate) fn ramp(elapsed: Ticks, length: Ticks) -> f64 {
     if length.0 <= 0 {
         return if elapsed.0 >= 0 { 1.0 } else { 0.0 };
     }
