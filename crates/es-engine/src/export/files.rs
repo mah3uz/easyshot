@@ -54,7 +54,7 @@ impl Held {
         self.lock.try_clone()
     }
 
-    pub fn place(self, target: &Path) -> Result<()> {
+    pub fn place(&self, target: &Path) -> Result<()> {
         let exists = || Error::Exists(target.to_owned());
         match renameat_with(CWD, &self.path, CWD, target, RenameFlags::NOREPLACE) {
             Ok(()) => {}

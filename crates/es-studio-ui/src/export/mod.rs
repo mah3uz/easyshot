@@ -9,12 +9,11 @@ use crate::playback::CACHE;
 use crate::strings::fl;
 use crate::window::StudioWindow;
 use crate::{State, StudioEvent, StudioSession};
-use es_engine::export::{self, Done, Error, Step, chapters};
+use es_engine::export::{self, Done, Error, Step, chapters, outcome};
 use es_media::{Encoder, working_encoders};
-use es_model::studio::{EditDocument, ExportFormat, ExportSettings, ExportSize, FrameRate, Ticks};
+use es_model::studio::{EditDocument, ExportFormat, ExportSettings};
 use es_store::{Paths, naming};
 use es_studio::ops::{Batch, ExportSet};
-use es_studio::{TimeMap, frame_size};
 use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::Shared;
@@ -27,9 +26,6 @@ use job::Order;
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-
-/// What the engine makes of a GIF, whatever size and frame rate are chosen.
-const GIF_FPS: u32 = 15;
 
 pub type Ended = Shared<oneshot::Receiver<()>>;
 
@@ -430,31 +426,4 @@ impl Export {
         }
         is_ours
     }
-}
-
-struct Outcome {
-    length: Ticks,
-    size: (u32, u32),
-}
-
-fn outcome(doc: &EditDocument) -> export::Result<Outcome> {
-    let mut doc = doc.clone();
-    doc.fps = doc.export.fps;
-    let mut size = doc.export.size;
-    if doc.export.format == ExportFormat::Gif {
-        size = ExportSize::P720;
-        if doc.fps.as_f64() > f64::from(GIF_FPS) {
-            doc.fps = FrameRate::new(GIF_FPS, 1).unwrap_or_default();
-        }
-    }
-    let map = TimeMap::new(&doc);
-    let frames = match doc.range {
-        _ if map.frames() == 0 => return Err(Error::Empty),
-        Some(range) => map.range_of(range)?,
-        None => 0..map.frames(),
-    };
-    Ok(Outcome {
-        length: doc.fps.frame_start(frames.end - frames.start),
-        size: frame_size(&doc, size.short_side()),
-    })
 }

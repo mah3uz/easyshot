@@ -4,11 +4,11 @@ mod encode;
 mod error;
 mod files;
 mod pictures;
-mod reels;
+pub(crate) mod reels;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests;
-mod wait;
+pub(crate) mod wait;
 
 pub use chapters::{Chapter, Chapters, chapters};
 pub use error::{Error, Result};
@@ -31,12 +31,14 @@ use std::sync::atomic::AtomicBool;
 use wait::apart;
 
 const GIF_FPS: u32 = 15;
+const NAMES_TRIED: u32 = 100;
 
 pub struct Job<'a> {
     pub doc: &'a EditDocument,
     pub records: &'a Records,
     pub folder: &'a Path,
     pub out: &'a Path,
+    pub next: Option<&'a dyn Fn() -> PathBuf>,
     pub work: &'a Path,
     pub encoders: &'a [Encoder],
     pub first_chapter: &'a str,
@@ -65,6 +67,20 @@ pub enum LeftOut {
     ChaptersNotInFormat,
     CoverNotInFormat,
     CoverNotInVideo,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Outcome {
+    pub length: Ticks,
+    pub size: (u32, u32),
+}
+
+pub fn outcome(doc: &EditDocument) -> Result<Outcome> {
+    let edit = Edit::new(doc, Path::new("/"))?;
+    Ok(Outcome {
+        length: edit.length(),
+        size: edit.size,
+    })
 }
 
 struct Edit {
@@ -143,7 +159,7 @@ fn run_with(
         Some(folder) if folder.is_dir() => folder,
         folder => return Err(Error::NoFolder(folder.unwrap_or(&out).to_owned())),
     };
-    if fs::symlink_metadata(&out).is_ok() {
+    if job.next.is_none() && fs::symlink_metadata(&out).is_ok() {
         return Err(Error::Exists(out));
     }
     let work = std::path::absolute(job.work)?;
@@ -166,7 +182,7 @@ fn run_with(
     run.count()?;
     let bytes = run.flush()?;
     tool::check(cancel)?;
-    run.part.place(&out)?;
+    let out = place(&run.part, out, job.next)?;
     (run.progress)(Step::Finishing, 1.0);
     Ok(Done {
         path: out,
@@ -176,6 +192,16 @@ fn run_with(
         encoder: codecs.into_iter().nth(codec).map(|c| c.encoder),
         left_out,
     })
+}
+
+fn place(part: &Held, mut out: PathBuf, next: Option<&dyn Fn() -> PathBuf>) -> Result<PathBuf> {
+    for _ in 0..NAMES_TRIED {
+        match (part.place(&out), next) {
+            (Err(Error::Exists(_)), Some(next)) => out = std::path::absolute(next())?,
+            (placed, _) => return placed.map(|()| out),
+        }
+    }
+    Err(Error::Exists(out))
 }
 
 struct Run<'a> {

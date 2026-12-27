@@ -1,5 +1,5 @@
 use super::canvas::{Canvas, Drawing};
-use super::reels::Reels;
+use super::reels::{Footage, Reels};
 use super::wait::{apart, close};
 use super::{Edit, Error, Result};
 use crate::tool;
@@ -12,7 +12,7 @@ use std::sync::atomic::AtomicBool;
 pub(super) struct Pictures<'a> {
     edit: &'a Edit,
     cancel: &'a AtomicBool,
-    reels: Reels<'a>,
+    reels: Reels,
     canvas: Canvas<'a, Compositor>,
 }
 
@@ -22,16 +22,21 @@ impl<'a> Pictures<'a> {
         Pictures {
             edit,
             cancel,
-            reels: Reels::new(edit, cancel),
+            reels: Reels::new(true),
             canvas: Canvas::new(planner, edit.doc.fps, Box::new(open)),
         }
     }
 
     pub fn write(&mut self, frames: Range<i64>, pipe: &mut dyn Write) -> Result<()> {
+        let footage = Footage {
+            doc: &self.edit.doc,
+            folder: &self.edit.folder,
+            cancel: self.cancel,
+        };
         for frame in frames {
             tool::check(self.cancel)?;
             let (_, moment) = self.edit.map.source_at(frame).ok_or(Error::Empty)?;
-            let picture = self.reels.picture(moment.source, moment.at)?;
+            let picture = self.reels.picture(footage, moment.source, moment.at)?;
             if self.canvas.in_flight() == RING
                 && let Some(drawn) = self.canvas.finish()?
             {

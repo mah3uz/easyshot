@@ -119,6 +119,7 @@ pub(super) fn export(
         records: &records,
         folder: dir,
         out: &out,
+        next: None,
         work: folder,
         encoders: &encoders,
         first_chapter: &start,

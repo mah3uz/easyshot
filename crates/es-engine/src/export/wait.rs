@@ -57,7 +57,7 @@ pub(super) fn apart<T: Send + 'static>(
 }
 
 /// Waits for it, since a decoder or GPU library still in use as the process ends crashes it; a cancelled job waits only a moment.
-pub(super) fn close<T: Send + 'static>(cancel: &AtomicBool, old: T) {
+pub(crate) fn close<T: Send + 'static>(cancel: &AtomicBool, old: T) {
     let closing = thread::Builder::new()
         .name("es-export".to_owned())
         .spawn(move || drop(old));

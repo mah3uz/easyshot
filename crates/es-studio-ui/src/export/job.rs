@@ -1,5 +1,5 @@
 use async_channel::Sender;
-use es_engine::export::{self, Done, Error, Job, Result, Step};
+use es_engine::export::{self, Done, Job, Result, Step};
 use es_media::{Encoder, working_encoders};
 use es_model::studio::EditDocument;
 use es_store::naming;
@@ -34,22 +34,18 @@ pub(super) fn run(order: &Order, tell: Sender<Now>, cancel: &AtomicBool) -> Resu
     let encoders = order.encoders.clone().unwrap_or_else(working_encoders);
     let records = es_project::records(&order.folder, &order.doc);
     let mut telling = Telling::new(tell);
-    loop {
-        let out = naming::unique_path(&order.name, &order.videos, "-", naming::exists);
-        let job = Job {
-            doc: &order.doc,
-            records: &records,
-            folder: &order.folder,
-            out: &out,
-            work: &order.work,
-            encoders: &encoders,
-            first_chapter: &order.first_chapter,
-        };
-        match export::run(&job, &mut |step, part| telling.tell(step, part), cancel) {
-            Err(Error::Exists(_)) => {}
-            ended => return ended,
-        }
-    }
+    let next = || naming::unique_path(&order.name, &order.videos, "-", naming::exists);
+    let job = Job {
+        doc: &order.doc,
+        records: &records,
+        folder: &order.folder,
+        out: &next(),
+        next: Some(&next),
+        work: &order.work,
+        encoders: &encoders,
+        first_chapter: &order.first_chapter,
+    };
+    export::run(&job, &mut |step, part| telling.tell(step, part), cancel)
 }
 
 struct Telling {

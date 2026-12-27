@@ -1,9 +1,9 @@
 use super::wait::{apart, close, wait};
-use super::{Edit, Error, Result};
+use super::{Error, Result};
 use crate::player::Upright;
 use es_media::{Decoder, Error as Broken, Frame, Playback, probe};
-use es_model::studio::{Source, SourceId, Ticks};
-use std::path::PathBuf;
+use es_model::studio::{EditDocument, Source, SourceId, Ticks};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -14,7 +14,7 @@ const PATIENCE: Duration = Duration::from_secs(60);
 const AHEAD: usize = 120;
 const OPEN: usize = 4;
 
-pub(super) struct Reel {
+pub(crate) struct Reel {
     source: Source,
     path: PathBuf,
     whole: bool,
@@ -23,21 +23,26 @@ pub(super) struct Reel {
     shown: Option<(Ticks, Arc<Upright>)>,
 }
 
-pub(super) struct Reels<'a> {
-    edit: &'a Edit,
-    cancel: &'a AtomicBool,
+pub(crate) struct Reels {
+    check_length: bool,
     open: Vec<Reel>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Footage<'a> {
+    pub doc: &'a EditDocument,
+    pub folder: &'a Path,
+    pub cancel: &'a AtomicBool,
 }
 
 fn broken(why: &str) -> Broken {
     Broken::Decode(why.to_owned())
 }
 
-impl<'a> Reels<'a> {
-    pub fn new(edit: &'a Edit, cancel: &'a AtomicBool) -> Reels<'a> {
+impl Reels {
+    pub fn new(check_length: bool) -> Reels {
         Reels {
-            edit,
-            cancel,
+            check_length,
             open: Vec::new(),
         }
     }
@@ -46,16 +51,24 @@ impl<'a> Reels<'a> {
         std::mem::take(&mut self.open)
     }
 
-    pub fn picture(&mut self, source: SourceId, at: Ticks) -> Result<Arc<Upright>> {
-        let cancel = self.cancel;
-        let reel = self.reel(source, at)?;
+    pub fn picture(
+        &mut self,
+        footage: Footage<'_>,
+        source: SourceId,
+        at: Ticks,
+    ) -> Result<Arc<Upright>> {
+        let cancel = footage.cancel;
+        let check_length = self.check_length;
+        let reel = self.reel(footage, source, at)?;
         let failed = |path: &PathBuf, why| Error::Source {
             path: path.clone(),
             at,
             why,
         };
-        reel.check_end(at, cancel)?
-            .map_err(|why| failed(&reel.path, why))?;
+        if check_length {
+            reel.check_end(at, cancel)?
+                .map_err(|why| failed(&reel.path, why))?;
+        }
         let want = reel.decoder.index().nearest(at);
         let time = reel.decoder.index().time(want).unwrap_or_default();
         if let Some((shown, picture)) = &reel.shown
@@ -81,38 +94,38 @@ impl<'a> Reels<'a> {
         Ok(picture)
     }
 
-    fn reel(&mut self, source: SourceId, at: Ticks) -> Result<&mut Reel> {
+    fn reel(&mut self, footage: Footage<'_>, source: SourceId, at: Ticks) -> Result<&mut Reel> {
         let reel = match self.open.iter().position(|r| r.source.id == source) {
             Some(n) => self.open.remove(n),
             None => {
                 if self.open.len() == OPEN {
-                    close(self.cancel, self.open.remove(0));
+                    close(footage.cancel, self.open.remove(0));
                 }
-                self.open_reel(source, at)?
+                open_reel(footage, source, at)?
             }
         };
         Ok(self.open.push_mut(reel))
     }
+}
 
-    fn open_reel(&self, source: SourceId, at: Ticks) -> Result<Reel> {
-        let source = self.edit.doc.source(source).ok_or(Error::Empty)?.clone();
-        let path = self.edit.folder.join(&source.path);
-        let file = path.clone();
-        let decoder = apart(self.cancel, move || Decoder::open(&file))?;
-        let decoder = decoder.map_err(|why| Error::Source {
-            path: path.clone(),
-            at,
-            why,
-        })?;
-        Ok(Reel {
-            source,
-            path,
-            whole: false,
-            decoder,
-            playing: None,
-            shown: None,
-        })
-    }
+fn open_reel(footage: Footage<'_>, source: SourceId, at: Ticks) -> Result<Reel> {
+    let source = footage.doc.source(source).ok_or(Error::Empty)?.clone();
+    let path = footage.folder.join(&source.path);
+    let file = path.clone();
+    let decoder = apart(footage.cancel, move || Decoder::open(&file))?;
+    let decoder = decoder.map_err(|why| Error::Source {
+        path: path.clone(),
+        at,
+        why,
+    })?;
+    Ok(Reel {
+        source,
+        path,
+        whole: false,
+        decoder,
+        playing: None,
+        shown: None,
+    })
 }
 
 impl Reel {

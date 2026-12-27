@@ -68,12 +68,23 @@ impl Rig {
         progress: &mut dyn FnMut(Step, f64),
         cancel: &AtomicBool,
     ) -> Result<Done> {
+        self.export_next(name, None, progress, cancel)
+    }
+
+    pub fn export_next(
+        &self,
+        name: &str,
+        next: Option<&dyn Fn() -> PathBuf>,
+        progress: &mut dyn FnMut(Step, f64),
+        cancel: &AtomicBool,
+    ) -> Result<Done> {
         assert_eq!(self.doc.check(), Ok(()));
         let job = Job {
             doc: &self.doc,
             records: &Records::default(),
             folder: self.dir.path(),
             out: &self.target(name),
+            next,
             work: &self.dir.path().join("work"),
             encoders: &self.encoders,
             first_chapter: "Start",

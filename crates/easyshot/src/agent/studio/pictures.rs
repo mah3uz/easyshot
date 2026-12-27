@@ -3,86 +3,48 @@ use super::host::Host;
 use super::{Failure, Output, Size, absolute, failed, invalid};
 use crate::agent::annotate::render;
 use crate::agent::annotate_ops;
-use es_compose::FrameFormat;
-use es_engine::player::{Composer, Upright};
-use es_media::Decoder;
+use es_engine::still::{self, Still};
 use es_model::StylePreset;
-use es_model::studio::{SourceId, Ticks};
+use es_model::studio::Ticks;
 use es_protocol::agent::Redaction;
-use es_studio::{Planner, frame_size};
+use es_studio::frame_size;
 use image::imageops::FilterType;
 use image::{Rgba, RgbaImage, imageops};
 use serde_json::json;
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 const SHEET_WIDTH: u32 = 1600;
 const GAP: u32 = 8;
 
-struct Camera<'a> {
-    film: &'a Film,
-    dir: &'a Path,
-    planner: Planner,
-    composer: Composer,
-    decoders: HashMap<SourceId, Decoder>,
+struct Camera {
+    still: Still,
 }
 
-impl<'a> Camera<'a> {
-    fn new(film: &'a Film, dir: &'a Path, size: Size) -> Camera<'a> {
+impl Camera {
+    fn new(film: &Film, dir: &Path, size: Size) -> Camera {
         let doc = film.doc();
         let records = es_project::records(dir, doc);
         let size = frame_size(doc, size.export().short_side());
         Camera {
-            film,
-            dir,
-            planner: Planner::new(doc, &records.borrowed(), size, dir),
-            composer: Composer::default(),
-            decoders: HashMap::new(),
+            still: Still::new(doc, &records, dir, size),
         }
     }
 
-    fn picture(&mut self, frame: i64) -> Result<RgbaImage, Failure> {
-        let film = self.film;
-        let (_, moment) = film
-            .map
-            .source_at(frame)
-            .ok_or_else(|| failed("no clip is shown at that time"))?;
-        let source = film
-            .doc()
-            .source(moment.source)
-            .ok_or_else(|| failed("the clip's source is not in the project"))?;
-        let path = self.dir.join(&source.path);
-        if !path.is_file() {
-            return Err(source_missing(&path));
-        }
-        let broken = |e: es_media::Error| failed(format!("{}: {e}", path.display()));
-        let decoder = match self.decoders.entry(source.id) {
-            Entry::Occupied(open) => open.into_mut(),
-            Entry::Vacant(closed) => closed.insert(Decoder::open(&path).map_err(broken)?),
-        };
-        let index = decoder.index();
-        let time = index.time(index.nearest(moment.at)).unwrap_or_default();
-        let decoded = match decoder.frame_at(time).wait() {
-            Err(_) if decoder.uses_hardware() => {
-                Decoder::open_software(&path).and_then(|software| software.frame_at(time).wait())
-            }
-            decoded => decoded,
-        };
-        let upright = Upright::new(decoded.map_err(broken)?, source.rotation);
-        let plan = self.planner.plan(frame);
-        let drawn = self
-            .composer
-            .draw(&plan, &[(source.id, &upright)], FrameFormat::Bgra)
-            .map_err(|why| drawing_failure(format!("the picture cannot be drawn: {why}"), &why))?;
-        let mut data = drawn.data;
-        for pixel in data.as_chunks_mut::<4>().0 {
-            pixel.swap(0, 2);
-            pixel[3] = 255;
-        }
-        RgbaImage::from_raw(drawn.width, drawn.height, data)
+    fn picture(&mut self, host: &Host, frame: i64) -> Result<RgbaImage, Failure> {
+        let drawn = self.still.draw(frame, &host.stop).map_err(failure)?;
+        RgbaImage::from_raw(drawn.width, drawn.height, drawn.rgba)
             .ok_or_else(|| failed("the picture has the wrong size"))
+    }
+}
+
+fn failure(error: still::Error) -> Failure {
+    let message = error.to_string();
+    match error {
+        still::Error::Missing(path) => source_missing(&path),
+        still::Error::Drawing(why) => drawing_failure(message, &why),
+        still::Error::Cancelled => super::host::cancelled(),
+        _ => failed(message),
     }
 }
 
@@ -219,7 +181,7 @@ pub(super) fn frame(
     }
     let mut scrubber = Scrubber::new(host)?;
     let frame = film.frames.start + film.doc().fps.frame_at(at);
-    let image = Camera::new(&film, dir, size).picture(frame)?;
+    let image = Camera::new(&film, dir, size).picture(host, frame)?;
     let image = scrubber.scrub(image)?;
     host.check()?;
     let mut png = Cursor::new(Vec::new());
@@ -276,7 +238,7 @@ pub(super) fn sheet(
     for n in 0..count {
         host.check()?;
         let shown = first + (last - first) * i64::from(n) / i64::from(count - 1);
-        let picture = scrubber.scrub(camera.picture(film.frames.start + shown)?)?;
+        let picture = scrubber.scrub(camera.picture(host, film.frames.start + shown)?)?;
         let (w, h) = picture.dimensions();
         let tile = ((SHEET_WIDTH - (cols + 1) * GAP) / cols).min(w);
         let tall = (u64::from(h) * u64::from(tile) / u64::from(w)).max(1) as u32;
