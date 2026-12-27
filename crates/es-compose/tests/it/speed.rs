@@ -1,7 +1,8 @@
 use crate::support::{Film, compositor, layer, plan};
-use es_compose::{ColorRange, FrameFormat, RING};
+use crate::together::{everything, films};
+use es_compose::{ColorRange, Compositor, FrameFormat, RING};
 use es_geom::Rect;
-use es_model::studio::{ShadowLayer, Ticks, VideoStyle};
+use es_model::studio::{FramePlan, ShadowLayer, Ticks, VideoStyle};
 use std::time::{Duration, Instant};
 
 const FRAMES: usize = 240;
@@ -14,6 +15,40 @@ fn report(name: &str, times: &mut [Duration]) {
         ms(times[times.len() / 2]),
         ms(times[times.len() * 99 / 100])
     );
+}
+
+fn measure(c: &mut Compositor, name: &str, films: &[&Film], plan_at: impl Fn(usize) -> FramePlan) {
+    let pictures: Vec<_> = (1..)
+        .zip(films)
+        .map(|(source, film)| film.picture(source, Ticks::ZERO))
+        .collect();
+    let plans: Vec<_> = (0..FRAMES).map(plan_at).collect();
+    for format in [FrameFormat::Bgra, FrameFormat::Nv12] {
+        let (mut single, mut ring, mut submits) = (Vec::new(), Vec::new(), Vec::new());
+        c.submit(&plans[0], &pictures, &[], format)
+            .expect("submitted");
+        c.finish().expect("finished");
+        for plan in &plans {
+            let start = Instant::now();
+            c.submit(plan, &pictures, &[], format).expect("submitted");
+            c.finish().expect("finished");
+            single.push(start.elapsed());
+        }
+        report(&format!("{name} {format:?}, one at a time"), &mut single);
+        for plan in &plans {
+            let start = Instant::now();
+            if c.in_flight() == RING {
+                c.finish().expect("finished");
+            }
+            let submit = Instant::now();
+            c.submit(plan, &pictures, &[], format).expect("submitted");
+            submits.push(submit.elapsed());
+            ring.push(start.elapsed());
+        }
+        while c.finish().expect("finished").is_some() {}
+        report(&format!("{name} {format:?}, ring"), &mut ring);
+        report(&format!("{name} {format:?}, submit alone"), &mut submits);
+    }
 }
 
 #[test]
@@ -40,32 +75,18 @@ fn speed() {
         });
         let mut plan = plan((w, h), vec![card]);
         plan.background = VideoStyle::default().background;
-        for format in [FrameFormat::Bgra, FrameFormat::Nv12] {
-            let picture = [film.picture(1, Ticks::ZERO)];
-            c.submit(&plan, &picture, format).expect("submitted");
-            c.finish().expect("finished");
-            let mut single = Vec::new();
-            for _ in 0..FRAMES {
-                let start = Instant::now();
-                c.submit(&plan, &picture, format).expect("submitted");
-                c.finish().expect("finished");
-                single.push(start.elapsed());
+        measure(&mut c, &format!("{h}p plain"), &[&film], |_| plan.clone());
+
+        let face = &films()[1];
+        measure(&mut c, &format!("{h}p everything"), &[&film, face], |i| {
+            let mut plan = everything(hf / 720.0);
+            if let Some(cursor) = &mut plan.cursor {
+                cursor.hotspot.x += i as f64;
             }
-            report(&format!("{h}p {format:?}, one at a time"), &mut single);
-            let (mut ring, mut submits) = (Vec::new(), Vec::new());
-            for _ in 0..FRAMES {
-                let start = Instant::now();
-                if c.in_flight() == RING {
-                    c.finish().expect("finished");
-                }
-                let submit = Instant::now();
-                c.submit(&plan, &picture, format).expect("submitted");
-                submits.push(submit.elapsed());
-                ring.push(start.elapsed());
+            for mask in &mut plan.masks {
+                mask.rect.x1 += i as f64 * 0.7;
             }
-            while c.finish().expect("finished").is_some() {}
-            report(&format!("{h}p {format:?}, ring"), &mut ring);
-            report(&format!("{h}p {format:?}, submit alone"), &mut submits);
-        }
+            plan
+        });
     }
 }

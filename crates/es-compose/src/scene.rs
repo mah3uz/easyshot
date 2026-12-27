@@ -1,15 +1,22 @@
 use crate::error::ComposeError;
 use crate::picture::{Nv12, to_rgb};
+use crate::smear::Smear;
 use es_model::background::BackgroundStyle;
 use es_model::shape::ShapeKind;
 use es_model::studio::{
-    AnnotationLayer, CaptionLayer, FramePlan, MotionBlur, TitleLayer, VideoLayer, WatermarkLayer,
+    AnnotationLayer, CaptionLayer, CursorLayer, FramePlan, HighlightLayer, KeysLayer, MaskLayer,
+    RippleLayer, TitleLayer, VideoLayer, WatermarkLayer,
 };
 
 pub(crate) enum Step<'a> {
     Background(&'a BackgroundStyle),
     Video(&'a VideoLayer),
+    Mask(&'a MaskLayer),
+    Highlight(&'a HighlightLayer),
     Annotation(&'a AnnotationLayer),
+    Ripple(&'a RippleLayer),
+    Cursor(&'a CursorLayer),
+    Keys(&'a KeysLayer),
     Caption(&'a CaptionLayer),
     Title(&'a TitleLayer),
     Watermark(&'a WatermarkLayer),
@@ -32,18 +39,9 @@ pub(crate) fn draw_order(plan: &FramePlan) -> Result<Vec<Step<'_>>, ComposeError
         watermark,
     } = plan;
     let mut steps = vec![Step::Background(background)];
-    for layer in screen {
-        let MotionBlur {
-            x,
-            y,
-            radial,
-            center: _,
-        } = layer.blur;
-        absent("motion blur", [x, y, radial] == [0.0; 3])?;
-        steps.push(Step::Video(layer));
-    }
-    absent("masks", masks.is_empty())?;
-    absent("a highlight", highlight.is_none())?;
+    steps.extend(screen.iter().map(Step::Video));
+    steps.extend(masks.iter().map(Step::Mask));
+    steps.extend(highlight.iter().map(Step::Highlight));
     if annotations.iter().any(|a| {
         matches!(
             a.shape.kind,
@@ -56,24 +54,19 @@ pub(crate) fn draw_order(plan: &FramePlan) -> Result<Vec<Step<'_>>, ComposeError
     let (under, over): (Vec<_>, Vec<_>) =
         annotations.iter().partition(|a| a.shape.is_highlighter());
     steps.extend(under.into_iter().chain(over).map(Step::Annotation));
-    absent("the cursor", cursor.is_none())?;
-    absent("the camera", camera.is_empty())?;
-    absent("shown keys", keys.is_none())?;
+    if let Some(cursor) = cursor {
+        steps.extend(cursor.ripples.iter().map(Step::Ripple));
+        steps.push(Step::Cursor(cursor));
+    }
+    steps.extend(camera.iter().map(Step::Video));
+    steps.extend(keys.iter().map(Step::Keys));
     steps.extend(captions.iter().map(Step::Caption));
     steps.extend(title.iter().map(Step::Title));
     steps.extend(watermark.iter().map(Step::Watermark));
     Ok(steps)
 }
 
-fn absent(what: &'static str, absent: bool) -> Result<(), ComposeError> {
-    if absent {
-        Ok(())
-    } else {
-        Err(ComposeError::Unsupported(what))
-    }
-}
-
-pub(crate) const LAYER_BYTES: usize = 11 * 16;
+pub(crate) const LAYER_BYTES: usize = 13 * 16;
 /// Enough down to a 16th of the source's size; a smaller picture skips source pixels.
 const MAX_TAPS: f64 = 8.0;
 
@@ -129,6 +122,7 @@ pub(crate) fn layer_uniforms(
         (cx, cw)
     };
     let (chroma_w, chroma_h) = image.chroma_size();
+    let [smear, smear_center] = Smear::new(layer.blur, place)?.rows();
     let center = place.center();
     let rows = [
         [
@@ -144,6 +138,8 @@ pub(crate) fn layer_uniforms(
         [left, top, right, bottom],
         [sw, sh, f64::from(chroma_w), f64::from(chroma_h)],
         [spread_x, spread_y, taps_x, taps_y],
+        smear,
+        smear_center,
     ]
     .map(|row| row.map(|v| v as f32));
     let mut bytes = [0; LAYER_BYTES];
@@ -153,6 +149,15 @@ pub(crate) fn layer_uniforms(
         *out = value.to_ne_bytes();
     }
     Ok(Some(bytes))
+}
+
+/// How large a 1080-line picture's pixel is where the video shows it, so masks grow with a zoom.
+pub(crate) fn unit(plan: &FramePlan) -> f64 {
+    let short = plan.screen.last().map_or_else(
+        || f64::from(plan.width.min(plan.height)),
+        |s| (s.place.width() / s.crop.w).min(s.place.height() / s.crop.h),
+    );
+    short.abs() / 1080.0
 }
 
 fn inside(from: f64, length: f64) -> (f64, f64) {

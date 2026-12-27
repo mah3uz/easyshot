@@ -1,4 +1,6 @@
-use es_compose::{ColorRange, ComposeError, Compositor, FrameFormat, Nv12, OutputFrame, Picture};
+use es_compose::{
+    ColorRange, ComposeError, Compositor, CursorPicture, FrameFormat, Nv12, OutputFrame, Picture,
+};
 use es_geom::Rect;
 use es_model::studio::{FramePlan, ItemId, MotionBlur, SourceId, Ticks, UnitRect, VideoLayer};
 
@@ -120,12 +122,22 @@ pub fn draw(
     films: &[&Film],
     format: FrameFormat,
 ) -> OutputFrame {
+    draw_with(compositor, plan, films, &[], format)
+}
+
+pub fn draw_with(
+    compositor: &mut Compositor,
+    plan: &FramePlan,
+    films: &[&Film],
+    cursors: &[CursorPicture<'_>],
+    format: FrameFormat,
+) -> OutputFrame {
     let pictures: Vec<_> = (1..)
         .zip(films)
         .map(|(source, film)| film.picture(source, Ticks::ZERO))
         .collect();
     compositor
-        .submit(plan, &pictures, format)
+        .submit(plan, &pictures, cursors, format)
         .expect("submitted");
     compositor.finish().expect("finished").expect("a frame")
 }

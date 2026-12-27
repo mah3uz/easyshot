@@ -79,7 +79,7 @@ fn draw(
     picture: &Picture<'_>,
     format: FrameFormat,
 ) -> Result<Vec<u8>, ComposeError> {
-    compositor.submit(plan, std::slice::from_ref(picture), format)?;
+    compositor.submit(plan, std::slice::from_ref(picture), &[], format)?;
     let frame = compositor.finish()?;
     Ok(frame.map(|f| f.data).unwrap_or_default())
 }

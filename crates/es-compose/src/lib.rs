@@ -1,15 +1,24 @@
 mod background;
 mod captions;
+mod clip;
 mod compositor;
+mod cursor;
 mod error;
 mod gpu;
+mod highlight;
+mod keys;
+mod masks;
 mod picture;
+mod pipelines;
 mod readback;
+mod ripple;
 mod scene;
 mod self_test;
+mod smear;
 mod sprites;
 
 pub use compositor::Compositor;
+pub use cursor::CursorPicture;
 pub use error::ComposeError;
 pub use picture::{ColorRange, Nv12, Picture};
 pub use readback::{FrameFormat, OutputFrame, RING};

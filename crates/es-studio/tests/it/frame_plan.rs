@@ -215,7 +215,21 @@ fn a_mask_covers_the_same_source_pixels_in_a_zoom_as_out_of_it() {
 }
 
 #[test]
-fn a_mask_is_cut_to_the_card_and_highlights_make_one_layer() {
+fn a_mask_that_runs_off_the_card_in_a_zoom_keeps_its_whole_box() {
+    let mut doc = document(2000);
+    let rect = boxed(0.1, 0.1, 0.4, 0.4);
+    mask(&mut doc, 0, 2000, rect, MaskEffect::PIXELATE);
+    zoomed(&mut doc, 0, 2000, 0.5, 0.5);
+    let plan = planner(&doc, HD).plan(60);
+    let (screen, whole) = (&plan.screen[0], plan.masks[0].rect);
+    assert!(whole.x0 < screen.place.x0, "the zoom must cut the mask");
+    let (x0, y0) = back(screen, Point::new(whole.x0, whole.y0));
+    close(x0, 0.1, 1e-9);
+    close(y0, 0.1, 1e-9);
+}
+
+#[test]
+fn highlights_are_cut_to_the_card_and_make_one_layer() {
     let mut doc = document(2000);
     let dim = |dim| MaskEffect::Highlight { dim };
     mask(&mut doc, 0, 2000, boxed(0.0, 0.0, 0.5, 0.5), dim(0.4));

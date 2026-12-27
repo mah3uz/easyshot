@@ -292,7 +292,7 @@ fn a_watermark_that_cannot_be_read_is_an_error_with_its_path() {
             width: 80.0,
             opacity: 1.0,
         });
-        c.submit(&plan, &[], FrameFormat::Bgra)
+        c.submit(&plan, &[], &[], FrameFormat::Bgra)
     };
     let got = submit(&missing);
     assert!(

@@ -1,14 +1,18 @@
 use crate::background::Background;
+use crate::clip::Clip;
+use crate::cursor::CursorPicture;
 use crate::error::ComposeError;
 use crate::gpu::{Gpu, view};
+use crate::highlight;
+use crate::masks::{Mask, Workspace};
 use crate::picture::{Nv12, Picture};
+use crate::pipelines::{CANVAS, Pipelines};
 use crate::readback::{FrameFormat, Layout, OutputFrame, RING, Ring};
+use crate::ripple;
 use crate::scene::{LAYER_BYTES, Step, draw_order, layer_uniforms};
 use crate::self_test;
-use crate::sprites::{Clip, Placed, SPRITE_BYTES, Sprites};
+use crate::sprites::{Placed, SPRITE_BYTES, Sprites};
 use es_model::studio::FramePlan;
-
-const CANVAS: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 
 pub struct Compositor {
     gpu: Gpu,
@@ -17,17 +21,8 @@ pub struct Compositor {
     sprites: Sprites,
     slots: Vec<LayerSlot>,
     canvas: Option<Canvas>,
+    workspace: Option<Workspace>,
     ring: Ring,
-}
-
-struct Pipelines {
-    background: wgpu::RenderPipeline,
-    layer: wgpu::RenderPipeline,
-    sprite: wgpu::RenderPipeline,
-    multiply: wgpu::RenderPipeline,
-    luma: wgpu::RenderPipeline,
-    chroma: wgpu::RenderPipeline,
-    sampler: wgpu::Sampler,
 }
 
 enum Draw {
@@ -37,6 +32,9 @@ enum Draw {
         bind: wgpu::BindGroup,
         multiply: bool,
     },
+    Mask(Mask),
+    Highlight(wgpu::BindGroup),
+    Ripple(wgpu::BindGroup),
 }
 
 struct LayerSlot {
@@ -86,6 +84,7 @@ impl Compositor {
             sprites: Sprites::default(),
             slots: Vec::new(),
             canvas: None,
+            workspace: None,
             ring: Ring::default(),
         })
     }
@@ -98,15 +97,17 @@ impl Compositor {
         &mut self,
         plan: &FramePlan,
         pictures: &[Picture<'_>],
+        cursors: &[CursorPicture<'_>],
         format: FrameFormat,
     ) -> Result<(), ComposeError> {
-        let submitted = self.try_submit(plan, pictures, format);
+        let submitted = self.try_submit(plan, pictures, cursors, format);
         if matches!(submitted, Err(ComposeError::Gpu(_))) {
             // A texture the GPU refused must not be drawn with again.
             self.background.forget();
             self.sprites.forget();
             self.slots.clear();
             self.canvas = None;
+            self.workspace = None;
         }
         submitted
     }
@@ -115,6 +116,7 @@ impl Compositor {
         &mut self,
         plan: &FramePlan,
         pictures: &[Picture<'_>],
+        cursors: &[CursorPicture<'_>],
         format: FrameFormat,
     ) -> Result<(), ComposeError> {
         if self.ring.in_flight() == RING {
@@ -124,7 +126,15 @@ impl Compositor {
         let size = (plan.width, plan.height);
         let layout = self.layout(format, size)?;
 
+        if self.canvas.as_ref().is_none_or(|c| c.size != size) {
+            self.canvas = Some(Canvas::new(&self.gpu, &self.pipelines, size));
+        }
+        if !plan.masks.is_empty() && self.workspace.as_ref().is_none_or(|w| !w.fits(size)) {
+            self.workspace = Some(Workspace::new(&self.gpu, size));
+        }
+
         let clip = Clip::to_zoomed(plan.screen.last());
+        let card = Clip::to_card(&plan.screen);
         let mut draws = Vec::new();
         let mut used = 0;
         for step in steps {
@@ -140,8 +150,37 @@ impl Compositor {
                         )));
                     }
                 }
+                Step::Mask(layer) => {
+                    if let (Some(canvas), Some(workspace)) = (&self.canvas, &self.workspace) {
+                        let mask = Mask::new(
+                            &self.gpu,
+                            &self.pipelines,
+                            &canvas.page,
+                            workspace,
+                            layer,
+                            plan,
+                        )?;
+                        draws.extend(mask.map(Draw::Mask));
+                    }
+                }
+                Step::Highlight(layer) => {
+                    let bind = highlight::bind(&self.gpu, &self.pipelines, layer, card, size)?;
+                    draws.extend(bind.map(Draw::Highlight));
+                }
                 Step::Annotation(layer) => {
                     let placed = self.sprites.annotation(&self.gpu, layer, clip)?;
+                    draws.extend(placed.map(|p| self.sprite(&p, size)));
+                }
+                Step::Ripple(layer) => {
+                    let bind = ripple::bind(&self.gpu, &self.pipelines, layer, card, size)?;
+                    draws.extend(bind.map(Draw::Ripple));
+                }
+                Step::Cursor(layer) => {
+                    let placed = self.sprites.cursor(&self.gpu, layer, cursors)?;
+                    draws.extend(placed.map(|p| self.sprite(&p, size)));
+                }
+                Step::Keys(layer) => {
+                    let placed = self.sprites.keys(&self.gpu, layer, plan.width)?;
                     draws.extend(placed.map(|p| self.sprite(&p, size)));
                 }
                 Step::Caption(layer) => {
@@ -187,28 +226,11 @@ impl Compositor {
             }
         }
 
-        if self.canvas.as_ref().is_none_or(|c| c.size != size) {
-            self.canvas = Some(Canvas::new(&self.gpu, &self.pipelines, size));
-        }
         let Some(canvas) = &self.canvas else {
             return Ok(());
         };
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
-        {
-            let mut pass = begin(&mut encoder, &canvas.page);
-            let pipelines = &self.pipelines;
-            for draw in &draws {
-                let (pipeline, bind, corners) = match draw {
-                    Draw::Background(bind) => (&pipelines.background, bind, 3),
-                    Draw::Video(slot) => (&pipelines.layer, &self.slots[*slot].bind, 4),
-                    Draw::Sprite { bind, multiply } if *multiply => (&pipelines.multiply, bind, 4),
-                    Draw::Sprite { bind, .. } => (&pipelines.sprite, bind, 4),
-                };
-                pass.set_pipeline(pipeline);
-                pass.set_bind_group(0, bind, &[]);
-                pass.draw(0..corners, 0..1);
-            }
-        }
+        self.paint(&mut encoder, canvas, &draws);
         let sources: &[&wgpu::Texture] = match format {
             FrameFormat::Bgra => &[&canvas.page],
             FrameFormat::Nv12 => {
@@ -218,6 +240,32 @@ impl Compositor {
         };
         self.ring
             .submit(&self.gpu, encoder, sources, layout, format)
+    }
+
+    fn paint(&self, encoder: &mut wgpu::CommandEncoder, canvas: &Canvas, draws: &[Draw]) {
+        let pipelines = &self.pipelines;
+        let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+        let mut pass = Pipelines::begin(encoder, &canvas.page, clear).forget_lifetime();
+        for draw in draws {
+            if let (Draw::Mask(mask), Some(workspace)) = (draw, &self.workspace) {
+                drop(pass);
+                mask.prepare(encoder, pipelines, workspace);
+                pass =
+                    Pipelines::begin(encoder, &canvas.page, wgpu::LoadOp::Load).forget_lifetime();
+            }
+            let (pipeline, bind, corners) = match draw {
+                Draw::Background(bind) => (&pipelines.background, bind, 3),
+                Draw::Video(slot) => (&pipelines.layer, &self.slots[*slot].bind, 4),
+                Draw::Sprite { bind, multiply } if *multiply => (&pipelines.multiply, bind, 4),
+                Draw::Sprite { bind, .. } => (&pipelines.sprite, bind, 4),
+                Draw::Mask(mask) => (&pipelines.mask, &mask.place, 4),
+                Draw::Highlight(bind) => (&pipelines.highlight, bind, 4),
+                Draw::Ripple(bind) => (&pipelines.ripple, bind, 4),
+            };
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, bind, &[]);
+            pass.draw(0..corners, 0..1);
+        }
     }
 
     fn sprite(&self, placed: &Placed, canvas: (u32, u32)) -> Draw {
@@ -261,77 +309,6 @@ impl Compositor {
             return Err(bad);
         }
         Ok(layout)
-    }
-}
-
-impl Pipelines {
-    fn new(gpu: &Gpu) -> Self {
-        let module = gpu
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: None,
-                source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
-            });
-        let pipeline = |vertex, fragment, topology, format, blend| {
-            gpu.device
-                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some(fragment),
-                    layout: None,
-                    vertex: wgpu::VertexState {
-                        module: &module,
-                        entry_point: Some(vertex),
-                        compilation_options: Default::default(),
-                        buffers: &[],
-                    },
-                    primitive: wgpu::PrimitiveState {
-                        topology,
-                        ..Default::default()
-                    },
-                    depth_stencil: None,
-                    multisample: Default::default(),
-                    fragment: Some(wgpu::FragmentState {
-                        module: &module,
-                        entry_point: Some(fragment),
-                        compilation_options: Default::default(),
-                        targets: &[Some(wgpu::ColorTargetState {
-                            format,
-                            blend,
-                            write_mask: wgpu::ColorWrites::ALL,
-                        })],
-                    }),
-                    multiview_mask: None,
-                    cache: None,
-                })
-        };
-        let full = |fragment, format| {
-            let triangle = wgpu::PrimitiveTopology::TriangleList;
-            pipeline("vs_full", fragment, triangle, format, None)
-        };
-        let quad = |vertex, fragment, blend| {
-            let strip = wgpu::PrimitiveTopology::TriangleStrip;
-            pipeline(vertex, fragment, strip, CANVAS, Some(blend))
-        };
-        let over = wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING;
-        let multiply = wgpu::BlendState {
-            color: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::Dst,
-                ..over.color
-            },
-            ..over
-        };
-        Self {
-            background: full("fs_background", CANVAS),
-            layer: quad("vs_layer", "fs_layer", over),
-            sprite: quad("vs_sprite", "fs_sprite", over),
-            multiply: quad("vs_sprite", "fs_sprite", multiply),
-            luma: full("fs_luma", wgpu::TextureFormat::R8Unorm),
-            chroma: full("fs_chroma", wgpu::TextureFormat::Rg8Unorm),
-            sampler: gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            }),
-        }
     }
 }
 
@@ -415,34 +392,13 @@ impl Canvas {
             (&self.luma, &pipelines.luma, &self.luma_bind),
             (&self.chroma, &pipelines.chroma, &self.chroma_bind),
         ] {
-            let mut pass = begin(encoder, target);
+            let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+            let mut pass = Pipelines::begin(encoder, target, clear);
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, bind, &[]);
             pass.draw(0..3, 0..1);
         }
     }
-}
-
-fn begin<'e>(
-    encoder: &'e mut wgpu::CommandEncoder,
-    target: &wgpu::Texture,
-) -> wgpu::RenderPass<'e> {
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: None,
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: &view(target),
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        depth_stencil_attachment: None,
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    })
 }
 
 const _: () = {
@@ -469,7 +425,7 @@ mod tests {
         };
         let red = [0, 0, 255, 255].repeat(64);
         let draw = |compositor: &mut Compositor| {
-            compositor.submit(&plan, &[], FrameFormat::Bgra)?;
+            compositor.submit(&plan, &[], &[], FrameFormat::Bgra)?;
             compositor.finish()
         };
         let frame = draw(&mut compositor).expect("drawn").expect("a frame");
@@ -497,7 +453,7 @@ mod tests {
             ..FramePlan::default()
         };
         compositor
-            .submit(&plan, &[], FrameFormat::Bgra)
+            .submit(&plan, &[], &[], FrameFormat::Bgra)
             .expect("the device works");
         compositor.gpu.device.destroy();
         for _ in 0..2 {
@@ -506,7 +462,7 @@ mod tests {
                 matches!(finished, Err(ComposeError::DeviceLost(_)) | Ok(None)),
                 "{finished:?}"
             );
-            let submitted = compositor.submit(&plan, &[], FrameFormat::Nv12);
+            let submitted = compositor.submit(&plan, &[], &[], FrameFormat::Nv12);
             assert!(
                 matches!(submitted, Err(ComposeError::DeviceLost(_))),
                 "{submitted:?}"
@@ -516,7 +472,7 @@ mod tests {
 
         let mut compositor = Compositor::new().expect("a second device");
         compositor
-            .submit(&plan, &[], FrameFormat::Bgra)
+            .submit(&plan, &[], &[], FrameFormat::Bgra)
             .expect("the new device works");
         let frame = compositor.finish().expect("finished").expect("a frame");
         assert_eq!(frame.data, [0, 0, 0, 255].repeat(64 * 64));

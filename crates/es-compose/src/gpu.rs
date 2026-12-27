@@ -153,6 +153,14 @@ impl Gpu {
         })
     }
 
+    pub fn uniform_rows(&self, rows: &[[f64; 4]]) -> wgpu::Buffer {
+        let numbers = rows.as_flattened().iter();
+        let bytes: Vec<u8> = numbers.flat_map(|v| (*v as f32).to_ne_bytes()).collect();
+        let buffer = self.uniforms(bytes.len());
+        self.queue.write_buffer(&buffer, 0, &bytes);
+        buffer
+    }
+
     pub fn bind(
         &self,
         pipeline: &wgpu::RenderPipeline,

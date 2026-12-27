@@ -1,9 +1,13 @@
 mod captions;
 mod colour;
+mod cursor;
+mod masks;
 mod oracle;
 mod refusals;
 mod ring;
 mod sampling;
+mod smear;
 mod speed;
 mod sprites;
 mod support;
+mod together;

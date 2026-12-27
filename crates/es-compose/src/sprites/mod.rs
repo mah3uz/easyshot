@@ -4,8 +4,12 @@ mod paint;
 mod tests;
 
 use crate::captions;
+use crate::clip::Clip;
+use crate::cursor::{BuiltIn, CursorPicture, GRID};
 use crate::error::ComposeError;
 use crate::gpu::Gpu;
+use crate::keys::Keys;
+use crate::smear::Smear;
 use cache::{Cache, Content, Sprite};
 use es_anno::{
     BuildContext, BundledText, Document, DrawList, GlyphOutline, GlyphOutliner, TextMeasure,
@@ -15,16 +19,16 @@ use es_geom::{Point, Rect, Size};
 use es_model::AnnotationDocument;
 use es_model::shape::{AnnoShape, ShapeKind, TextProps};
 use es_model::studio::{
-    Anchor, AnnotationLayer, CaptionLayer, TitleLayer, UnitRect, VideoLayer, WatermarkLayer,
+    Anchor, AnnotationLayer, CaptionLayer, CursorLayer, KeysLayer, TitleLayer, WatermarkLayer,
 };
 use es_render::beautify::wallpaper::decode_wallpaper;
 use es_render::image_ops::resize_premultiplied;
 use paint::{MAX_SIDE, Painted, paint};
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
-use tiny_skia::Pixmap;
+use tiny_skia::{IntSize, Pixmap};
 
-pub(crate) const SPRITE_BYTES: usize = 3 * 16;
+pub(crate) const SPRITE_BYTES: usize = 5 * 16;
 const STEPS_PER_DOUBLING: f64 = 8.0;
 
 #[derive(Clone)]
@@ -48,22 +52,6 @@ impl GlyphOutliner for Text {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Clip {
-    rect: Rect,
-    radius: f64,
-}
-
-impl Clip {
-    /// While the picture is zoomed, what is off its card must not lie on the background.
-    pub fn to_zoomed(screen: Option<&VideoLayer>) -> Option<Self> {
-        screen.filter(|s| s.crop != UnitRect::FULL).map(|s| Self {
-            rect: s.place,
-            radius: s.corner_radius,
-        })
-    }
-}
-
 pub(crate) struct Placed {
     pub texture: wgpu::Texture,
     pub multiply: bool,
@@ -72,6 +60,7 @@ pub(crate) struct Placed {
     opacity: f64,
     solid: bool,
     clip: Option<Clip>,
+    smear: Smear,
 }
 
 impl Placed {
@@ -88,7 +77,14 @@ impl Placed {
             opacity,
             solid: false,
             clip: None,
+            smear: Smear::NONE,
         }
+    }
+
+    fn bounds(&self) -> Rect {
+        let side = |length: u32| f64::from(length) / self.texels;
+        let size = Size::new(side(self.texture.width()), side(self.texture.height()));
+        Rect::from_origin_size((self.from[0], self.from[1]), size)
     }
 
     pub fn cover(page: &wgpu::Texture, opacity: f64) -> Self {
@@ -100,16 +96,12 @@ impl Placed {
             opacity,
             solid: true,
             clip: None,
+            smear: Smear::NONE,
         }
     }
 
     pub fn uniforms(&self, canvas: (u32, u32)) -> [u8; SPRITE_BYTES] {
-        const EVERYWHERE: f64 = 1e6;
-        let clip = self.clip.unwrap_or(Clip {
-            rect: Rect::new(-EVERYWHERE, -EVERYWHERE, EVERYWHERE, EVERYWHERE),
-            radius: 0.0,
-        });
-        let (center, half) = (clip.rect.center(), clip.rect.size() / 2.0);
+        let ([x, y, half_width, half_height], radius) = Clip::uniform(self.clip);
         let values = [
             f64::from(canvas.0),
             f64::from(canvas.1),
@@ -118,15 +110,17 @@ impl Placed {
             self.from[0],
             self.from[1],
             self.texels,
-            clip.radius.clamp(0.0, half.width.min(half.height)),
-            center.x,
-            center.y,
-            half.width,
-            half.height,
+            radius,
+            x,
+            y,
+            half_width,
+            half_height,
         ];
+        let smear = self.smear.rows();
+        let values = values.iter().chain(smear.as_flattened());
         let mut bytes = [0; SPRITE_BYTES];
         for (out, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(values) {
-            *out = (value as f32).to_ne_bytes();
+            *out = (*value as f32).to_ne_bytes();
         }
         bytes
     }
@@ -165,6 +159,59 @@ impl Sprites {
         }))
     }
 
+    pub fn cursor(
+        &mut self,
+        gpu: &Gpu,
+        layer: &CursorLayer,
+        pictures: &[CursorPicture<'_>],
+    ) -> Result<Option<Placed>, ComposeError> {
+        let at = layer.hotspot;
+        if !shown(&[at.x, at.y], layer.height, layer.opacity)? {
+            return Ok(None);
+        }
+        let smeared = |placed: Option<Placed>| {
+            let smear = |p: Placed| {
+                Ok(Placed {
+                    smear: Smear::new(layer.blur, p.bounds())?,
+                    ..p
+                })
+            };
+            placed.map(smear).transpose()
+        };
+        let given = pictures
+            .iter()
+            .find(|p| p.source == layer.source && p.shape == layer.shape);
+        let Some(picture) = given else {
+            let scale = layer.height / GRID;
+            let (cursor, size) = (BuiltIn::named(&layer.shape), step(scale));
+            let content = Content::BuiltInCursor(cursor);
+            let sprite = self
+                .cache
+                .get(gpu, content, size, || paint(&cursor.draw_list(), size))?;
+            return smeared(sprite.map(|sprite| Placed::new(sprite, at, scale, layer.opacity)));
+        };
+        picture.check(gpu.limits.max_texture_dimension_2d)?;
+        let bad = || ComposeError::BadPicture("the cursor has the wrong length");
+        let image = IntSize::from_wh(picture.width, picture.height)
+            .and_then(|size| Pixmap::from_vec(picture.pixels.to_vec(), size))
+            .ok_or_else(bad)?;
+        let scale = layer.height / f64::from(picture.height);
+        let size = step(scale).min(1.0);
+        let content = Content::Cursor(image.clone());
+        let sprite = self.cache.get(gpu, content, size, || {
+            let side = |length: u32| ((f64::from(length) * size).round() as u32).max(1);
+            let mut pixels =
+                Pixmap::new(side(picture.width), side(picture.height)).ok_or_else(bad)?;
+            resize_premultiplied(&image, &mut pixels, None).ok_or_else(bad)?;
+            Ok(Some(Painted {
+                pixels,
+                origin: [-picture.hotspot.x * size, -picture.hotspot.y * size],
+                scale: size,
+            }))
+        })?;
+        smeared(sprite.map(|sprite| Placed::new(sprite, at, scale, layer.opacity)))
+    }
+
     pub fn title(&mut self, gpu: &Gpu, layer: &TitleLayer) -> Result<Option<Placed>, ComposeError> {
         let (at, scale) = (layer.anchor.point, layer.text_scale);
         if !shown(&[at.x, at.y], scale, layer.opacity)? {
@@ -178,6 +225,26 @@ impl Sprites {
         })?;
         let pad = props.box_padding();
         let at = zero_point(layer.anchor, self.text.measure(props), (pad, pad), scale);
+        Ok(sprite.map(|sprite| Placed::new(sprite, at, scale, layer.opacity)))
+    }
+
+    pub fn keys(
+        &mut self,
+        gpu: &Gpu,
+        layer: &KeysLayer,
+        canvas_width: u32,
+    ) -> Result<Option<Placed>, ComposeError> {
+        let at = layer.anchor.point;
+        if !shown(&[at.x, at.y], layer.height, layer.opacity)? || layer.keys.is_empty() {
+            return Ok(None);
+        }
+        let keys = Keys::new(&layer.keys, layer.height, canvas_width, &self.text.0);
+        let scale = keys.fit(canvas_width);
+        let content = Content::Keys(keys.shown.clone());
+        let sprite = self.cache.get(gpu, content, layer.height * scale, || {
+            paint(&keys.draw_list(), scale)
+        })?;
+        let at = zero_point(layer.anchor, keys.size, (0.0, 0.0), scale);
         Ok(sprite.map(|sprite| Placed::new(sprite, at, scale, layer.opacity)))
     }
 

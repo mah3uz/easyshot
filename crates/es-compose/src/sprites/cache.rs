@@ -1,9 +1,11 @@
 use super::paint::Painted;
+use crate::cursor::BuiltIn;
 use crate::error::ComposeError;
 use crate::gpu::Gpu;
 use es_model::shape::{AnnoShape, TextProps};
 use es_model::studio::CaptionLayer;
 use std::path::PathBuf;
+use tiny_skia::Pixmap;
 
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -13,6 +15,9 @@ pub(super) enum Content {
     Text(TextProps),
     Caption(CaptionLayer),
     Logo(PathBuf),
+    Keys(Vec<String>),
+    Cursor(Pixmap),
+    BuiltInCursor(BuiltIn),
 }
 
 #[derive(Debug, Clone)]

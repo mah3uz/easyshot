@@ -164,7 +164,7 @@ fn two_moments_of_one_source_blend_by_opacity_in_their_order() {
     let source = SourceId::from_number(1);
     let pictures: [Picture<'_>; 2] = [second.picture(1, later), first.picture(1, Ticks::ZERO)];
     assert!(pictures.iter().all(|p| p.source == source));
-    c.submit(&plan, &pictures, FrameFormat::Bgra)
+    c.submit(&plan, &pictures, &[], FrameFormat::Bgra)
         .expect("submitted");
     let frame = c.finish().expect("finished").expect("a frame");
     assert!(off(rgb(&frame, 2, 8), [100, 228, 100]) <= 1);

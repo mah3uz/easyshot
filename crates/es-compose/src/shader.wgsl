@@ -1,3 +1,11 @@
+struct Smear {
+    along: vec2f,
+    radial: f32,
+    taps: f32,
+    center: vec2f,
+    reach: vec2f,
+}
+
 struct Layer {
     canvas: vec2f,
     opacity: f32,
@@ -16,6 +24,7 @@ struct Layer {
     chroma_size: vec2f,
     spread: vec2f,
     taps: vec2f,
+    smear: Smear,
     red: vec4f,
     green: vec4f,
     blue: vec4f,
@@ -86,7 +95,36 @@ fn yuv_at(at: vec2f) -> vec3f {
     return vec3f(y, textureSampleLevel(chroma, smooth_sampler, c, 0.0).rg);
 }
 
-fn video(p: vec2f) -> vec3f {
+fn smear_step(i: i32, taps: f32) -> f32 {
+    return (f32(i) + 0.5) / taps - 0.5;
+}
+
+fn smear_along(smear: Smear, pos: vec2f) -> vec2f {
+    return smear.along + smear.radial * (pos - smear.center);
+}
+
+fn smeared_yuv(p: vec2f) -> vec3f {
+    let along = smear_along(layer.smear, p + layer.center);
+    let scale = layer.crop_size / (2.0 * layer.half);
+    let middle = layer.crop_from + layer.crop_size * 0.5 + p * scale;
+    var sum = vec3f(0.0);
+    var total = 0.0;
+    for (var i = 0; i < i32(layer.smear.taps); i++) {
+        // Each tap takes another spot of the pixel, so a smaller picture is filtered as well.
+        let spot = fract(f32(i) * vec2f(0.7548777, 0.5698403)) - 0.5;
+        let at = middle + along * scale * smear_step(i, layer.smear.taps) + spot * layer.spread;
+        if all(at >= layer.keep.xy - 0.5) && all(at <= layer.keep.zw + 0.5) {
+            sum += yuv_at(at);
+            total += 1.0;
+        }
+    }
+    if total == 0.0 {
+        return yuv_at(middle);
+    }
+    return sum / total;
+}
+
+fn sharp_yuv(p: vec2f) -> vec3f {
     let at = layer.crop_from + (p / (2.0 * layer.half) + 0.5) * layer.crop_size;
     let count = vec2i(layer.taps);
     var sum = vec3f(0.0);
@@ -96,7 +134,16 @@ fn video(p: vec2f) -> vec3f {
             sum += yuv_at(at + offset * layer.spread);
         }
     }
-    let yuv = vec4f(sum / (layer.taps.x * layer.taps.y), 1.0);
+    return sum / (layer.taps.x * layer.taps.y);
+}
+
+fn video(p: vec2f) -> vec3f {
+    var yuv = vec4f(0.0, 0.0, 0.0, 1.0);
+    if layer.smear.taps > 0.0 {
+        yuv = vec4f(smeared_yuv(p), 1.0);
+    } else {
+        yuv = vec4f(sharp_yuv(p), 1.0);
+    }
     let rgb = vec3f(dot(layer.red, yuv), dot(layer.green, yuv), dot(layer.blue, yuv));
     return clamp(rgb, vec3f(0.0), vec3f(1.0));
 }
@@ -130,6 +177,7 @@ struct Sprite {
     clip_radius: f32,
     clip_center: vec2f,
     clip_half: vec2f,
+    smear: Smear,
 }
 
 @group(0) @binding(5) var<uniform> sprite: Sprite;
@@ -139,7 +187,8 @@ struct Sprite {
 fn vs_sprite(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
     let corner = vec2f(f32(i & 1u), f32(i >> 1u));
     let size = vec2f(textureDimensions(sheet)) / sprite.texels;
-    let p = (sprite.corner - 1.0 + corner * (size + 2.0)) / sprite.canvas * 2.0 - 1.0;
+    let reach = 1.0 + sprite.smear.reach;
+    let p = (sprite.corner - reach + corner * (size + 2.0 * reach)) / sprite.canvas * 2.0 - 1.0;
     return vec4f(p.x, -p.y, 0.0, 1.0);
 }
 
@@ -153,21 +202,47 @@ fn catmull_rom(t: f32) -> vec4f {
     );
 }
 
-@fragment
-fn fs_sprite(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-    let at = (pos.xy - sprite.corner) * sprite.texels - 0.5;
+fn sheet_at(texel: vec2i) -> vec4f {
+    if all(texel >= vec2i(0)) && all(texel < vec2i(textureDimensions(sheet))) {
+        return textureLoad(sheet, texel, 0);
+    }
+    return vec4f(0.0);
+}
+
+fn sharp_sheet(at: vec2f) -> vec4f {
     let base = floor(at);
     let across = catmull_rom(at.x - base.x);
     let down = catmull_rom(at.y - base.y);
-    let size = vec2i(textureDimensions(sheet));
     var color = vec4f(0.0);
     for (var y = 0; y < 4; y++) {
         for (var x = 0; x < 4; x++) {
-            let texel = vec2i(base) + vec2i(x, y) - 1;
-            if all(texel >= vec2i(0)) && all(texel < size) {
-                color += textureLoad(sheet, texel, 0) * across[x] * down[y];
-            }
+            color += sheet_at(vec2i(base) + vec2i(x, y) - 1) * across[x] * down[y];
         }
+    }
+    return color;
+}
+
+fn smeared_sheet(at: vec2f, along: vec2f) -> vec4f {
+    var color = vec4f(0.0);
+    for (var i = 0; i < i32(sprite.smear.taps); i++) {
+        let spot = at + along * smear_step(i, sprite.smear.taps);
+        let base = vec2i(floor(spot));
+        let part = fract(spot);
+        let top = mix(sheet_at(base), sheet_at(base + vec2i(1, 0)), part.x);
+        let bottom = mix(sheet_at(base + vec2i(0, 1)), sheet_at(base + vec2i(1, 1)), part.x);
+        color += mix(top, bottom, part.y);
+    }
+    return color / sprite.smear.taps;
+}
+
+@fragment
+fn fs_sprite(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let at = (pos.xy - sprite.corner) * sprite.texels - 0.5;
+    var color: vec4f;
+    if sprite.smear.taps > 0.0 {
+        color = smeared_sheet(at, smear_along(sprite.smear, pos.xy) * sprite.texels);
+    } else {
+        color = sharp_sheet(at);
     }
     let alpha = max(clamp(color.a, 0.0, 1.0), sprite.solid);
     let clip = cover(pos.xy - sprite.clip_center, sprite.clip_half, sprite.clip_radius);

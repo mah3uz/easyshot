@@ -97,7 +97,7 @@ impl<'a> Caption<'a> {
     }
 }
 
-fn fill(path: BezPath, color: Rgba) -> DrawItem {
+pub(crate) fn fill(path: BezPath, color: Rgba) -> DrawItem {
     DrawItem::Fill {
         path,
         color,

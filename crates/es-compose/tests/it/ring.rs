@@ -37,7 +37,7 @@ fn through_the_ring(
         if c.in_flight() == RING {
             out.extend(c.finish().expect("finished"));
         }
-        c.submit(plan, &[film.picture(1, Ticks::ZERO)], *format)
+        c.submit(plan, &[film.picture(1, Ticks::ZERO)], &[], *format)
             .expect("submitted");
     }
     while let Some(frame) = c.finish().expect("finished") {

@@ -169,7 +169,7 @@ impl Planner {
                     continue;
                 }
             };
-            plan.masks.push(MaskLayer { rect, paint });
+            plan.masks.push(MaskLayer { rect: whole, paint });
         }
         plan.highlight = (!lit.is_empty()).then_some(HighlightLayer {
             rects: lit,
