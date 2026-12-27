@@ -141,6 +141,9 @@ pub(super) fn export(
     // Ctrl+C reaches ffmpeg too, which may fail before the flag is looked at.
     let done = export::run(&job, &mut progress, &host.stop)
         .map_err(|e| host.check().err().unwrap_or_else(|| export_failure(&e)))?;
+    if let Err(error) = es_store::exports::remember(dir, &done.path) {
+        tracing::warn!(%error, "the export was not noted in its project");
+    }
     Ok(answered(&done, doc.export.format))
 }
 

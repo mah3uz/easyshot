@@ -7,7 +7,7 @@ use crate::timeline::{Timeline, Tool};
 use crate::{SaveState, State, StudioSession};
 use es_studio::ops::StepInfo;
 use es_ui::a11y::{Accessible, Role};
-use es_ui::components::{Capsule, IconButton, Segment, Segmented};
+use es_ui::components::{ButtonKind, Capsule, EditorButton, IconButton, Segment, Segmented};
 use es_ui::icons::IconName;
 use es_ui::theme::{UI_FONT, tokens};
 use es_ui::tokens::Typeset;
@@ -19,6 +19,7 @@ use gpui::{
 use gpui_component::TitleBar;
 
 const BUTTON: Pixels = px(28.);
+const SAVE_WIDTH: Pixels = px(88.);
 /// In a narrower window the words before the preview's choices go, to leave the name some room.
 const ROOMY: Pixels = px(1440.);
 const BESIDE_THE_NAME: Pixels = px(1130.);
@@ -106,26 +107,55 @@ impl Toolbar {
         div().w(px(72.)).key_context(CHOICE).child(choice)
     }
 
-    fn save_state(&self, cx: &Context<Self>) -> Option<(SharedString, bool)> {
+    fn save_control(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let session = self.session.read(cx);
         if let State::ReadOnly(_) = session.state() {
-            return Some((fl!("studio-read-only").into(), false));
+            return Some(self.save_words(fl!("studio-read-only").into(), false, cx));
         }
-        let (words, is_wrong) = match session.save_state()? {
-            SaveState::Saved => (fl!("studio-saved"), false),
-            SaveState::Unsaved => (fl!("studio-edited"), false),
-            SaveState::Saving => (fl!("studio-saving"), false),
-            SaveState::Failed(_) | SaveState::Conflict => (fl!("studio-not-saved"), true),
+        let state = session.save_state()?;
+        let Some(face) = face(state) else {
+            return Some(self.save_words(fl!("studio-not-saved").into(), true, cx));
         };
-        Some((words.into(), is_wrong))
+        let can_save = face.can_save;
+        let studio = self.studio.clone();
+        let button = EditorButton::new("save")
+            .label(face.words)
+            .tip(face.help)
+            .height(BUTTON)
+            .disabled(!can_save)
+            .when(can_save, |b| b.kind(ButtonKind::Bordered))
+            .when(face.is_done, |b| b.icon(IconName::Check))
+            .on_click(move |_, window, cx| {
+                let _ = studio.update(cx, |studio, cx| studio.run(Command::Save, window, cx));
+            });
+        let held = hold("save-hold")
+            .flex_col()
+            .items_stretch()
+            .w(SAVE_WIDTH)
+            .child(button);
+        Some(held.into_any_element())
+    }
+
+    fn save_words(&self, words: SharedString, is_wrong: bool, cx: &Context<Self>) -> AnyElement {
+        let t = tokens(cx).clone();
+        div()
+            .id("save-state")
+            .accessible(Role::Status, words.clone())
+            .whitespace_nowrap()
+            .typeset(t.type_scale.footer)
+            .text_color(if is_wrong {
+                t.destructive
+            } else {
+                t.text_secondary
+            })
+            .child(words)
+            .into_any_element()
     }
 
     fn title(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
         let t = tokens(cx).clone();
-        let state = self.save_state(cx).map(|(words, is_wrong)| {
+        let state = self.save_control(cx).map(|control| {
             div()
-                .id("save-state")
-                .accessible(Role::Status, words.clone())
                 .absolute()
                 .left_full()
                 .top_0()
@@ -133,14 +163,7 @@ impl Toolbar {
                 .flex()
                 .items_center()
                 .pl(px(10.))
-                .whitespace_nowrap()
-                .typeset(t.type_scale.footer)
-                .text_color(if is_wrong {
-                    t.destructive
-                } else {
-                    t.text_secondary
-                })
-                .child(words)
+                .child(control)
         });
         let width = window.viewport_size().width;
         let beside = if width < ROOMY {
@@ -208,6 +231,28 @@ impl Toolbar {
                     .child(choice),
             )
     }
+}
+
+struct Face {
+    words: String,
+    help: String,
+    is_done: bool,
+    can_save: bool,
+}
+
+fn face(state: &SaveState) -> Option<Face> {
+    let (words, help) = match state {
+        SaveState::Unsaved => (fl!("studio-save"), fl!("studio-save-help")),
+        SaveState::Saving => (fl!("studio-saving"), fl!("studio-save-help")),
+        SaveState::Saved => (fl!("studio-saved"), fl!("studio-saved-help")),
+        SaveState::Failed(_) | SaveState::Conflict => return None,
+    };
+    Some(Face {
+        words,
+        help,
+        is_done: *state == SaveState::Saved,
+        can_save: *state == SaveState::Unsaved,
+    })
 }
 
 fn step_name(
@@ -293,4 +338,22 @@ fn hold(id: &'static str) -> Stateful<Div> {
         .flex_none()
         .items_center()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_is_pressable_only_while_edits_are_not_written_and_names_its_key() {
+        let unsaved = face(&SaveState::Unsaved).unwrap();
+        assert!(unsaved.can_save && !unsaved.is_done);
+        assert!(unsaved.help.contains("Ctrl+S"));
+        let saving = face(&SaveState::Saving).unwrap();
+        assert!(!saving.can_save && !saving.is_done);
+        let saved = face(&SaveState::Saved).unwrap();
+        assert!(!saved.can_save && saved.is_done);
+        assert!(saved.help.contains("save automatically"));
+        assert!(face(&SaveState::Conflict).is_none());
+    }
 }

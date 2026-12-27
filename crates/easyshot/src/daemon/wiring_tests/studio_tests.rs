@@ -238,6 +238,32 @@ fn a_frame_of_the_studio_is_copied_as_a_picture(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_compositors_close_request_writes_the_last_edit_and_a_second_opening_has_it(
+    cx: &mut TestAppContext,
+) {
+    let rig = start(cx);
+    let clip = video(&rig, "clip.mp4");
+    let view = studio(&clip, &rig, cx);
+    let project = project_of(&view, &rig, cx);
+    edit(&view, cx);
+    drop(view);
+    let window = cx.windows().pop().expect("the Studio window");
+    let mut shown = gpui::VisualTestContext::from_window(window, cx);
+    assert!(!shown.simulate_close(), "it closes itself, after saving");
+    cx.run_until_parked();
+    assert_eq!(showing::<StudioWindow>(cx), 0);
+    assert_eq!(markers(&project), 1);
+    let again = studio(&clip, &rig, cx);
+    let shown = cx.update(|cx| {
+        let session = again.read(cx).session().read(cx);
+        session.document().map(|d| d.markers.len())
+    });
+    assert_eq!(shown, Some(1));
+    drop(again);
+    assert!(quit(&rig, cx));
+}
+
+#[gpui::test]
 fn a_frame_of_the_studio_becomes_a_capture_in_the_image_editor(cx: &mut TestAppContext) {
     let rig = start(cx);
     let Some(frames) = frames_of_a_video(&rig, cx) else {
@@ -259,5 +285,27 @@ fn a_frame_of_the_studio_becomes_a_capture_in_the_image_editor(cx: &mut TestAppC
         &WindowKey::Path(entry.file.clone()),
         cx
     ));
+    assert!(quit(&rig, cx));
+}
+
+#[gpui::test]
+fn an_exported_video_opens_its_project_and_the_window_says_so(cx: &mut TestAppContext) {
+    let rig = start(cx);
+    let first = studio(&video(&rig, "clip.mp4"), &rig, cx);
+    let project = project_of(&first, &rig, cx);
+    assert!(!cx.update(|cx| first.read(cx).says_made_from()));
+    drop(first);
+    let export = video(&rig, "out.mp4");
+    es_store::exports::remember(&project, &export).unwrap();
+    press(&export, cx);
+    cx.run_until_parked();
+    assert_eq!(projects(&rig).len(), 1);
+    let views = cx.update(|_| rig.wiring.studios.views());
+    assert_eq!(views.len(), 1);
+    assert!(cx.update(|cx| views[0].read(cx).says_made_from()));
+    edit(&views[0], cx);
+    cx.run_until_parked();
+    assert!(!cx.update(|cx| views[0].read(cx).says_made_from()));
+    drop(views);
     assert!(quit(&rig, cx));
 }

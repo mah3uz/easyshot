@@ -348,3 +348,15 @@ fn the_new_verbs_parse_with_their_defaults_and_limits() {
         assert!(parse(refused).is_err(), "{refused}");
     }
 }
+
+#[test]
+fn an_agents_export_is_noted_in_its_project() {
+    if !gpu() {
+        return;
+    }
+    let f = Fixture::colours();
+    let (out, verb) = f.export_to("noted.mp4", None);
+    let (code, reply, _) = f.on(&f.host(nothing, true), verb);
+    assert_eq!(code, 0, "{reply}");
+    assert!(es_store::exports::made(&f.dir, &out));
+}

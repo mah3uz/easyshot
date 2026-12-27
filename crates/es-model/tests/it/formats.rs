@@ -503,3 +503,13 @@ fn a_config_without_the_whole_screen_bar_key_shows_it() {
     let off: es_model::config::Recording = toml::from_str("whole_screen_bar = false").unwrap();
     assert!(!off.whole_screen_bar);
 }
+
+#[test]
+fn exports_v1_keeps_each_file_it_made() {
+    let exports: es_model::Exports = load_v1(FormatKind::Exports);
+    let file = &exports.files[0];
+    assert_eq!(
+        (file.bytes, file.modified_ns),
+        (1_048_576, 1_770_091_506_123_456_789)
+    );
+}

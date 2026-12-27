@@ -134,6 +134,7 @@ pub struct Offer {
     pub kind: MediaKind,
     pub local: bool,
     pub cloud: bool,
+    pub edited: bool,
     pub share: Vec<ShareAction>,
 }
 
@@ -163,6 +164,7 @@ impl Gallery {
             kind: item.kind,
             local: item.local,
             cloud: self.section == Section::Cloud,
+            edited: self.is_edited(id),
             share: self.share_actions(id),
         })
     }

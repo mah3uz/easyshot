@@ -29,6 +29,19 @@ pub fn read(dir: &Path) -> Result<Option<EditFile>> {
     }))
 }
 
+/// Cheap enough to ask of every recording: nothing but the rev is read into memory.
+pub fn has_edits(dir: &Path) -> bool {
+    #[derive(Deserialize)]
+    struct Rev {
+        rev: u64,
+    }
+    let Ok(file) = File::open(dir.join(EDIT)) else {
+        return false;
+    };
+    let read: serde_json::Result<Rev> = serde_json::from_reader(std::io::BufReader::new(file));
+    read.is_ok_and(|read| read.rev > 0)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HeldBy {

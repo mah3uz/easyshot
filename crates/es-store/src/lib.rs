@@ -14,6 +14,7 @@ pub mod edit;
 pub mod edit_history;
 pub mod error;
 pub mod export;
+pub mod exports;
 pub mod history;
 pub mod json;
 pub mod library;

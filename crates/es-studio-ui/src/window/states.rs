@@ -22,6 +22,23 @@ pub enum Fix {
     PlayAgain,
     SoundAgain,
     Undo,
+    Dismiss,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum MadeFrom {
+    #[default]
+    Unsaid,
+    Showing,
+    Said,
+}
+
+impl MadeFrom {
+    pub(super) fn said(&mut self) {
+        if *self == MadeFrom::Showing {
+            *self = MadeFrom::Said;
+        }
+    }
 }
 
 struct Notice {
@@ -43,6 +60,17 @@ fn centred() -> Div {
 }
 
 impl StudioWindow {
+    pub fn opened_by_export(&mut self, cx: &mut Context<Self>) {
+        if self.made_from == MadeFrom::Unsaid {
+            self.made_from = MadeFrom::Showing;
+            cx.notify();
+        }
+    }
+
+    pub fn says_made_from(&self) -> bool {
+        self.made_from == MadeFrom::Showing
+    }
+
     pub fn fix(&mut self, fix: Fix, cx: &mut Context<Self>) {
         match fix {
             Fix::OpenAgain => self.session.update(cx, |s, cx| s.try_again(cx)),
@@ -53,6 +81,10 @@ impl StudioWindow {
             Fix::SoundAgain => self.playback.update(cx, |p, cx| p.make_sound_again(cx)),
             Fix::Undo => {
                 self.session.update(cx, |s, cx| s.undo(cx));
+            }
+            Fix::Dismiss => {
+                self.made_from.said();
+                cx.notify();
             }
         }
     }
@@ -75,6 +107,7 @@ impl StudioWindow {
             Fix::UseTheirs => ("use-theirs", fl!("studio-use-theirs")),
             Fix::KeepMine => ("keep-mine", fl!("studio-keep-mine")),
             Fix::Undo => ("undo-empty", fl!("studio-undo")),
+            Fix::Dismiss => ("made-from-ok", fl!("studio-made-from-ok")),
         };
         EditorButton::new(id)
             .kind(ButtonKind::Bordered)
@@ -188,7 +221,11 @@ impl StudioWindow {
         }
         match self.playback.read(cx).sound() {
             SoundState::Failed(why) => wrong(why.clone(), &[Fix::SoundAgain]),
-            SoundState::Ready | SoundState::Preparing(_) => None,
+            SoundState::Ready | SoundState::Preparing(_) => self.says_made_from().then(|| Notice {
+                message: fl!("studio-made-from").into(),
+                is_wrong: false,
+                fixes: vec![Fix::Dismiss],
+            }),
         }
     }
 
@@ -197,6 +234,8 @@ impl StudioWindow {
         let t = tokens(cx).clone();
         let (icon, colour) = if notice.is_wrong {
             (IconName::TriangleAlert, t.destructive)
+        } else if notice.fixes == [Fix::Dismiss] {
+            (IconName::Info, t.text_secondary)
         } else {
             (IconName::Lock, t.text_secondary)
         };

@@ -439,3 +439,49 @@ fn double_click_edits_an_image_and_opens_a_video_in_the_trim_viewer() {
         ]
     );
 }
+
+#[test]
+fn a_recording_with_edits_is_marked_once_the_library_is_read_again() {
+    let mut rig = rig();
+    let video = rig.read(|g| {
+        let recording = |i: &&es_shell::gallery::Item| i.project.is_some();
+        g.shown().iter().find(recording).cloned().unwrap()
+    });
+    let project = video.project.clone().unwrap();
+    rig.app.settle();
+    assert!(!rig.read(|g| g.is_edited(video.id)));
+    let edit = r#"{"format":"easyshot.edit","version":1,"rev":2}"#;
+    std::fs::write(project.join("edit.json"), edit).unwrap();
+    rig.update(|g, cx| g.refresh(cx));
+    assert!(rig.read(|g| g.is_edited(video.id)));
+}
+
+fn mark_pictures(mode: es_ui::tokens::ThemeMode, tag: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = library(dir.path(), 2);
+    videos(&paths, 3);
+    for k in [1, 2] {
+        let edit = r#"{"format":"easyshot.edit","version":1,"rev":2}"#;
+        let project = paths
+            .recordings_dir()
+            .join(format!("Recording {k:02}.easyshotrec"));
+        std::fs::write(project.join("edit.json"), edit).unwrap();
+    }
+    let mut rig = rig_in(dir, paths, mode, 1080., 740.);
+    rig.set_item_size(176);
+    rig.draw();
+    rig.app.screenshot(&format!("gallery-edited-{tag}"));
+    rig.set_item_size(64);
+    rig.draw();
+    rig.app.screenshot(&format!("gallery-edited-small-{tag}"));
+    rig.update(|g, cx| g.set_view(ViewMode::List, cx));
+    rig.draw();
+    rig.app.screenshot(&format!("gallery-edited-list-{tag}"));
+}
+
+#[test]
+#[ignore = "makes pictures to look at"]
+fn edited_mark_pictures() {
+    mark_pictures(es_ui::tokens::ThemeMode::Dark, "dark");
+    mark_pictures(es_ui::tokens::ThemeMode::Light, "light");
+}

@@ -457,3 +457,27 @@ fn progress_leaves_the_panels_alone() {
     until(&mut studio, "the end", |e| e.now().is_none());
     studio.end();
 }
+
+#[test]
+fn an_export_is_noted_in_its_project() {
+    needs_gpu!("an_export_is_noted_in_its_project");
+    let recording = Recording::new();
+    let mut studio = open(&recording);
+    studio.key("enter");
+    let path = finish(&mut studio);
+    assert!(es_store::exports::made(&recording.dir, &path));
+    studio.end();
+}
+
+#[test]
+fn an_export_that_cannot_be_noted_is_still_an_export() {
+    needs_gpu!("an_export_that_cannot_be_noted_is_still_an_export");
+    let recording = Recording::new();
+    fs::create_dir(recording.dir.join("exports.json")).unwrap();
+    let mut studio = open(&recording);
+    studio.key("enter");
+    let path = finish(&mut studio);
+    assert!(path.is_file());
+    assert!(!es_store::exports::made(&recording.dir, &path));
+    studio.end();
+}

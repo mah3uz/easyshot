@@ -197,3 +197,17 @@ mod tests {
         assert_eq!(v["last_opened_at"], serde_json::Value::Null);
     }
 }
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Exports {
+    #[serde(default)]
+    pub files: Vec<ExportedFile>,
+}
+
+/// Size and time of change tell this file from another put at the same path.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExportedFile {
+    pub path: std::path::PathBuf,
+    pub bytes: u64,
+    pub modified_ns: i64,
+}

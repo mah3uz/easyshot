@@ -157,3 +157,14 @@ fn another_process_keeps_the_lock_until_it_is_killed() {
     other.wait().unwrap();
     take(dir.path(), HeldBy::Window);
 }
+
+#[test]
+fn a_recording_has_edits_once_its_rev_is_above_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(!es_store::edit::has_edits(dir.path()));
+    for (rev, expected) in [(0, false), (3, true)] {
+        let text = format!(r#"{{"format":"easyshot.edit","version":1,"rev":{rev},"clips":[]}}"#);
+        std::fs::write(dir.path().join("edit.json"), text).unwrap();
+        assert_eq!(es_store::edit::has_edits(dir.path()), expected, "rev {rev}");
+    }
+}

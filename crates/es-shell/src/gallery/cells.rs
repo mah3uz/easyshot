@@ -1,3 +1,4 @@
+use super::edited;
 use super::layout::{Group, HEADER_HEIGHT};
 use super::menu::item_menu;
 use super::model::{self, ART_PAD, Item, MediaKind, Section, TITLE_HEIGHT};
@@ -246,6 +247,7 @@ pub(super) fn art(
     thumb: Option<&Thumb>,
     size: f32,
     busy: bool,
+    is_edited: bool,
 ) -> AnyElement {
     let grid = size >= model::SIZE_MIN as f32;
     let badge = if grid {
@@ -302,6 +304,20 @@ pub(super) fn art(
                     .bg(hsla(0., 0., 0., 0.7))
                     .text_color(hsla(0., 0., 1., 1.))
                     .child(model::duration_text(secs)),
+            )
+        })
+        .when(is_edited && grid, |d| {
+            let with_text = size >= MARK_TEXT_MIN;
+            d.child(
+                edited::mark(item.id, hsla(0., 0., 1., 1.), with_text)
+                    .absolute()
+                    .left(px(2.))
+                    .bottom(px(label + 12.))
+                    .px(px(4.))
+                    .py(px(1.))
+                    .rounded(px(4.))
+                    .bg(hsla(0., 0., 0., 0.7))
+                    .text_size(px(label)),
             )
         })
         .when_some(item.share.as_ref().filter(|_| grid), |d, record| {
@@ -371,7 +387,14 @@ fn cell(
                 .border_color(if ring { t.accent } else { transparent_black() })
                 .when(on, |d| d.bg(t.hover_fill))
                 .when(!on, |d| d.hover(|s| s.bg(t.bordered_fill)))
-                .child(art(&t, item, gallery.thumbs.get(&item.file), size, busy))
+                .child(art(
+                    &t,
+                    item,
+                    gallery.thumbs.get(&item.file),
+                    size,
+                    busy,
+                    gallery.is_edited(id),
+                ))
                 .child(div().absolute().top_0().left_0().child(checkbox))
                 .when(on && gallery.selection.len() == 1, |d| {
                     d.child(div().absolute().top(px(3.)).right(px(3.)).child(actions))

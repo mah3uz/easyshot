@@ -45,7 +45,11 @@ pub(super) fn run(order: &Order, tell: Sender<Now>, cancel: &AtomicBool) -> Resu
         encoders: &encoders,
         first_chapter: &order.first_chapter,
     };
-    export::run(&job, &mut |step, part| telling.tell(step, part), cancel)
+    let done = export::run(&job, &mut |step, part| telling.tell(step, part), cancel)?;
+    if let Err(error) = es_store::exports::remember(&order.folder, &done.path) {
+        tracing::warn!(%error, "the export was not noted in its project");
+    }
+    Ok(done)
 }
 
 struct Telling {

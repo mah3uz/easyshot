@@ -1,5 +1,6 @@
 mod bulk;
 mod cells;
+mod edited;
 pub mod files;
 mod keys;
 pub mod layout;

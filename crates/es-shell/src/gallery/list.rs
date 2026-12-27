@@ -1,4 +1,5 @@
 use super::cells::{art, checkbox, click, draggable, item_checkbox, kind_title};
+use super::edited;
 use super::layout::{LIST_PADDING, LIST_ROW};
 use super::menu::item_menu;
 use super::model::{self, SortOrder};
@@ -217,7 +218,14 @@ pub fn row(
         .flex()
         .items_center()
         .gap(px(8.))
-        .child(art(&t, item, gallery.thumbs.get(&item.file), ART, false))
+        .child(art(
+            &t,
+            item,
+            gallery.thumbs.get(&item.file),
+            ART,
+            false,
+            false,
+        ))
         .child(
             div()
                 .flex_1()
@@ -232,6 +240,10 @@ pub fn row(
                         .text_color(secondary)
                         .child(item.extension_suffix()),
                 )
+                .when(gallery.is_edited(id), |d| {
+                    let mark = edited::mark(id, secondary, true);
+                    d.child(mark.pl(px(10.)).text_size(px(11.)))
+                })
                 .when_some(item.share.as_ref(), |d, record| {
                     d.child(shared::list_mark(
                         record,

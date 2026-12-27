@@ -127,13 +127,12 @@ pub(super) fn item_menu(
             ))
         })
         .when(kind == MediaKind::Video, |menu| {
+            let words = match offer.edited {
+                true => fl!("gallery-menu-continue-editing"),
+                false => fl!("gallery-menu-open-studio"),
+            };
             menu.item(
-                act(
-                    fl!("gallery-menu-open-studio"),
-                    IconName::Film,
-                    |g, id, _, cx| g.open_studio(id, cx),
-                )
-                .disabled(!local),
+                act(words, IconName::Film, |g, id, _, cx| g.open_studio(id, cx)).disabled(!local),
             )
         })
         .when(!offer.cloud, |menu| {

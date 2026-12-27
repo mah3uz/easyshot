@@ -55,6 +55,7 @@ pub struct StudioWindow {
     timeline_height: Option<Pixels>,
     resizing: bool,
     problem: Option<SharedString>,
+    made_from: states::MadeFrom,
     asking: Option<Asking>,
     /// Commands wait while the player ends, so that no edit arrives after the last save.
     closing: bool,
@@ -106,7 +107,8 @@ impl StudioWindow {
                     StudioEvent::SaveStateChanged | StudioEvent::StateChanged => {
                         this.problem = None;
                     }
-                    StudioEvent::DocumentChanged(_) | StudioEvent::SelectionChanged => {}
+                    StudioEvent::DocumentChanged(_) => this.made_from.said(),
+                    StudioEvent::SelectionChanged => {}
                 }
                 cx.notify();
             }),
@@ -138,6 +140,7 @@ impl StudioWindow {
             timeline_height: None,
             resizing: false,
             problem: None,
+            made_from: Default::default(),
             asking: None,
             closing: false,
             held: None,

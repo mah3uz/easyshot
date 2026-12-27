@@ -16,7 +16,7 @@ use es_app::toast::ToastRequest;
 use es_store::Paths;
 use gpui::{
     App, AppContext, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, Pixels,
-    ScrollStrategy, Subscription, Window,
+    ScrollStrategy, Subscription, Task, Window,
 };
 use gpui_component::{
     VirtualListScrollHandle,
@@ -67,6 +67,8 @@ pub struct Gallery {
     pub(super) marquee: Option<Marquee>,
     pub(super) area: Rc<Cell<Bounds<Pixels>>>,
     pub(super) thumbs: Thumbs,
+    pub(super) edited: HashSet<PathBuf>,
+    pub(super) looking_for_edits: Option<Task<()>>,
     pub(super) error: Option<String>,
     pub(super) search: Entity<InputState>,
     pub(super) focus: FocusHandle,
@@ -148,6 +150,8 @@ impl Gallery {
             marquee: None,
             area: Rc::default(),
             thumbs: Thumbs::default(),
+            edited: HashSet::new(),
+            looking_for_edits: None,
             error: None,
             search,
             focus: cx.focus_handle(),
@@ -156,7 +160,16 @@ impl Gallery {
             size_track: Rc::default(),
             size_dragging: false,
             _watch: None,
-            _subscriptions: vec![on_search, on_history, on_settings],
+            _subscriptions: vec![
+                on_search,
+                on_history,
+                on_settings,
+                cx.observe_window_activation(window, |this, window, cx| {
+                    if window.is_window_active() {
+                        this.look_for_edits(cx);
+                    }
+                }),
+            ],
         };
         gallery.watch(cx);
         gallery.sync(cx);
@@ -339,6 +352,7 @@ impl Gallery {
         let (items, cloud) = (&self.items, &self.cloud);
         self.thumbs
             .retain(|file| items.iter().chain(cloud).any(|i| i.file.as_path() == file));
+        self.look_for_edits(cx);
         self.refilter(cx);
     }
 

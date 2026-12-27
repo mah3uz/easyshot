@@ -5,6 +5,7 @@ mod config_file;
 mod copy;
 mod deck;
 mod edit;
+mod exports;
 mod history;
 mod json_files;
 mod media;

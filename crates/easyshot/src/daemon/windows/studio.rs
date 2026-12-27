@@ -30,6 +30,14 @@ impl Studios {
         open.clone()
     }
 
+    fn say_made_from(&self, dir: &Path, cx: &mut App) {
+        for view in self.open_windows().iter().filter_map(|s| s.view.upgrade()) {
+            if view.read(cx).session().read(cx).dir() == dir {
+                view.update(cx, |view, cx| view.opened_by_export(cx));
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(in crate::daemon) fn views(&self) -> Vec<Entity<StudioWindow>> {
         let open = self.open_windows();
@@ -90,10 +98,14 @@ pub(in crate::daemon) fn open(video: &Path, cx: &mut App) {
         let found = found.await;
         cx.update(|cx| {
             w.studios.opening.borrow_mut().remove(&video);
-            let opened = found.map_err(|e| e.to_string()).and_then(|dir| {
+            let opened = found.map_err(|e| e.to_string()).and_then(|found| {
                 w.windows
-                    .open(WindowKind::Studio, WindowKey::Path(dir), cx)
-                    .map_err(|e| e.to_string())
+                    .open(WindowKind::Studio, WindowKey::Path(found.dir.clone()), cx)
+                    .map_err(|e| e.to_string())?;
+                if found.made_it {
+                    w.studios.say_made_from(&found.dir, cx);
+                }
+                Ok(())
             });
             if let Err(error) = opened {
                 tracing::warn!(%error, video = %video.display(), "open in the Studio");
