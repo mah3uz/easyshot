@@ -101,7 +101,7 @@ AUR packages and deploys the website. `packaging/README.md` lists each step.
 
 ## Patches to vendored crates
 
-`vendor/gpui-pre/`, `vendor/gpui-pre-linux/` and `vendor/whisper-rs-sys/` are copied as-is from crates.io. Our
+`vendor/gpui-pre/`, `vendor/gpui-pre-linux/`, `vendor/whisper-rs-sys/` and `vendor/harfrust/` are copied as-is from crates.io. Our
 patches are git commits on top of that copy, so the diff against the original is the patch
 set. Do not edit vendored code without a commit that says what it patches and why.
 

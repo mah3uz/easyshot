@@ -14,6 +14,12 @@ fails if two gpui copies appear. `vendor/gpui-pre/` and `vendor/gpui-pre-linux/`
 as-is from crates.io and our patches are git commits on top, so the patch set is the diff.
 Alternatives rejected: not recorded.
 
+### harfrust vendored with one fix
+`vendor/harfrust/` is harfrust 0.5.2 with one rule check corrected: it counted one letter too
+many, so Bengali letters that join, such as গ্র and প্র, were drawn apart. harfrust 0.14 has the fix,
+but cosmic-text 0.19 needs 0.5. The copy goes when cosmic-text takes a fixed harfrust.
+Rejected: leaving the letters wrong until then.
+
 ### One version for every crate
 Every crate takes its version from `[workspace.package]` in the root `Cargo.toml`, and a release
 bumps that one line. Why: the crates ship only inside the one `easyshot` binary, so a separate
