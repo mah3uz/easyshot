@@ -1,8 +1,8 @@
 use super::{Failure, Output, failed, invalid, open, project_failure};
 use es_model::BackgroundStyle;
 use es_model::studio::PresetContent;
-use es_project::HeldBy;
-use es_studio::ops::{Answer, Batch, Op, PresetApply};
+use es_project::{HeldBy, ProjectFile};
+use es_studio::ops::{Answer, Batch, Editor, Op, PresetApply};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -21,25 +21,41 @@ pub(super) fn apply(
             .map_err(|e| invalid(e.to_string()))?;
         return answered(&answer, true);
     }
+    let (mut editor, mut file) = locked(dir, &mut before_lock)?;
+    if let Ok(Some(kept)) = es_project::history(dir) {
+        editor.keep(kept);
+    }
+    let answer = editor.apply(batch).map_err(|e| invalid(e.to_string()))?;
+    file.save(editor.document()).map_err(project_failure)?;
+    let mut done = answered(&answer, false)?;
+    if let Err(e) = file.save_history(&editor) {
+        history_unsaved(&mut done, &e);
+    }
+    Ok(done)
+}
+
+/// The document as it is once the lock is held, so nothing saved before that is overwritten.
+pub(super) fn locked(
+    dir: &Path,
+    mut before_lock: impl FnMut(),
+) -> Result<(Editor, ProjectFile), Failure> {
     for _ in 0..3 {
         let mut held = open(dir)?;
         before_lock();
         held.file.lock(HeldBy::Agent).map_err(project_failure)?;
-        // Anything saved before the lock was taken must be edited, not overwritten.
-        let mut fresh = open(dir)?;
-        if fresh.editor.document() != held.editor.document() {
-            continue;
+        let fresh = open(dir)?;
+        if fresh.editor.document() == held.editor.document() {
+            return Ok((fresh.editor, held.file));
         }
-        let answer = fresh
-            .editor
-            .apply(batch)
-            .map_err(|e| invalid(e.to_string()))?;
-        held.file
-            .save(fresh.editor.document())
-            .map_err(project_failure)?;
-        return answered(&answer, false);
     }
     Err(failed("the project keeps changing; try again"))
+}
+
+pub(super) fn history_unsaved(done: &mut Output, error: &es_project::Error) {
+    let warning = format!("the edit is saved, but its undo history is not: {error}");
+    if let Some(warnings) = done.value["warnings"].as_array_mut() {
+        warnings.push(json!(warning));
+    }
 }
 
 fn answered(answer: &Answer, dry_run: bool) -> Result<Output, Failure> {
@@ -94,7 +110,7 @@ fn check_ops(dir: &Path, batch: &Batch) -> Result<(), Failure> {
     Ok(())
 }
 
-fn usable(dir: &Path, path: &Path) -> Result<(), &'static str> {
+pub(super) fn usable(dir: &Path, path: &Path) -> Result<(), &'static str> {
     if path.is_relative() {
         let real = dir.join(path).canonicalize();
         let real = real.map_err(|_| "is not a file in the project folder")?;

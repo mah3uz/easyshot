@@ -11,6 +11,7 @@ pub mod deck;
 pub mod decode;
 pub mod document;
 pub mod edit;
+pub mod edit_history;
 pub mod error;
 pub mod export;
 pub mod history;

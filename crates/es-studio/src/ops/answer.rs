@@ -71,6 +71,22 @@ impl Serialize for Warning {
     }
 }
 
+impl Answer {
+    pub fn between(before: &EditDocument, after: &EditDocument) -> Result<Answer> {
+        Ok(Answer {
+            rev: after.rev,
+            ops: vec![OpAnswer::between(before, after)?],
+            length_before: length(before),
+            length_after: length(after),
+            warnings: warnings(before, after),
+        })
+    }
+}
+
+pub(super) fn length(doc: &EditDocument) -> Ticks {
+    doc.fps.frame_start(TimeMap::new(doc).frames())
+}
+
 impl OpAnswer {
     pub(super) fn between(before: &EditDocument, after: &EditDocument) -> Result<OpAnswer> {
         let mut answer = OpAnswer::default();

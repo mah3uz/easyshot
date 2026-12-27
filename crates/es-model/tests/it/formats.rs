@@ -1,4 +1,6 @@
-use es_model::studio::{Layout, PresetContent, StudioDefault, StudioPreset, ZoomSpeed};
+use es_model::studio::{
+    EditHistory, Layout, PresetContent, StudioDefault, StudioPreset, ZoomSpeed,
+};
 use es_model::{
     AgentRecord, AnnotationDocument, AudioTrack, BucketKeys, Envelope, FontFamily, FormatKind,
     GradientLibrary, Header, LastRegion, LastTarget, Migrated, PresetLibrary, RecordingCapture,
@@ -415,6 +417,22 @@ fn studio_preset_v1_keeps_a_whole_look_and_writes_the_default_choice() {
     assert_eq!(look.camera.default_layout, Layout::SideBySide);
     let chosen: StudioDefault = load_v1(FormatKind::StudioDefault);
     assert_eq!(chosen.preset, Some(preset.id));
+}
+
+#[test]
+fn edit_history_v1_keeps_the_steps_and_the_document_they_belong_to() {
+    let history: EditHistory = load_v1(FormatKind::EditHistory);
+    assert_eq!((history.current.rev, history.undo.len()), (2, 1));
+    let (undo, redo) = (&history.undo[0], &history.redo[0]);
+    assert_eq!(undo.label.as_deref(), Some("tidy up"));
+    assert_eq!(undo.time.unix_timestamp(), 1_770_091_506);
+    assert_eq!(
+        (redo.client_id.as_deref(), &redo.label),
+        (Some("claude"), &None)
+    );
+    for doc in [&history.current, &undo.document, &redo.document] {
+        doc.check().unwrap();
+    }
 }
 
 #[test]

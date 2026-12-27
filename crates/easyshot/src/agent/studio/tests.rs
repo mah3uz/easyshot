@@ -1,5 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
+mod history;
+
 use super::*;
 use crate::cli::Cli;
 use clap::{CommandFactory, Parser};

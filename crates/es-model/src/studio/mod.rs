@@ -1,5 +1,6 @@
 mod check;
 mod document;
+mod history;
 mod ids;
 mod look;
 mod output;
@@ -11,6 +12,7 @@ mod transcript;
 
 pub use check::{CheckError, Problem};
 pub use document::{EditDocument, Timebase};
+pub use history::{EditHistory, HistoryStep};
 pub use ids::{
     AnnotationId, ClipId, IdCounter, IdError, ItemId, MarkerId, MaskId, SceneId, SourceId, TitleId,
     WordId, ZoomId,

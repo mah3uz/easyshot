@@ -1,6 +1,7 @@
 mod apply;
 mod describe;
 mod facts;
+mod history;
 #[cfg(test)]
 mod tests;
 
@@ -41,6 +42,33 @@ pub enum StudioVerb {
         /// Refuse when the document's rev is another
         #[arg(long, value_name = "N")]
         base_rev: Option<u64>,
+    },
+    /// Take back changes that apply made
+    Undo {
+        /// A recording folder
+        project: PathBuf,
+        #[arg(long, value_name = "N", default_value_t = 1,
+              value_parser = clap::value_parser!(u32).range(1..))]
+        steps: u32,
+        /// Refuse when the document's rev is another
+        #[arg(long, value_name = "N")]
+        base_rev: Option<u64>,
+    },
+    /// Make again changes that undo took back
+    Redo {
+        /// A recording folder
+        project: PathBuf,
+        #[arg(long, value_name = "N", default_value_t = 1,
+              value_parser = clap::value_parser!(u32).range(1..))]
+        steps: u32,
+        /// Refuse when the document's rev is another
+        #[arg(long, value_name = "N")]
+        base_rev: Option<u64>,
+    },
+    /// List what undo and redo can do
+    History {
+        /// A recording folder
+        project: PathBuf,
     },
     /// Print the JSON schema of the edit document or of the operations
     Schema { what: SchemaOf },
@@ -144,6 +172,17 @@ fn perform(call: &StudioCall) -> Result<Output, Failure> {
             batch.base_rev = base_rev.or(batch.base_rev);
             apply::apply(&dir, &batch, *dry_run, || {})
         }
+        StudioVerb::Undo {
+            project,
+            steps,
+            base_rev,
+        } => history::step(&absolute(project)?, history::Way::Undo, *steps, *base_rev),
+        StudioVerb::Redo {
+            project,
+            steps,
+            base_rev,
+        } => history::step(&absolute(project)?, history::Way::Redo, *steps, *base_rev),
+        StudioVerb::History { project } => history::list(&absolute(project)?),
         StudioVerb::Schema { what } => {
             let schema = match what {
                 SchemaOf::Edit => EditDocument::json_schema(),

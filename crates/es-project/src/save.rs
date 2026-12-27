@@ -43,6 +43,10 @@ impl ProjectFile {
         self.lock = None;
     }
 
+    pub(crate) fn held(&self) -> Result<&EditLock> {
+        self.lock.as_ref().ok_or(Error::NotLocked)
+    }
+
     /// What is on disk now becomes what the next save may replace.
     pub fn reread(&mut self) -> Result<Option<EditDocument>> {
         let lock = self.lock.as_ref().ok_or(Error::NotLocked)?;

@@ -53,6 +53,7 @@ pub enum FormatKind {
     Markers,
     StudioPreset,
     StudioDefault,
+    EditHistory,
 }
 
 impl Header {
@@ -65,7 +66,7 @@ impl Header {
 }
 
 impl FormatKind {
-    pub const ALL: [FormatKind; 24] = [
+    pub const ALL: [FormatKind; 25] = [
         FormatKind::Style,
         FormatKind::BgPresets,
         FormatKind::Document,
@@ -90,6 +91,7 @@ impl FormatKind {
         FormatKind::Markers,
         FormatKind::StudioPreset,
         FormatKind::StudioDefault,
+        FormatKind::EditHistory,
     ];
 
     pub fn from_name(name: &str) -> Option<FormatKind> {
@@ -132,6 +134,7 @@ impl FormatKind {
             FormatKind::Markers => "easyshot.markers",
             FormatKind::StudioPreset => "easyshot.studio-preset",
             FormatKind::StudioDefault => "easyshot.studio-default",
+            FormatKind::EditHistory => "easyshot.edit-history",
         }
     }
 }

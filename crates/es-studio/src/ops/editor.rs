@@ -1,9 +1,9 @@
-use super::answer::{Answer, OpAnswer, warnings};
+use super::answer::{Answer, OpAnswer, length, warnings};
 use super::edit::{Edit, OpError, Result, fail};
 use super::{Batch, Op};
-use crate::time_map::TimeMap;
-use es_model::studio::{CheckError, EditDocument, IdCounter, Problem};
+use es_model::studio::{CheckError, EditDocument, EditHistory, HistoryStep, IdCounter, Problem};
 use std::collections::VecDeque;
+use time::OffsetDateTime;
 
 pub const MAX_UNDO: usize = 200;
 
@@ -29,6 +29,7 @@ pub struct StepInfo {
 struct Step {
     doc: EditDocument,
     info: StepInfo,
+    time: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone)]
@@ -72,6 +73,7 @@ impl Editor {
                 label: batch.label.clone(),
                 client_id: batch.client_id.clone(),
             },
+            time: None,
         };
         self.undo.push_back(step);
         if self.undo.len() > MAX_UNDO {
@@ -112,6 +114,38 @@ impl Editor {
             last.info.label.clone_from(&batch.label);
         }
         Ok(answer)
+    }
+
+    pub fn keep(&mut self, history: EditHistory) -> bool {
+        if history.current != self.doc {
+            return false;
+        }
+        let step = |kept: HistoryStep| Step {
+            doc: kept.document,
+            info: StepInfo {
+                label: kept.label,
+                client_id: kept.client_id,
+            },
+            time: Some(kept.time),
+        };
+        self.undo = history.undo.into_iter().map(step).collect();
+        self.redo = history.redo.into_iter().map(step).collect();
+        self.last_was_apply = false;
+        true
+    }
+
+    pub fn history(&self, now: OffsetDateTime) -> EditHistory {
+        let kept = |step: &Step| HistoryStep {
+            document: step.doc.clone(),
+            label: step.info.label.clone(),
+            client_id: step.info.client_id.clone(),
+            time: step.time.unwrap_or(now),
+        };
+        EditHistory {
+            current: self.doc.clone(),
+            undo: self.undo.iter().map(kept).collect(),
+            redo: self.redo.iter().map(kept).collect(),
+        }
     }
 
     pub fn undo_step(&self) -> Option<&StepInfo> {
@@ -155,6 +189,7 @@ impl Editor {
         Step {
             doc: std::mem::replace(&mut self.doc, doc),
             info: step.info,
+            time: step.time,
         }
     }
 
@@ -179,7 +214,6 @@ fn run(start: &EditDocument, batch: &Batch) -> Result<(EditDocument, Answer)> {
     }
     let rev = start.rev + 1;
     let after = EditDocument { rev, ..edit.doc };
-    let length = |doc: &EditDocument| doc.fps.frame_start(TimeMap::new(doc).frames());
     let answer = Answer {
         rev,
         ops,

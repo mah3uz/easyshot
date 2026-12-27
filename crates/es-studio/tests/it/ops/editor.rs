@@ -236,3 +236,26 @@ fn a_preset_is_one_undo_step_and_leaves_what_belongs_to_the_video() {
     assert_eq!(undone, before);
     assert_eq!(editor.undo_step().map(|_| ()), Some(()));
 }
+
+#[test]
+fn kept_steps_carry_on_in_another_editor_and_only_on_their_own_document() {
+    let mut first = editor();
+    let step = StepInfo {
+        label: None,
+        client_id: None,
+    };
+    apply(&mut first, json!([{"op": "mono_set", "enabled": true}])).unwrap();
+    let kept = first.history(time::OffsetDateTime::UNIX_EPOCH);
+
+    let mut other = Editor::new(first.document().clone()).unwrap();
+    assert!(other.keep(kept.clone()));
+    assert_eq!(other.undo(), Some(step));
+    assert_eq!(
+        other.history(time::OffsetDateTime::UNIX_EPOCH).redo.len(),
+        1
+    );
+
+    let mut elsewhere = editor();
+    assert!(!elsewhere.keep(kept));
+    assert_eq!(elsewhere.undo(), None);
+}
