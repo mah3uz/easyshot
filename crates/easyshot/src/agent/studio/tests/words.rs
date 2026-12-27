@@ -1,0 +1,376 @@
+use super::super::host::Host;
+use super::super::transcript::LIMIT;
+use super::*;
+use es_model::studio::{
+    SourceId, SourceTranscript, Ticks, Transcript, TranscriptSegment, TranscriptWord,
+};
+use es_project::{At, Keep, Worker};
+use es_store::Paths;
+use es_whisper::models::{self, Model};
+use std::ops::ControlFlow;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+type Said<'a> = &'a [(&'a str, i64, i64)];
+type Run = (Option<(f64, f64)>, f64, String);
+
+fn ms(ms: i64) -> Ticks {
+    Ticks::from_millis(ms)
+}
+
+impl Fixture {
+    fn first_source(&self) -> SourceId {
+        let project = es_project::open(&self.dir).unwrap();
+        project.editor.document().sources[0].id
+    }
+
+    fn lock(&self) -> EditLock {
+        let LockAttempt::Taken(lock) = EditLock::take(&self.dir, HeldBy::Window).unwrap() else {
+            panic!("the project is held");
+        };
+        lock
+    }
+
+    fn say(&self, sources: &[(SourceId, Said)]) {
+        let mut transcript = Transcript::default();
+        for &(source, said) in sources {
+            let words = said.iter().map(|&(text, start, end)| TranscriptWord {
+                id: transcript.next_word.mint(),
+                text: text.into(),
+                heard: None,
+                start: ms(start),
+                end: ms(end),
+                confidence: 0.5,
+            });
+            let words = words.collect();
+            transcript.sources.push(SourceTranscript {
+                source,
+                duration: ms(2000),
+                language: "en".into(),
+                model: "test".into(),
+                segments: vec![TranscriptSegment { words }],
+            });
+        }
+        self.lock().write_transcript(&transcript).unwrap();
+    }
+
+    fn said(&self, said: Said) {
+        self.say(&[(self.first_source(), said)]);
+    }
+
+    fn change(&self, change: impl FnOnce(&mut es_model::studio::EditDocument)) {
+        let mut project = es_project::open(&self.dir).unwrap();
+        project.file.lock(es_project::HeldBy::Window).unwrap();
+        let mut document = project.editor.document().clone();
+        change(&mut document);
+        document.rev += 1;
+        project.file.save(&document).unwrap();
+    }
+
+    fn teller(&self, redact: bool, script: &str) -> Host {
+        let config = self.root.path().join("config.toml");
+        fs::write(&config, format!("[agent]\nredact_secrets = {redact}\n")).unwrap();
+        Host {
+            config: Some(config),
+            paths: Some(Paths::rooted(self.root.path())),
+            worker: Some(Worker {
+                program: "/bin/sh".into(),
+                args: vec!["-c".into(), script.into()],
+            }),
+            stop: Arc::new(AtomicBool::new(false)),
+            recognize: Box::new(|_, _| Ok(Default::default())),
+        }
+    }
+
+    fn model(&self) {
+        let path = models::path(&Paths::rooted(self.root.path()), Model::Fast);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let file = fs::File::create(path).unwrap();
+        file.set_len(Model::Fast.size()).unwrap();
+    }
+
+    fn ask(&self, host: &Host, args: &[&str]) -> (i32, Value, String) {
+        let line = ["easyshot", "agent", "--json", "studio"];
+        let cli = Cli::try_parse_from(line.iter().chain(args)).unwrap();
+        let Some(crate::cli::Request::Studio(call)) = cli.request().ok() else {
+            panic!("not a studio call: {args:?}");
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = run_on(host, &call, &mut out, &mut err);
+        let out = serde_json::from_slice(&out).unwrap();
+        (code, out, String::from_utf8(err).unwrap())
+    }
+
+    fn words(&self, redact: bool, more: &[&str]) -> Value {
+        let dir = self.dir.to_str().unwrap();
+        let args = [&["transcript", dir], more].concat();
+        let (code, reply, _) = self.ask(&self.teller(redact, ""), &args);
+        assert_eq!(code, 0, "{reply}");
+        reply
+    }
+
+    fn cut(&self, words: &str, more: &[&str]) -> (i32, Value) {
+        let dir = self.dir.to_str().unwrap();
+        let args = [&["cut-words", dir, "--words", words], more].concat();
+        let (code, reply, _) = self.ask(&self.teller(false, ""), &args);
+        (code, reply)
+    }
+
+    fn texts(&self, redact: bool) -> Vec<String> {
+        let reply = self.words(redact, &["--words"]);
+        let runs = reply["runs"].as_array().unwrap().iter();
+        let words = runs.flat_map(|r| r["words"].as_array().unwrap());
+        words
+            .map(|w| w["text"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+fn runs(reply: &Value) -> Vec<Run> {
+    let runs = reply["runs"].as_array().unwrap().iter();
+    runs.map(|r| {
+        let edited = r["start"].as_f64().zip(r["end"].as_f64());
+        let text = r["text"].as_str().unwrap().to_owned();
+        (edited, r["source_start"].as_f64().unwrap(), text)
+    })
+    .collect()
+}
+
+fn run(edited: (f64, f64), source: f64, text: &str) -> Run {
+    (Some(edited), source, text.to_owned())
+}
+
+#[test]
+fn the_words_are_told_in_the_time_of_the_edited_video() {
+    let f = Fixture::new();
+    let other = f.root.path().join("other.mkv");
+    let made = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-nostdin",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=320x180:r=30:d=1",
+        ])
+        .args(["-f", "lavfi", "-i", "sine=f=880:d=1", "-pix_fmt", "yuv420p"])
+        .arg(&other)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let mut project = es_project::open(&f.dir).unwrap();
+    project.file.lock(es_project::HeldBy::Window).unwrap();
+    let go = &mut |_, _| ControlFlow::Continue(());
+    es_project::append(&mut project, &other, Keep::Link, At::End, go).unwrap();
+    project.file.save(project.editor.document()).unwrap();
+    let second = project.editor.document().sources[1].id;
+    drop(project);
+
+    let said: Said = &[("one", 100, 300), ("two", 600, 800), ("three", 1200, 1400)];
+    f.say(&[(f.first_source(), said), (second, &[("four", 500, 700)])]);
+    f.change(|doc| {
+        doc.sources[0].offsets.mic = ms(100);
+        doc.clips[0].speed_percent = es_model::studio::Speed::from_percent(200).unwrap();
+    });
+    assert_eq!(
+        runs(&f.words(false, &[])),
+        [
+            run((0.1, 0.75), 0.2, "one two three"),
+            run((1.5, 1.7), 0.5, "four")
+        ]
+    );
+
+    let (code, reply) = f.cut("w_2", &[]);
+    assert_eq!(code, 0, "{reply}");
+    let left = runs(&f.words(false, &[]));
+    let texts: Vec<&str> = left.iter().map(|r| r.2.as_str()).collect();
+    assert_eq!(texts, ["one", "three", "four"]);
+    let all = f.words(false, &["--all"]);
+    let cut = &runs(&all)[1];
+    assert_eq!((cut.0, cut.2.as_str()), (None, "two"));
+    assert_eq!(all["runs"][1]["cut"], true);
+
+    let some = f.words(false, &["--from", "0.25", "--to", "0.7"]);
+    let texts: Vec<String> = runs(&some).into_iter().map(|r| r.2).collect();
+    assert_eq!(texts, ["three"]);
+}
+
+impl Fixture {
+    fn said_at_length(&self) {
+        let long = "x ".repeat(LIMIT / 2);
+        let mut transcript = Transcript::default();
+        let segments = (0..4).map(|i| TranscriptSegment {
+            words: vec![TranscriptWord {
+                id: transcript.next_word.mint(),
+                text: long.clone(),
+                heard: None,
+                start: ms(i * 400),
+                end: ms(i * 400 + 300),
+                confidence: 1.0,
+            }],
+        });
+        let segments = segments.collect();
+        transcript.sources.push(SourceTranscript {
+            source: self.first_source(),
+            duration: ms(2000),
+            language: "en".into(),
+            model: "test".into(),
+            segments,
+        });
+        self.lock().write_transcript(&transcript).unwrap();
+    }
+}
+
+#[test]
+fn an_answer_too_long_says_where_to_go_on() {
+    let f = Fixture::new();
+    f.said_at_length();
+    let reply = f.words(false, &[]);
+    assert_eq!(reply["runs"].as_array().unwrap().len(), 1);
+    assert_eq!(reply["left_out"]["words"], 3);
+    assert_eq!(reply["left_out"]["from"], 0.4);
+}
+
+#[test]
+fn going_on_gets_past_a_long_part_that_was_cut_at_one_moment() {
+    let f = Fixture::new();
+    f.said_at_length();
+    assert_eq!(f.cut("w_1-w_2", &[]).0, 0);
+    let reply = f.words(false, &["--all"]);
+    // The two that were cut have the time of the third.
+    assert_eq!(reply["runs"].as_array().unwrap().len(), 3);
+    assert_eq!(reply["left_out"]["words"], 1);
+    let from = reply["left_out"]["from"].as_f64().unwrap();
+    assert!(from > reply["runs"][2]["start"].as_f64().unwrap());
+}
+
+#[test]
+fn cutting_words_is_one_step_and_a_dry_run_writes_nothing() {
+    let f = Fixture::new();
+    f.said(&[("one", 100, 300), ("two", 600, 800), ("three", 1400, 1600)]);
+    let (code, reply) = f.cut("w_1,w_3", &["--dry-run"]);
+    assert_eq!(code, 0, "{reply}");
+    assert_eq!(reply["cut"], json!(["w_1", "w_3"]));
+    assert!(!f.saved());
+
+    let length = f.open().1["length"].clone();
+    let (code, reply) = f.cut("w_1,w_3", &["--base-rev", "0"]);
+    assert_eq!(code, 0, "{reply}");
+    assert!(f.open().1["length"].as_f64() < length.as_f64());
+    assert_ne!(f.cut("w_2", &["--base-rev", "0"]).0, 0);
+
+    let (code, again) = f.cut("w_1", &[]);
+    assert_eq!(
+        (code, &again["already_cut"], &again["rev"]),
+        (0, &json!(["w_1"]), &reply["rev"])
+    );
+    let (code, unknown) = f.cut("w_2-w_9", &[]);
+    assert_ne!(code, 0);
+    let message = unknown["error"]["message"].as_str().unwrap();
+    assert!(message.contains("w_9"), "{message}");
+
+    let (code, undone) = f.run(StudioVerb::Undo {
+        project: f.dir.clone(),
+        steps: 1,
+        base_rev: None,
+    });
+    assert_eq!(code, 0, "{undone}");
+    assert_eq!(f.open().1["length"], length);
+}
+
+#[test]
+fn a_secret_that_was_said_is_hidden_unless_the_setting_is_off() {
+    let f = Fixture::new();
+    f.said(&[
+        ("card", 100, 200),
+        ("4539", 300, 400),
+        ("1488", 500, 600),
+        ("0343", 700, 800),
+        ("6467", 900, 1000),
+    ]);
+    assert_eq!(
+        f.texts(true),
+        ["card", "[hidden]", "[hidden]", "[hidden]", "[hidden]"]
+    );
+    let hidden = f.words(true, &["--words"]);
+    assert_eq!(hidden["runs"][0]["words"][1]["id"], "w_2");
+    assert_eq!(hidden["runs"][0]["words"][1]["source_start"], 0.3);
+    assert!(!hidden.to_string().contains("4539"));
+    assert_eq!(f.texts(false)[1], "4539");
+}
+
+const HEARD: &str = r#"echo '{"reply":"done","transcript":{"language":"en","segments":[{"text":"","words":[{"text":"new","start":9000,"end":18000,"confidence":0.5}]}]}}'"#;
+
+#[test]
+fn words_corrected_by_hand_are_not_replaced_unasked() {
+    let f = Fixture::new();
+    f.model();
+    f.said(&[("old", 100, 300)]);
+    let mut transcript = es_project::transcript(&f.dir).unwrap().unwrap();
+    transcript.sources[0].segments[0].words[0].correct("fixed".into());
+    f.lock().write_transcript(&transcript).unwrap();
+
+    let dir = f.dir.to_str().unwrap();
+    let host = f.teller(false, HEARD);
+    let (code, reply, _) = f.ask(&host, &["transcript", dir, "--build"]);
+    assert_ne!(code, 0);
+    assert!(
+        reply["error"]["hint"]
+            .as_str()
+            .unwrap()
+            .contains("--replace")
+    );
+    assert_eq!(f.texts(false), ["fixed"]);
+
+    let (code, reply, err) = f.ask(&host, &["transcript", dir, "--build", "--replace"]);
+    assert_eq!(code, 0, "{reply}");
+    assert!(err.contains("Transcribing"), "{err}");
+    assert_eq!(f.texts(false), ["new"]);
+}
+
+#[test]
+fn without_a_model_the_error_names_what_is_there() {
+    let f = Fixture::new();
+    let dir = f.dir.to_str().unwrap();
+    let host = f.teller(false, HEARD);
+    let (code, reply, _) = f.ask(&host, &["transcript", dir, "--build"]);
+    assert_ne!(code, 0);
+    assert_eq!(reply["error"]["code"], "not_found");
+    let message = reply["error"]["message"].as_str().unwrap();
+    assert!(message.ends_with("models that are: none"), "{message}");
+    let hint = reply["error"]["hint"].as_str().unwrap();
+    assert!(hint.contains("ggml-small-q5_1.bin"), "{hint}");
+
+    f.model();
+    let (_, reply, _) = f.ask(&host, &["transcript", dir, "--build", "--model", "best"]);
+    let message = reply["error"]["message"].as_str().unwrap();
+    assert!(message.ends_with("models that are: fast"), "{message}");
+}
+
+#[test]
+fn a_cancelled_build_keeps_the_old_words() {
+    let f = Fixture::new();
+    f.model();
+    f.said(&[("old", 100, 300)]);
+    let started = f.root.path().join("started");
+    let host = f.teller(
+        false,
+        &format!("touch '{}'; exec sleep 30", started.display()),
+    );
+    let stop = host.stop.clone();
+    let asked = Instant::now();
+    let waiter = std::thread::spawn(move || {
+        while !started.exists() && asked.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        stop.store(true, Ordering::Relaxed);
+    });
+    let dir = f.dir.to_str().unwrap();
+    let (code, reply, _) = f.ask(&host, &["transcript", dir, "--build"]);
+    waiter.join().unwrap();
+    assert_eq!(reply["error"]["code"], "cancelled", "{code} {reply}");
+    assert!(asked.elapsed() < Duration::from_secs(20));
+    assert_eq!(f.texts(false), ["old"]);
+}

@@ -3,6 +3,8 @@
 mod history;
 #[cfg(feature = "gui")]
 mod pictures;
+#[cfg(feature = "gui")]
+mod words;
 
 use super::*;
 use crate::cli::Cli;

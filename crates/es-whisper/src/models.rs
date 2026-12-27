@@ -87,6 +87,10 @@ impl Model {
         self.source().size
     }
 
+    pub fn address(self) -> &'static str {
+        self.source().url
+    }
+
     fn source(self) -> Source {
         match self {
             Model::Fast => Source {

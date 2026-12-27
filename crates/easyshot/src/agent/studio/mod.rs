@@ -1,13 +1,16 @@
 mod apply;
+mod cut_words;
 mod describe;
 mod export;
 mod facts;
 mod film;
+mod hear;
 mod history;
 mod host;
 mod pictures;
 #[cfg(test)]
 mod tests;
+mod transcript;
 
 use super::annotate::{Failure, failed, invalid, missing, read_ops};
 use clap::{Subcommand, ValueEnum};
@@ -103,6 +106,46 @@ pub enum StudioVerb {
         #[arg(long, value_name = "SECONDS", value_parser = seconds)]
         to: Option<Ticks>,
     },
+    /// Print what is said, with its times in the edited video
+    Transcript {
+        /// A recording folder
+        project: PathBuf,
+        /// List each word with its id, times and confidence
+        #[arg(long)]
+        words: bool,
+        /// List the words that were cut away too
+        #[arg(long)]
+        all: bool,
+        #[arg(long, value_name = "SECONDS", value_parser = seconds)]
+        from: Option<Ticks>,
+        #[arg(long, value_name = "SECONDS", value_parser = seconds)]
+        to: Option<Ticks>,
+        /// Make the transcript from the recording's sound first
+        #[arg(long)]
+        build: bool,
+        /// A code such as en; the model tells when not given
+        #[arg(long, value_name = "CODE", requires = "build")]
+        language: Option<String>,
+        #[arg(long, value_enum, requires = "build")]
+        model: Option<SpeechModel>,
+        /// Make it again although words in it were corrected by hand
+        #[arg(long, requires = "build")]
+        replace: bool,
+    },
+    /// Cut words out of the video, with a little of the silence around them
+    CutWords {
+        /// A recording folder
+        project: PathBuf,
+        /// Word ids, as w_3,w_7 or a span such as w_3-w_7
+        #[arg(long, value_name = "IDS")]
+        words: String,
+        /// Say what would change and write nothing
+        #[arg(long)]
+        dry_run: bool,
+        /// Refuse when the document's rev is another
+        #[arg(long, value_name = "N")]
+        base_rev: Option<u64>,
+    },
     /// Print the chapters as text for YouTube
     Chapters {
         /// A recording folder
@@ -145,6 +188,13 @@ pub enum Detail {
 pub enum SchemaOf {
     Edit,
     Ops,
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpeechModel {
+    Fast,
+    Standard,
+    Best,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -284,6 +334,40 @@ fn perform(host: &Host, call: &StudioCall, err: &mut dyn Write) -> Result<Output
             from,
             to,
         } => pictures::sheet(host, &absolute(project)?, *count, *from, *to, out),
+        StudioVerb::Transcript {
+            project,
+            words,
+            all,
+            from,
+            to,
+            build,
+            language,
+            model,
+            replace,
+        } => {
+            let dir = absolute(project)?;
+            if *build {
+                let options = hear::Options {
+                    language: language.clone(),
+                    model: *model,
+                    replace: *replace,
+                };
+                hear::build(host, &dir, &options, err)?;
+            }
+            let asked = transcript::Asked {
+                words: *words,
+                all: *all,
+                from: *from,
+                to: *to,
+            };
+            transcript::read(host, &dir, &asked)
+        }
+        StudioVerb::CutWords {
+            project,
+            words,
+            dry_run,
+            base_rev,
+        } => cut_words::cut(&absolute(project)?, words, *dry_run, *base_rev),
         StudioVerb::Chapters { project } => export::chapters(&absolute(project)?),
         StudioVerb::Export {
             project,

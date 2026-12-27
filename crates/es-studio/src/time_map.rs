@@ -80,7 +80,7 @@ impl MappedClip {
         self.span.start + Ticks(output.div_euclid(100 << Fine::BITS) as i64)
     }
 
-    fn first_frame_from(&self, at: Ticks) -> i64 {
+    pub(crate) fn first_frame_from(&self, at: Ticks) -> i64 {
         let frames = self.step.frames_before(at - self.span.start);
         self.first_frame + frames.clamp(0, self.frames)
     }

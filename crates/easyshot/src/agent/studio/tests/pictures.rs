@@ -75,6 +75,8 @@ impl Fixture {
         fs::write(&config, format!("[agent]\nredact_secrets = {redact}\n")).unwrap();
         Host {
             config: Some(config),
+            paths: None,
+            worker: None,
             stop: Arc::new(AtomicBool::new(false)),
             recognize: Box::new(read),
         }

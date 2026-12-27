@@ -164,11 +164,10 @@ Layer 3  GPUI
 
 The app uses es-studio-ui only when built with its `studio` feature, which releases leave off.
 The hidden `easyshot agent studio` command, which needs no daemon, is in every build and uses
-es-project, es-studio, es-media, es-engine and es-compose. es-whisper is used by es-project,
-which can make a project's transcript though no command starts it, and by the hidden
-`easyshot transcribe-worker`, the child process es-project starts for that: it answers one
-request on its standard input and output, before anything that opens a display, a bus or a
-log.
+es-project, es-studio, es-media, es-engine, es-compose and es-whisper. es-project makes a
+project's transcript, which `easyshot agent studio transcript --build` starts, with the hidden
+`easyshot transcribe-worker` as its child process: it answers one request on its standard
+input and output, before anything that opens a display, a bus or a log.
 
 Layer-3 crates may depend on any layer 0–2 crate; the arrows list only the layer-3 edges.
 

@@ -61,12 +61,7 @@ struct Scrubber<'a> {
 
 impl<'a> Scrubber<'a> {
     fn new(host: &'a Host) -> Result<Scrubber<'a>, Failure> {
-        // Settings that cannot be read hide secrets, which is the default.
-        let config = host
-            .config
-            .as_deref()
-            .and_then(|path| es_store::ConfigFile::load(path).ok());
-        let config = config.map(|c| c.config().clone()).unwrap_or_default();
+        let config = host.settings();
         let on = config.agent.redact_secrets;
         #[cfg(not(feature = "gui"))]
         if on {
