@@ -6,9 +6,10 @@ mod shared;
 mod sound;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests;
+pub(crate) mod tests;
 mod timeline;
 
+pub(crate) use composer::layers;
 pub use composer::{Composer, Upright};
 pub use timeline::{Recorded, Records};
 

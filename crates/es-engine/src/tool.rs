@@ -1,4 +1,4 @@
-use super::{Error, Result, graph};
+use crate::sound::{Error, Result};
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
@@ -9,25 +9,33 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
+pub(crate) const FFMPEG: &str = "ffmpeg";
 const LAST_LINES: usize = 5;
 
-pub(super) type Feed<'a> = &'a mut (dyn FnMut(&mut dyn Write) -> io::Result<()> + Send);
+pub(crate) type Feed<'a> = &'a mut (dyn FnMut(&mut dyn Write) -> io::Result<()> + Send);
 
-pub(super) fn check(cancel: &AtomicBool) -> Result<()> {
+pub(crate) fn check(cancel: &AtomicBool) -> Result<()> {
     match cancel.load(Ordering::Relaxed) {
         true => Err(Error::Cancelled),
         false => Ok(()),
     }
 }
 
-pub(super) fn ffmpeg(
+pub(crate) fn file(path: &Path) -> OsString {
+    let mut url = OsString::from("file:");
+    url.push(path);
+    url
+}
+
+pub(crate) fn ffmpeg(
+    program: &Path,
     work: &Path,
     args: &[OsString],
     feed: Option<Feed>,
     cancel: &AtomicBool,
     on_seconds: &mut dyn FnMut(f64),
 ) -> Result<()> {
-    let mut command = Command::new("ffmpeg");
+    let mut command = Command::new(program);
     command.args(["-y", "-nostdin", "-v", "error", "-nostats"]);
     command.args(["-stats_period", "0.2", "-progress", "pipe:1"]);
     command.args(args);
@@ -39,7 +47,7 @@ pub(super) fn ffmpeg(
     })
 }
 
-fn ffprobe(
+pub(crate) fn ffprobe(
     input: &Path,
     args: &[&str],
     work: &Path,
@@ -48,11 +56,11 @@ fn ffprobe(
 ) -> Result<()> {
     let mut command = Command::new("ffprobe");
     command.args(["-v", "error", "-of", "compact=p=0"]);
-    command.args(args).arg("-i").arg(graph::file(input));
+    command.args(args).arg("-i").arg(file(input));
     run("ffprobe", command, work, None, cancel, on_line)
 }
 
-pub(super) fn first_picture_seconds(input: &Path, work: &Path, cancel: &AtomicBool) -> Result<f64> {
+pub(crate) fn first_picture_seconds(input: &Path, work: &Path, cancel: &AtomicBool) -> Result<f64> {
     let entries = "stream=start_time:packet=pts_time,dts_time";
     let args = [
         "-select_streams",
@@ -77,7 +85,7 @@ pub(super) fn first_picture_seconds(input: &Path, work: &Path, cancel: &AtomicBo
 }
 
 // ffmpeg would loop music without a single sample for ever.
-pub(super) fn check_has_sound(music: &Path, work: &Path, cancel: &AtomicBool) -> Result<()> {
+pub(crate) fn check_has_sound(music: &Path, work: &Path, cancel: &AtomicBool) -> Result<()> {
     let args = [
         "-select_streams",
         "a:0",
@@ -119,6 +127,7 @@ fn run(
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("DISPLAY")
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("SVT_LOG", "1")
         .stdin(match feed {
             Some(_) => Stdio::piped(),
             None => Stdio::null(),
@@ -136,6 +145,7 @@ fn run(
         child.0.stderr.take(),
     );
     let (send, lines) = mpsc::channel();
+    let gave_up = &AtomicBool::new(false);
     thread::scope(move |scope| {
         let errors = scope.spawn(|| stderr.map(last_lines).unwrap_or_default());
         scope.spawn(move || {
@@ -146,11 +156,20 @@ fn run(
                 }
             }
         });
-        let fed = feed
-            .zip(stdin)
-            .map(|(feed, mut pipe)| scope.spawn(move || feed(&mut pipe)));
+        let fed = feed.zip(stdin).map(|(feed, mut pipe)| {
+            scope.spawn(move || {
+                let fed = feed(&mut pipe);
+                // On a broken pipe ffmpeg is ending by itself, and has yet to say why.
+                let own = |e: &io::Error| e.kind() != ErrorKind::BrokenPipe;
+                gave_up.store(fed.as_ref().is_err_and(own), Ordering::Relaxed);
+                fed
+            })
+        });
         loop {
             check(cancel)?;
+            if gave_up.load(Ordering::Relaxed) {
+                child.0.kill()?;
+            }
             match lines.recv_timeout(Duration::from_millis(100)) {
                 Ok(line) => on_line(&line),
                 Err(RecvTimeoutError::Timeout) => {}

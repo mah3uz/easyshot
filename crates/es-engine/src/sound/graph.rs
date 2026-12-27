@@ -1,3 +1,4 @@
+use crate::tool::file;
 use es_model::AudioTrack;
 use es_model::studio::{Audio, Music, Offsets, SoundTrack, Ticks};
 use es_studio::SAMPLE_RATE;
@@ -117,10 +118,4 @@ pub(super) fn finish_args(music: Option<&(PathBuf, String)>, out: &str) -> Vec<O
     }
     args.extend(["-c:a", "pcm_f32le", "-rf64", "auto", "-f", "wav", out].map(OsString::from));
     args
-}
-
-pub(super) fn file(path: &Path) -> OsString {
-    let mut url = OsString::from("file:");
-    url.push(path);
-    url
 }

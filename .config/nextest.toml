@@ -10,3 +10,8 @@ sway-seat = { max-threads = 1 }
 [[profile.default.overrides]]
 filter = 'test(/(^|::)platform_/)'
 test-group = 'sway-seat'
+
+# They measure how late each frame comes, which other tests on every core would decide.
+[[profile.default.overrides]]
+filter = 'package(es-engine) & test(frames_keep_to_the_clock)'
+threads-required = 'num-test-threads'

@@ -3,4 +3,4 @@ mod errors;
 mod play;
 mod seek;
 mod sound;
-mod support;
+pub(crate) mod support;

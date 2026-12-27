@@ -2,10 +2,10 @@ mod error;
 mod files;
 mod graph;
 mod premix;
-mod tool;
 
 pub use error::{Error, Result};
 
+use crate::tool;
 use es_model::studio::{EditDocument, SourceId, SpedAudio, Ticks};
 use es_studio::{ClipSound, SAMPLE_RATE, TimeMap, TimelineSound};
 use files::{Key, Lock, Partial};
@@ -96,9 +96,16 @@ pub fn render(
         if let Some((path, _)) = &music {
             tool::check_has_sound(path, &work, cancel)?;
         }
-        tool::ffmpeg(&work, &args, Some(&mut feed), cancel, &mut |t| {
-            progress((done + t.min(length)) / total);
-        })?;
+        tool::ffmpeg(
+            Path::new(tool::FFMPEG),
+            &work,
+            &args,
+            Some(&mut feed),
+            cancel,
+            &mut |t| {
+                progress((done + t.min(length)) / total);
+            },
+        )?;
         partial.keep(&name)?;
     }
     files::remove(&work, |file| {

@@ -1,4 +1,5 @@
-use super::{Error, Result, tool};
+use super::{Error, Result};
+use crate::tool;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{ErrorKind, Write};

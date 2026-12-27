@@ -1,6 +1,7 @@
 use super::files::{Key, Partial};
 use super::graph::{self, Track};
-use super::{MODEL, Result, VERSION, tool};
+use super::{MODEL, Result, VERSION};
+use crate::tool;
 use es_model::studio::SourceId;
 use es_studio::{Frame, SAMPLE_RATE, SoundSource};
 use std::collections::HashMap;
@@ -49,9 +50,16 @@ impl Premix {
         let graph = graph::premix(&self.tracks, picture, model);
         let partial = Partial::create(work, &self.name)?;
         let args = graph::premix_args(&self.input, graph, &partial.name);
-        tool::ffmpeg(work, &args, None, cancel, &mut |t| {
-            progress(t.min(self.seconds));
-        })?;
+        tool::ffmpeg(
+            Path::new(tool::FFMPEG),
+            work,
+            &args,
+            None,
+            cancel,
+            &mut |t| {
+                progress(t.min(self.seconds));
+            },
+        )?;
         partial.keep(&self.name)
     }
 }

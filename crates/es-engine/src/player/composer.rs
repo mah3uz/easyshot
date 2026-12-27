@@ -111,6 +111,24 @@ fn turn<const N: usize>(
     out
 }
 
+pub(crate) fn layers<'a>(
+    plan: &FramePlan,
+    pictures: &[(SourceId, &'a Upright)],
+) -> Vec<Picture<'a>> {
+    plan.screen
+        .iter()
+        .chain(&plan.camera)
+        .filter_map(|layer| {
+            let (source, picture) = pictures.iter().find(|p| p.0 == layer.source)?;
+            Some(Picture {
+                source: *source,
+                at: layer.at,
+                image: picture.image(),
+            })
+        })
+        .collect()
+}
+
 #[derive(Default)]
 pub struct Composer {
     device: Device<Compositor>,
@@ -123,19 +141,7 @@ impl Composer {
         pictures: &[(SourceId, &Upright)],
         format: FrameFormat,
     ) -> Result<OutputFrame, ComposeError> {
-        let layers: Vec<Picture<'_>> = plan
-            .screen
-            .iter()
-            .chain(&plan.camera)
-            .filter_map(|layer| {
-                let (source, picture) = pictures.iter().find(|p| p.0 == layer.source)?;
-                Some(Picture {
-                    source: *source,
-                    at: layer.at,
-                    image: picture.image(),
-                })
-            })
-            .collect();
+        let layers = layers(plan, pictures);
         self.device.with(Compositor::new, |compositor| {
             compositor.submit(plan, &layers, &[], format)?;
             compositor

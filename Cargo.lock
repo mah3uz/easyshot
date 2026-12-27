@@ -2250,6 +2250,7 @@ dependencies = [
  "es-model",
  "es-studio",
  "gstreamer",
+ "rustix",
  "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",
