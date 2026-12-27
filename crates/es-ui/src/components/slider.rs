@@ -34,6 +34,8 @@ pub enum SliderEvent {
     DragStarted,
     Changed(f64),
     DragEnded,
+    /// A double click on the label; its first click already came as a drag of its own.
+    Reset(f64),
 }
 
 pub struct InspectorSlider {
@@ -42,6 +44,7 @@ pub struct InspectorSlider {
     value: f64,
     range: RangeInclusive<f64>,
     format: ValueFormat,
+    default: Option<f64>,
     disabled: bool,
     track_focus: FocusHandle,
     field: Entity<InputState>,
@@ -109,6 +112,7 @@ impl InspectorSlider {
             value: value.clamp(*range.start(), *range.end()),
             range,
             format,
+            default: None,
             disabled: false,
             track_focus: cx.focus_handle().tab_stop(true),
             field,
@@ -133,6 +137,19 @@ impl InspectorSlider {
     pub fn without_track_label(mut self) -> Self {
         self.label_in_track = false;
         self
+    }
+
+    pub fn with_default(mut self, value: f64) -> Self {
+        self.default = Some(value);
+        self
+    }
+
+    pub fn track(&self) -> Bounds<Pixels> {
+        self.track.get()
+    }
+
+    pub fn is_disabled(&self) -> bool {
+        self.disabled
     }
 
     pub fn value(&self) -> f64 {
@@ -266,6 +283,14 @@ impl InspectorSlider {
         {
             self.sync_field(window, cx);
         }
+    }
+
+    fn reset(&mut self, value: f64, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_drag(cx);
+        self.value = value;
+        self.sync_field(window, cx);
+        cx.emit(SliderEvent::Reset(value));
+        cx.notify();
     }
 
     fn end_drag(&mut self, cx: &mut Context<Self>) {
@@ -452,6 +477,22 @@ impl Render for InspectorSlider {
             .child(base)
             .children(markers)
             .when(self.label_in_track, |d| {
+                let default = self.default.filter(|_| !disabled);
+                let label =
+                    div()
+                        .truncate()
+                        .child(self.label.clone())
+                        .when_some(default, |d, default| {
+                            d.on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                    if event.click_count == 2 {
+                                        cx.stop_propagation();
+                                        this.reset(default, window, cx);
+                                    }
+                                }),
+                            )
+                        });
                 d.child(
                     div()
                         .absolute()
@@ -461,7 +502,7 @@ impl Render for InspectorSlider {
                         .px(LABEL_INSET)
                         .typeset(t.type_scale.value)
                         .text_color(t.text.opacity(0.85))
-                        .child(div().truncate().child(self.label.clone())),
+                        .child(label),
                 )
             })
             .when(pressed, |d| d.child(focus_ring(&t, radius)))

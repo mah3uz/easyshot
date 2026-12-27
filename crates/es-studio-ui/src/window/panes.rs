@@ -98,9 +98,11 @@ impl StudioWindow {
             window.focus(&self.focus, cx);
         }
         match place {
-            Place::Inspector => self
-                .toolbar
-                .update(cx, |bar, cx| bar.set_inspector_open(open, cx)),
+            Place::Inspector => {
+                self.inspector_view.update(cx, |i, cx| i.end_run(cx));
+                self.toolbar
+                    .update(cx, |bar, cx| bar.set_inspector_open(open, cx));
+            }
             Place::Timeline => self
                 .transport
                 .update(cx, |row, cx| row.set_timeline_open(open, cx)),

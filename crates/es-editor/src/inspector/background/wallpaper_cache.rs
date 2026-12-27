@@ -1,68 +1,16 @@
 use std::{
-    borrow::Cow,
     collections::HashMap,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
 use crate::budget::Lease;
-use es_store::Paths;
+pub use es_store::wallpapers::{BUILT_IN, built_in_or_file as wallpaper_bytes};
 use gpui::{Context, RenderImage};
 use image::{DynamicImage, Frame, imageops::FilterType};
 
 /// Twice a built-in tile, so the thumbnail stays sharp on a 2× display.
 const THUMB: (u32, u32) = (216, 160);
-
-pub struct BuiltIn {
-    pub id: &'static str,
-    bytes: &'static [u8],
-}
-
-macro_rules! built_in {
-    ($id:literal) => {
-        BuiltIn {
-            id: $id,
-            bytes: include_bytes!(concat!("../../../../../assets/wallpapers/", $id, ".jpg")),
-        }
-    };
-}
-
-pub const BUILT_IN: [BuiltIn; 7] = [
-    built_in!("wall-1"),
-    built_in!("wall-2"),
-    built_in!("wall-3"),
-    built_in!("wall-4"),
-    built_in!("wall-5"),
-    built_in!("wall-6"),
-    built_in!("wall-7"),
-];
-
-impl BuiltIn {
-    fn file_name(&self) -> String {
-        format!("{}.jpg", self.id)
-    }
-
-    /// Where the wallpaper lives once picked; documents and presets refer to it by this path.
-    pub fn path(&self, paths: &Paths) -> PathBuf {
-        paths.wallpapers_dir().join(self.file_name())
-    }
-
-    pub fn install(&self, paths: &Paths) -> es_store::Result<PathBuf> {
-        es_store::wallpapers::install_built_in(paths, &self.file_name(), self.bytes)
-    }
-}
-
-/// The encoded wallpaper a style points at; a built-in whose written copy was removed still draws.
-pub fn wallpaper_bytes(path: &Path) -> Option<Cow<'static, [u8]>> {
-    if let Some(bytes) = es_store::wallpapers::read(path) {
-        return Some(Cow::Owned(bytes));
-    }
-    let in_wallpapers = path.parent()?.file_name()? == "wallpapers";
-    let built_in = BUILT_IN
-        .iter()
-        .find(|b| path.file_name().is_some_and(|n| *n == *b.file_name()))?;
-    in_wallpapers.then_some(Cow::Borrowed(built_in.bytes))
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
@@ -136,7 +84,7 @@ fn thumbnail(source: &Source) -> Thumb {
     let decoded = match source {
         Source::BuiltIn(i) => BUILT_IN
             .get(*i)
-            .and_then(|b| image::load_from_memory(b.bytes).ok()),
+            .and_then(|b| image::load_from_memory(b.bytes()).ok()),
         Source::File(path) if !path.exists() => return Thumb::Missing,
         Source::File(path) => es_store::wallpapers::read(path)
             .and_then(|bytes| es_store::decode::image_from_memory(&bytes).ok()),

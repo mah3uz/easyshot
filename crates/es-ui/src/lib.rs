@@ -1,5 +1,6 @@
 pub mod a11y;
 pub mod assets;
+pub mod background_names;
 pub mod components;
 pub mod convert;
 pub mod cursors;

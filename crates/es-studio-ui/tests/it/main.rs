@@ -2,6 +2,8 @@
 
 mod export;
 mod export_looks;
+mod inspector;
+mod inspector_looks;
 mod looks;
 mod recording;
 mod session;

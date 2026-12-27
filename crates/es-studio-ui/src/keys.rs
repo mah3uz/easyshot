@@ -11,8 +11,8 @@ pub(crate) const CLIPS: &str = "StudioClips";
 pub(crate) const MARKERS: &str = "StudioMarkers";
 pub(crate) const PANEL: &str = "StudioPanel";
 const CLIPS_OR_MARKERS: &str = "StudioClips || StudioMarkers";
-const NOT_IN_A_PANEL: &str = "StudioWindow && !StudioPanel";
-const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice && !StudioPanel";
+const NOT_IN_A_PANEL: &str = "StudioWindow && !StudioPanel && !Input";
+const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice && !StudioPanel && !Input";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -84,7 +84,12 @@ impl Command {
             Self::MoveClipEarlier | Self::MoveClipLater => CLIPS,
             Self::NextClip | Self::PreviousClip | Self::ClipMenu => CLIPS_OR_MARKERS,
             Self::StartExport => PANEL,
-            Self::Export | Self::Undo | Self::Redo | Self::Save | Self::StepBack => CONTEXT,
+            Self::Export
+            | Self::Undo
+            | Self::Redo
+            | Self::Save
+            | Self::StepBack
+            | Self::ToggleInspector => CONTEXT,
             _ => NOT_IN_A_PANEL,
         }
     }

@@ -1,10 +1,66 @@
 use crate::atomic::write_atomic;
 use crate::error::Result;
 use crate::paths::Paths;
+use std::borrow::Cow;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub const MAX_BYTES: u64 = 64 << 20;
+
+pub struct BuiltIn {
+    pub id: &'static str,
+    bytes: &'static [u8],
+}
+
+macro_rules! built_in {
+    ($id:literal) => {
+        BuiltIn {
+            id: $id,
+            bytes: include_bytes!(concat!("../../../assets/wallpapers/", $id, ".jpg")),
+        }
+    };
+}
+
+pub const BUILT_IN: [BuiltIn; 7] = [
+    built_in!("wall-1"),
+    built_in!("wall-2"),
+    built_in!("wall-3"),
+    built_in!("wall-4"),
+    built_in!("wall-5"),
+    built_in!("wall-6"),
+    built_in!("wall-7"),
+];
+
+impl BuiltIn {
+    pub fn bytes(&self) -> &'static [u8] {
+        self.bytes
+    }
+
+    fn file_name(&self) -> String {
+        format!("{}.jpg", self.id)
+    }
+
+    /// Where the wallpaper lives once picked; documents and presets refer to it by this path.
+    pub fn path(&self, paths: &Paths) -> PathBuf {
+        paths.wallpapers_dir().join(self.file_name())
+    }
+
+    pub fn install(&self, paths: &Paths) -> Result<PathBuf> {
+        install_built_in(paths, &self.file_name(), self.bytes)
+    }
+}
+
+/// The encoded wallpaper a style points at; a built-in whose written copy was removed still draws.
+pub fn built_in_or_file(path: &Path) -> Option<Cow<'static, [u8]>> {
+    if let Some(bytes) = read(path) {
+        return Some(Cow::Owned(bytes));
+    }
+    let in_wallpapers = path.parent()?.file_name()? == "wallpapers";
+    let built_in = BUILT_IN
+        .iter()
+        .find(|b| path.file_name().is_some_and(|n| *n == *b.file_name()))?;
+    in_wallpapers.then_some(Cow::Borrowed(built_in.bytes))
+}
 
 /// A document refers to its wallpaper by path, so a built-in one is written out once and kept.
 pub fn install_built_in(paths: &Paths, file_name: &str, bytes: &[u8]) -> Result<PathBuf> {

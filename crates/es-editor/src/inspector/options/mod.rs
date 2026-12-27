@@ -220,7 +220,7 @@ impl ToolOptions {
         });
         let on_strength = cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| match event {
             SliderEvent::DragStarted => this.dragging = Some(this.fresh_gesture()),
-            SliderEvent::Changed(value) => {
+            SliderEvent::Changed(value) | SliderEvent::Reset(value) => {
                 let gesture = this.dragging;
                 this.apply_style(StylePatch::RedactionDensity(*value), gesture, cx);
             }

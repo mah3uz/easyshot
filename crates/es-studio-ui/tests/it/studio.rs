@@ -5,6 +5,7 @@ use es_engine::player::Output;
 use es_model::studio::{SourceId, Ticks};
 use es_studio::ops::{Batch, DeleteClip, MarkerAdd, Moment, Op};
 use es_studio_ui::Export;
+use es_studio_ui::inspector::Inspector;
 use es_studio_ui::keys::bind;
 use es_studio_ui::playback::Playback;
 use es_studio_ui::timeline::Timeline;
@@ -126,6 +127,16 @@ impl Studio {
         self.update(|this, window, cx| {
             let export = this.export().clone();
             export.update(cx, |export, cx| f(export, window, cx))
+        })
+    }
+
+    pub fn inspector<R>(
+        &mut self,
+        f: impl FnOnce(&mut Inspector, &mut Window, &mut Context<Inspector>) -> R,
+    ) -> R {
+        self.update(|this, window, cx| {
+            let inspector = this.inspector().clone();
+            inspector.update(cx, |inspector, cx| f(inspector, window, cx))
         })
     }
 

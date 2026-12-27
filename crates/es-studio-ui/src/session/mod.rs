@@ -207,6 +207,10 @@ impl StudioSession {
         self.facts.cursor_in_video
     }
 
+    pub fn has_keys(&self) -> bool {
+        self.facts.has_keys
+    }
+
     pub fn warnings(&self) -> &[Warning] {
         &self.facts.warnings
     }

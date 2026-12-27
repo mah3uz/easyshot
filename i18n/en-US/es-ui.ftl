@@ -62,6 +62,49 @@ picks-stroke-width =
     }
 picks-stroke-width-help = { $width } px
 
+## Background colors and gradients
+background-color-black = Black
+background-color-white = White
+background-color-graphite = Graphite
+background-color-red = Red
+background-color-orange = Orange
+background-color-yellow = Yellow
+background-color-green = Green
+background-color-blue = Blue
+background-color-purple = Purple
+background-color-blush = Blush
+background-color-mint = Mint
+background-color-sky = Sky
+background-color-lavender = Lavender
+background-color-peach = Peach
+background-color-sage = Sage
+background-color-sand = Sand
+background-color-custom = Custom
+background-gradient-violet = Violet
+background-gradient-jade = Jade
+background-gradient-magenta = Magenta
+background-gradient-sky = Sky
+background-gradient-sunset = Sunset
+background-gradient-rose = Rose
+background-gradient-orchid = Orchid
+background-gradient-ocean = Ocean
+background-gradient-periwinkle = Periwinkle
+background-gradient-crimson = Crimson
+background-gradient-sandstone = Sandstone
+background-gradient-dusk = Dusk
+background-gradient-steel = Steel
+background-gradient-azure = Azure
+background-gradient-mist = Mist
+background-gradient-graphite = Graphite
+background-gradient-indigo = Indigo
+background-gradient-charcoal = Charcoal
+background-gradient-amber = Amber
+background-gradient-forest = Forest
+background-gradient-silver = Silver
+background-gradient-glacier = Glacier
+background-gradient-ruby = Ruby
+background-gradient-gold = Gold
+
 ## Panels
 panels-section-expand-hint = Expand section
 panels-section-collapse-hint = Collapse section

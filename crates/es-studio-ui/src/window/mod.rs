@@ -13,6 +13,7 @@ pub use toolbar::Toolbar;
 pub use transport::{Transport, clock};
 
 use crate::export::Export;
+use crate::inspector::Inspector;
 use crate::keys::{CONTEXT, Command, Run};
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
@@ -43,6 +44,7 @@ pub struct StudioWindow {
     toolbar: Entity<Toolbar>,
     transport: Entity<Transport>,
     timeline_view: Entity<Timeline>,
+    inspector_view: Entity<Inspector>,
     export: Entity<Export>,
     focus: FocusHandle,
     inspector: Pane,
@@ -77,6 +79,7 @@ impl StudioWindow {
         let playback = cx.new(|cx| Playback::new(session.clone(), canvas.clone(), output, cx));
         let this = cx.weak_entity();
         let timeline = cx.new(|cx| Timeline::new(session.clone(), playback.clone(), cx));
+        let inspector = cx.new(|cx| Inspector::new(session.clone(), paths.clone(), window, cx));
         let export = cx.new(|cx| Export::new(this.clone(), session.clone(), paths, cx));
         let toolbar = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());
@@ -116,6 +119,7 @@ impl StudioWindow {
             toolbar,
             transport,
             timeline_view: timeline.clone(),
+            inspector_view: inspector.clone(),
             export,
             focus,
             inspector: Pane::new(false, cx),
@@ -129,6 +133,7 @@ impl StudioWindow {
             _subscriptions: subscriptions,
         };
         this.fill(Place::Timeline, timeline, cx);
+        this.fill(Place::Inspector, inspector, cx);
         this
     }
 
@@ -150,6 +155,10 @@ impl StudioWindow {
 
     pub fn timeline(&self) -> &Entity<Timeline> {
         &self.timeline_view
+    }
+
+    pub fn inspector(&self) -> &Entity<Inspector> {
+        &self.inspector_view
     }
 
     pub fn export(&self) -> &Entity<Export> {

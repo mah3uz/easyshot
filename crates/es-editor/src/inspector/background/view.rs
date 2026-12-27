@@ -4,6 +4,7 @@ use es_model::{
 };
 use es_ui::{
     a11y::{Accessible, Role},
+    background_names::colour_name,
     components::{AlignmentPad, ButtonKind, EditorButton, Segment, Segmented, Tile, TileGrid},
     icons::IconName,
     motion::{FILL_SWITCH, since_change},
@@ -24,57 +25,6 @@ use super::{
 };
 use crate::strings::fl;
 use crate::toolbar::track;
-
-fn colour_name(id: &str) -> String {
-    match id {
-        "black" => fl!("editor-bg-color-black"),
-        "white" => fl!("editor-bg-color-white"),
-        "graphite" => fl!("editor-bg-color-graphite"),
-        "red" => fl!("editor-bg-color-red"),
-        "orange" => fl!("editor-bg-color-orange"),
-        "yellow" => fl!("editor-bg-color-yellow"),
-        "green" => fl!("editor-bg-color-green"),
-        "blue" => fl!("editor-bg-color-blue"),
-        "purple" => fl!("editor-bg-color-purple"),
-        "blush" => fl!("editor-bg-color-blush"),
-        "mint" => fl!("editor-bg-color-mint"),
-        "sky" => fl!("editor-bg-color-sky"),
-        "lavender" => fl!("editor-bg-color-lavender"),
-        "peach" => fl!("editor-bg-color-peach"),
-        "sage" => fl!("editor-bg-color-sage"),
-        "sand" => fl!("editor-bg-color-sand"),
-        _ => fl!("editor-bg-custom"),
-    }
-}
-
-pub(super) fn gradient_name(id: &str) -> String {
-    match id {
-        "violet" => fl!("editor-bg-gradient-violet"),
-        "jade" => fl!("editor-bg-gradient-jade"),
-        "magenta" => fl!("editor-bg-gradient-magenta"),
-        "sky" => fl!("editor-bg-gradient-sky"),
-        "sunset" => fl!("editor-bg-gradient-sunset"),
-        "rose" => fl!("editor-bg-gradient-rose"),
-        "orchid" => fl!("editor-bg-gradient-orchid"),
-        "ocean" => fl!("editor-bg-gradient-ocean"),
-        "periwinkle" => fl!("editor-bg-gradient-periwinkle"),
-        "crimson" => fl!("editor-bg-gradient-crimson"),
-        "sandstone" => fl!("editor-bg-gradient-sandstone"),
-        "dusk" => fl!("editor-bg-gradient-dusk"),
-        "steel" => fl!("editor-bg-gradient-steel"),
-        "azure" => fl!("editor-bg-gradient-azure"),
-        "mist" => fl!("editor-bg-gradient-mist"),
-        "graphite" => fl!("editor-bg-gradient-graphite"),
-        "indigo" => fl!("editor-bg-gradient-indigo"),
-        "charcoal" => fl!("editor-bg-gradient-charcoal"),
-        "amber" => fl!("editor-bg-gradient-amber"),
-        "forest" => fl!("editor-bg-gradient-forest"),
-        "silver" => fl!("editor-bg-gradient-silver"),
-        "glacier" => fl!("editor-bg-gradient-glacier"),
-        "ruby" => fl!("editor-bg-gradient-ruby"),
-        _ => fl!("editor-bg-gradient-gold"),
-    }
-}
 
 pub(super) fn hsla(c: &BackgroundColor) -> Hsla {
     Rgba {

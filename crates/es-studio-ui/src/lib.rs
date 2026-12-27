@@ -1,4 +1,5 @@
 pub mod export;
+pub mod inspector;
 pub mod keys;
 pub mod playback;
 pub mod session;

@@ -1,6 +1,9 @@
-use es_model::studio::EditDocument;
+use es_model::recording::PressPhase;
+use es_model::studio::{EditDocument, Ticks};
+use es_model::{ClickRecord, KeyName, KeyRecord, Modifier, PointerRecord, StreamRecord};
 use es_project::{HeldBy, Project, open};
 use es_store::Paths;
+use es_store::streams::StreamWriter;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -53,6 +56,43 @@ impl Recording {
 
     pub fn keep_cursor_apart(&self) {
         self.set("cursor_in_video", false.into());
+    }
+
+    pub fn add<R: StreamRecord>(&self, records: &[R]) {
+        let mut writer = StreamWriter::<R>::open(&self.dir).unwrap();
+        for record in records {
+            writer.append(record).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    pub fn with_input(self) -> Recording {
+        self.keep_cursor_apart();
+        let pointer: Vec<PointerRecord> = (0..120)
+            .map(|i| {
+                let turn = f64::from(i) / 60. * std::f64::consts::TAU;
+                PointerRecord {
+                    t: Ticks::from_millis(i64::from(i) * 16),
+                    x: 0.5 + 0.2 * turn.cos(),
+                    y: 0.5 + 0.2 * turn.sin(),
+                    shape: None,
+                }
+            })
+            .collect();
+        self.add(&pointer);
+        self.add(&[ClickRecord {
+            t: Ticks::from_millis(400),
+            x: Some(pointer[25].x),
+            y: Some(pointer[25].y),
+            button: 0,
+            phase: PressPhase::Down,
+        }]);
+        let key = |t, key| KeyRecord::new(Ticks::from_millis(t), vec![Modifier::Ctrl], key);
+        self.add(&[
+            key(200, KeyName::K).unwrap(),
+            key(1500, KeyName::S).unwrap(),
+        ]);
+        self
     }
 
     pub fn set(&self, field: &str, value: serde_json::Value) {

@@ -237,7 +237,9 @@ impl LookModel {
         cx.subscribe(slider, move |_, event: &SliderEvent, cx| {
             let _ = look.update(cx, |look, cx| match *event {
                 SliderEvent::DragStarted => look.begin_live_adjust(cx),
-                SliderEvent::Changed(value) => look.update(|s| apply(s, value), cx),
+                SliderEvent::Changed(value) | SliderEvent::Reset(value) => {
+                    look.update(|s| apply(s, value), cx)
+                }
                 SliderEvent::DragEnded => look.end_live_adjust(cx),
             });
         })

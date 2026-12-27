@@ -6,6 +6,7 @@ use es_model::{
 };
 use es_render::beautify::gradients::{PRESETS, render_gradient};
 use es_store::{Paths, presets::GradientFile};
+use es_ui::background_names::gradient_name;
 use es_ui::components::{InspectorSlider, SliderEvent, ValueFormat};
 use gpui::{App, AppContext, Context, Entity, Hsla, RenderImage, Rgba, Subscription, Window};
 use gpui_component::{
@@ -13,7 +14,7 @@ use gpui_component::{
     input::{InputEvent, InputState},
 };
 
-use super::view::{gradient_name, hsla};
+use super::view::hsla;
 use super::{BackgroundBody, GRADIENT_PIXELS};
 use crate::canvas::underlay;
 use crate::strings::fl;
@@ -153,7 +154,9 @@ impl BackgroundBody {
                     SliderEvent::DragStarted => {
                         this.look.update(cx, |look, cx| look.begin_live_adjust(cx))
                     }
-                    SliderEvent::Changed(degrees) => this.apply_angle(degrees, cx),
+                    SliderEvent::Changed(degrees) | SliderEvent::Reset(degrees) => {
+                        this.apply_angle(degrees, cx)
+                    }
                     SliderEvent::DragEnded => {
                         this.look.update(cx, |look, cx| look.end_live_adjust(cx))
                     }
