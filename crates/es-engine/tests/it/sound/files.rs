@@ -8,20 +8,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-fn inodes(p: &Project, end: &str) -> Vec<u64> {
+pub fn inodes(p: &Project, end: &str) -> Vec<u64> {
     let work = p.work();
     let inode = |name: &String| fs::metadata(work.join(name)).unwrap().ino();
     p.files(end).iter().map(inode).collect()
 }
 
 #[test]
-fn moving_a_cut_uses_the_premix_again_and_an_old_file_stays_readable() {
+fn moving_a_cut_prepares_nothing_again_and_an_old_file_stays_readable() {
     let mut p = Project::of(sound(voice, 6));
     p.doc.audio.denoise = true;
     p.clip(0, 0..5000, 100);
     let first = p.render().unwrap().unwrap();
-    let (premix, wav) = (inodes(&p, ".f32"), inodes(&p, ".wav"));
-    assert_eq!((premix.len(), wav.len()), (1, 1));
+    let (track, wav) = (inodes(&p, ".f32"), inodes(&p, ".wav"));
+    assert_eq!((track.len(), wav.len()), (1, 1));
 
     assert_eq!(p.render().unwrap(), Some(first.clone()));
     assert_eq!(inodes(&p, ".wav"), wav, "nothing changed");
@@ -31,7 +31,7 @@ fn moving_a_cut_uses_the_premix_again_and_an_old_file_stays_readable() {
     p.clip(0, 1000..4500, 100);
     let second = p.render().unwrap().unwrap();
     assert_ne!(second, first);
-    assert_eq!(inodes(&p, ".f32"), premix, "the premix was made again");
+    assert_eq!(inodes(&p, ".f32"), track, "the track was prepared again");
     assert_eq!(p.files(".wav").len(), 1, "the old one is gone");
     let mut four = [0; 4];
     playing.read_exact_at(&mut four, 0).unwrap();
@@ -43,8 +43,6 @@ fn whatever_changes_the_sound_makes_new_files() {
     let mut p = Project::of(sound(voice, 3));
     p.clip(0, 0..2500, 100);
     let mut seen = vec![p.files_after_render()];
-    p.doc.audio.tracks[0].volume = 0.5;
-    seen.push(p.files_after_render());
     p.doc.sources[0].offsets.mic = es_model::studio::Ticks::from_millis(10);
     seen.push(p.files_after_render());
     p.doc.audio.mono = true;
@@ -96,7 +94,7 @@ fn two_renders_at_once_take_turns() {
     assert!(made.iter().all(|m| m == &made[0]));
 }
 
-fn long(p: &mut Project) {
+pub fn long(p: &mut Project) {
     let args = [
         "-f",
         "lavfi",
@@ -155,7 +153,7 @@ fn cancel_ends_within_a_second_and_leaves_no_partial_file() {
     stop_at(0.5);
 }
 
-fn runs_in(folder: &Path) -> bool {
+pub fn runs_in(folder: &Path) -> bool {
     let all = fs::read_dir("/proc").unwrap().flatten();
     all.filter_map(|e| fs::read_link(e.path().join("cwd")).ok())
         .any(|cwd| cwd == folder)

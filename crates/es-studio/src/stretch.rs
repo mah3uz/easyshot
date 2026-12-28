@@ -2,6 +2,7 @@ use crate::{ClipSound, SAMPLE_RATE};
 use es_model::studio::{SourceId, SpedAudio, Speed, Ticks};
 use std::f32::consts::TAU;
 use std::io;
+use std::ops::Range;
 
 pub type Frame = [f32; 2];
 
@@ -14,15 +15,19 @@ const COARSE: usize = 4;
 const EARLY: i64 = 14 * SAMPLE_RATE as i64 / 1000;
 const FADE: i64 = 240;
 
-pub trait SoundSource {
+pub trait SoundSource<M = SourceId> {
     /// `first` and the count returned are 48 kHz frames; fewer than `out.len()` means the source ended.
-    fn read(&mut self, source: SourceId, first: i64, out: &mut [Frame]) -> io::Result<usize>;
+    fn read(&mut self, media: M, first: i64, out: &mut [Frame]) -> io::Result<usize>;
+
+    /// What is read next is for these clips of those given to `new`; they play on from each other.
+    fn enter(&mut self, _clips: Range<usize>) {}
 }
 
 /// Clips that play on from each other sound as one, so an unedited split changes nothing.
-#[derive(Debug, Clone, Copy)]
-struct Run {
-    source: SourceId,
+#[derive(Debug, Clone)]
+struct Run<M> {
+    media: M,
+    clips: Range<usize>,
     start: Ticks,
     end: Ticks,
     speed: Speed,
@@ -30,19 +35,21 @@ struct Run {
     samples: i64,
 }
 
-impl Run {
+impl<M> Run<M> {
     fn first_sample(&self) -> i64 {
         (16 * self.start.0 + 15).div_euclid(30)
     }
+}
 
+impl Run<SourceId> {
     fn continued_by(&self, sound: &ClipSound, audio: SpedAudio) -> bool {
-        (self.source, self.end, self.speed, self.audio)
+        (self.media, self.end, self.speed, self.audio)
             == (sound.span.source, sound.span.start, sound.speed, audio)
     }
 }
 
-pub struct TimelineSound {
-    runs: Vec<Run>,
+pub struct TimelineSound<M = SourceId> {
+    runs: Vec<Run<M>>,
     run: usize,
     done: i64,
     grains: Grains,
@@ -52,15 +59,17 @@ pub struct TimelineSound {
 
 impl TimelineSound {
     pub fn new(clips: impl IntoIterator<Item = (ClipSound, SpedAudio)>) -> TimelineSound {
-        let mut runs: Vec<Run> = Vec::new();
-        for (sound, audio) in clips {
+        let mut runs: Vec<Run<SourceId>> = Vec::new();
+        for (i, (sound, audio)) in clips.into_iter().enumerate() {
             match runs.last_mut() {
                 Some(run) if run.continued_by(&sound, audio) => {
                     run.end = sound.span.end;
                     run.samples += sound.samples;
+                    run.clips.end = i + 1;
                 }
                 _ => runs.push(Run {
-                    source: sound.span.source,
+                    media: sound.span.source,
+                    clips: i..i + 1,
                     start: sound.span.start,
                     end: sound.span.end,
                     speed: sound.speed,
@@ -69,6 +78,25 @@ impl TimelineSound {
                 }),
             }
         }
+        TimelineSound::of(runs)
+    }
+}
+
+impl<M: Copy> TimelineSound<M> {
+    /// One stretch of a sound by itself, with no fades.
+    pub fn single(media: M, span: Range<Ticks>, speed: Speed, samples: i64) -> TimelineSound<M> {
+        TimelineSound::of(vec![Run {
+            media,
+            clips: 0..1,
+            start: span.start,
+            end: span.end,
+            speed,
+            audio: SpedAudio::KeepPitch,
+            samples,
+        }])
+    }
+
+    fn of(runs: Vec<Run<M>>) -> TimelineSound<M> {
         TimelineSound {
             runs,
             run: 0,
@@ -79,7 +107,11 @@ impl TimelineSound {
         }
     }
 
-    pub fn read(&mut self, source: &mut impl SoundSource, out: &mut [Frame]) -> io::Result<usize> {
+    pub fn read(
+        &mut self,
+        source: &mut impl SoundSource<M>,
+        out: &mut [Frame],
+    ) -> io::Result<usize> {
         let mut written = 0;
         while written < out.len() {
             if self.taken == self.chunk.len() && !self.next_chunk(source)? {
@@ -93,10 +125,13 @@ impl TimelineSound {
         Ok(written)
     }
 
-    fn next_chunk(&mut self, source: &mut impl SoundSource) -> io::Result<bool> {
-        let Some(&run) = self.runs.get(self.run) else {
+    fn next_chunk(&mut self, source: &mut impl SoundSource<M>) -> io::Result<bool> {
+        let Some(run) = self.runs.get(self.run) else {
             return Ok(false);
         };
+        if self.done == 0 {
+            source.enter(run.clips.clone());
+        }
         let n = (run.samples - self.done).min(HOP as i64) as usize;
         self.chunk.clear();
         self.chunk.resize(n, [0.0; 2]);
@@ -105,11 +140,11 @@ impl TimelineSound {
             SpedAudio::Mute => {}
             SpedAudio::KeepPitch if run.speed == Speed::NORMAL => {
                 let first = run.first_sample() + self.done;
-                read_padded(source, run.source, first, &mut self.chunk)?;
+                read_padded(source, run.media, first, &mut self.chunk)?;
             }
             SpedAudio::KeepPitch => {
                 self.grains
-                    .hop(source, &run, self.done / HOP as i64, &mut self.chunk)?;
+                    .hop(source, run, self.done / HOP as i64, &mut self.chunk)?;
             }
         }
         fade(
@@ -140,9 +175,9 @@ fn fade(chunk: &mut [Frame], offset: i64, samples: i64, rise: bool, fall: bool) 
     }
 }
 
-fn read_padded(
-    source: &mut impl SoundSource,
-    id: SourceId,
+fn read_padded<M>(
+    source: &mut impl SoundSource<M>,
+    media: M,
     first: i64,
     out: &mut [Frame],
 ) -> io::Result<()> {
@@ -150,7 +185,7 @@ fn read_padded(
     let before = (-first).clamp(0, out.len() as i64) as usize;
     let rest = &mut out[before..];
     if !rest.is_empty() {
-        let got = source.read(id, first.max(0), rest)?.min(rest.len());
+        let got = source.read(media, first.max(0), rest)?.min(rest.len());
         rest[got..].fill([0.0; 2]);
     }
     Ok(())
@@ -178,10 +213,10 @@ impl Grains {
     }
 
     // Each hop continues the one before, so they must come in order.
-    fn hop(
+    fn hop<M: Copy>(
         &mut self,
-        source: &mut impl SoundSource,
-        run: &Run,
+        source: &mut impl SoundSource<M>,
+        run: &Run<M>,
         k: i64,
         out: &mut [Frame],
     ) -> io::Result<()> {
@@ -206,12 +241,17 @@ impl Grains {
         }
     }
 
-    fn grain(&mut self, source: &mut impl SoundSource, run: &Run, k: i64) -> io::Result<usize> {
+    fn grain<M: Copy>(
+        &mut self,
+        source: &mut impl SoundSource<M>,
+        run: &Run<M>,
+        k: i64,
+    ) -> io::Result<usize> {
         let percent = i64::from(run.speed.percent());
         // Worked out from the start each time, so that no error adds up.
         let along = k * HOP as i64 * percent - EARLY * (100 - percent).max(0);
         let at = run.first_sample() + (along + 50).div_euclid(100) - HOP as i64;
-        read_padded(source, run.source, at - SEARCH, &mut self.area)?;
+        read_padded(source, run.media, at - SEARCH, &mut self.area)?;
         let shift = if self.want.is_empty() {
             SEARCH as usize
         } else {
@@ -221,7 +261,7 @@ impl Grains {
         };
         let next = at - SEARCH + shift as i64 + HOP as i64;
         let mut ahead = [[0.0; 2]; WINDOW];
-        read_padded(source, run.source, next, &mut ahead)?;
+        read_padded(source, run.media, next, &mut ahead)?;
         self.want.clear();
         self.want.extend(ahead.iter().map(mid));
         Ok(shift)

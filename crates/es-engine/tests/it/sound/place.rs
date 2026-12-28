@@ -10,7 +10,7 @@ fn want(at: fn(i64) -> f32, first: i64, samples: i64) -> Vec<Frame> {
         .collect()
 }
 
-fn onset(sound: &[Frame], at: f64) -> Option<f64> {
+pub fn onset(sound: &[Frame], at: f64) -> Option<f64> {
     let middle = (at * SR) as usize;
     (middle - 2880..middle + 2880).step_by(12).find_map(|j| {
         let (mut re, mut im) = (0.0, 0.0);

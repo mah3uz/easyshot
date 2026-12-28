@@ -1,25 +1,27 @@
+mod curve;
 mod error;
 mod files;
 mod graph;
 mod level;
-mod premix;
+mod mix;
+mod prepared;
 
 pub use error::{Error, Result};
 
 use crate::tool;
-use es_model::studio::{EditDocument, SourceId, SpedAudio, Ticks};
-use es_studio::{ClipSound, SAMPLE_RATE, TimeMap, TimelineSound};
+use es_model::studio::{EditDocument, SoundMedia};
+use es_studio::{ClipSound, Heard, SAMPLE_RATE, sound_plan};
 use files::{Key, Lock, Partial};
-use graph::Track;
-use premix::{Premix, Premixes};
-use std::collections::HashMap;
+use mix::Mix;
+use prepared::Input;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 const MODEL: &[u8] = include_bytes!("../../assets/sh.rnnn");
 /// Changes when `TimelineSound` or this module makes other sound from the same document.
-const VERSION: &str = "1";
+const VERSION: &str = "2";
 const BLOCK: usize = 4096;
 
 /// The document must have passed its own `check`. `progress` gets 0..=1.
@@ -36,26 +38,23 @@ pub fn render(
     let _lock = Lock::take(&work, cancel)?;
     files::remove(&work, files::is_partial);
 
-    let clips: Vec<(ClipSound, SpedAudio)> = TimeMap::new(doc)
-        .sounds()
-        .zip(doc.clips.iter().map(|c| c.sped_audio))
-        .collect();
-    let samples = clips.iter().map(|(sound, _)| sound.samples).sum();
-    let premixes = wanted(doc, &folder, &clips)?;
+    let plan = sound_plan(doc);
+    let heard = heard_media(&plan);
+    let inputs = prepared::inputs(doc, &folder, &heard)?;
+    let prepared = || inputs.iter().flat_map(|input| &input.sounds);
+    let samples = plan.iter().map(length_of).sum();
     let music = doc.audio.music.as_ref().filter(|m| m.volume > 0.0);
-    if samples == 0 || (premixes.is_empty() && music.is_none()) {
-        files::remove(&work, files::is_ours);
+    // What is only muted stays, to be heard again at once.
+    let is_unwanted = |file: &str| files::is_ours(file) && prepared().all(|p| p.name != file);
+    if samples == 0 || (heard.is_empty() && music.is_none()) {
+        files::remove(&work, is_unwanted);
         return Ok(None);
     }
 
     let mut key = Key::new(VERSION);
-    for (sound, audio) in &clips {
-        let premix = premixes.get(&sound.span.source).map_or("", |p| &p.name);
-        let (start, end) = (sound.span.start.0, sound.span.end.0);
-        let (percent, samples) = (sound.speed.percent(), sound.samples);
-        key.add(format!(
-            "{premix} {start} {end} {percent} {samples} {audio:?}"
-        ));
+    let names = prepared().map(|p| (p.media, p.name.as_str())).collect();
+    for heard in &plan {
+        key.add(written(heard, &names));
     }
     if let Some(m) = music {
         key.add(graph::music(m, samples));
@@ -79,24 +78,20 @@ pub fn render(
     };
 
     if !out.is_file() {
-        let missing: Vec<&Premix> = premixes
-            .values()
-            .filter(|p| !work.join(&p.name).is_file())
-            .collect();
+        let missing: Vec<&Input> = inputs.iter().filter(|i| !i.is_ready(&work)).collect();
         let length = samples as f64 / f64::from(SAMPLE_RATE);
-        let total = length + missing.iter().map(|p| p.seconds).sum::<f64>();
+        let total = length + missing.iter().map(|i| i.seconds).sum::<f64>();
         let mut done = 0.0;
-        for premix in missing {
-            premix.make(&work, cancel, &mut |t| progress(mixed * (done + t) / total))?;
-            done += premix.seconds;
+        for input in missing {
+            input.make(&work, cancel, &mut |t| progress(mixed * (done + t) / total))?;
+            done += input.seconds;
         }
-        let mut premixed = Premixes::open(&work, &premixes)?;
-        let mut sound = TimelineSound::new(clips);
+        let mut mix = Mix::new(plan, &work, &inputs)?;
         let mut feed = |pipe: &mut dyn Write| {
             let mut frames = vec![[0.0; 2]; BLOCK];
-            let mut bytes = Vec::with_capacity(BLOCK * premix::FRAME);
+            let mut bytes = Vec::with_capacity(BLOCK * prepared::FRAME);
             loop {
-                let n = sound.read(&mut premixed, &mut frames)?;
+                let n = mix.read(&mut frames)?;
                 if n == 0 {
                     return Ok(());
                 }
@@ -141,37 +136,68 @@ pub fn render(
         }
     }
     files::remove(&work, |file| {
-        files::is_ours(file)
-            && file != name
-            && levelled.as_deref() != Some(file)
-            && premixes.values().all(|p| p.name != file)
+        is_unwanted(file) && file != name && levelled.as_deref() != Some(file)
     });
     progress(1.0);
     Ok(Some(heard))
 }
 
-fn wanted(
-    doc: &EditDocument,
-    folder: &Path,
-    clips: &[(ClipSound, SpedAudio)],
-) -> Result<HashMap<SourceId, Premix>> {
-    let mut premixes = HashMap::new();
-    for source in &doc.sources {
-        let heard = clips
-            .iter()
-            .any(|(sound, audio)| sound.span.source == source.id && *audio != SpedAudio::Mute);
-        let tracks: Vec<Track> = doc
-            .audio
-            .tracks
-            .iter()
-            .filter(|t| t.source == source.id && !t.mute && t.volume > 0.0)
-            .map(|t| Track::new(t, source.offsets, &doc.audio))
-            .collect();
-        if heard && !tracks.is_empty() {
-            let seconds = source.duration.0 as f64 / Ticks::PER_SECOND as f64;
-            let premix = Premix::new(folder, &source.path, tracks, seconds)?;
-            premixes.insert(source.id, premix);
+fn heard_media(plan: &[Heard]) -> HashSet<SoundMedia> {
+    let of = |heard: &Heard| match heard {
+        Heard::Free(piece) => vec![piece.media],
+        Heard::Tied(clip) => {
+            let source = clip.sound.span.source;
+            let tracks = clip.tracks.iter().map(|t| SoundMedia::Track {
+                source,
+                audio_index: t.audio_index,
+            });
+            tracks.collect()
         }
+    };
+    plan.iter().flat_map(of).collect()
+}
+
+fn length_of(heard: &Heard) -> i64 {
+    match heard {
+        Heard::Tied(clip) => clip.sound.samples,
+        Heard::Free(_) => 0,
     }
-    Ok(premixes)
+}
+
+/// All that `Mix` makes sound from, and no id: those change without a change of sound.
+fn written(heard: &Heard, names: &HashMap<SoundMedia, &str>) -> String {
+    let name = |media| names.get(&media).copied().unwrap_or_default();
+    match heard {
+        Heard::Tied(clip) => {
+            let ClipSound {
+                span,
+                speed,
+                samples,
+                ..
+            } = clip.sound;
+            let (start, end) = (span.start.0, span.end.0);
+            let mut text = format!("clip {start} {end} {} {samples}", speed.percent());
+            for track in &clip.tracks {
+                let media = SoundMedia::Track {
+                    source: span.source,
+                    audio_index: track.audio_index,
+                };
+                text += &format!(" {} {}", name(media), track.gain);
+            }
+            text
+        }
+        Heard::Free(p) => format!(
+            "piece {} {} {} {} {} {} {} {} {} {}",
+            name(p.media),
+            p.start.0,
+            p.end.0,
+            p.speed.percent(),
+            p.first_sample,
+            p.samples,
+            p.whole_samples,
+            p.gain,
+            p.fade_in,
+            p.fade_out
+        ),
+    }
 }

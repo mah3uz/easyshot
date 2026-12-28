@@ -165,6 +165,51 @@ impl Project {
         self.doc.clips.push(clip);
     }
 
+    pub fn add_picture(&mut self, seconds: i64) -> SourceId {
+        let picture = format!("color=s=64x64:r=30:d={seconds}");
+        let name = format!("{}.mkv", self.doc.sources.len());
+        let args = ["-f", "lavfi", "-i", &picture, "-c:v", "ffv1"];
+        ffmpeg(&args, &self.dir.path().join(&name));
+        self.add(&name, seconds * 1000, 0)
+    }
+
+    pub fn file(&mut self, name: &str, sound: &Sound) -> SoundMedia {
+        wav(&self.dir.path().join(name), sound);
+        self.add_file(name, sound.seconds)
+    }
+
+    pub fn add_file(&mut self, name: &str, seconds: i64) -> SoundMedia {
+        let file = self.doc.next_id.mint();
+        self.doc.audio.files.push(SoundFile {
+            id: file,
+            path: name.into(),
+            duration: Ticks::from_millis(seconds * 1000),
+        });
+        SoundMedia::File { file }
+    }
+
+    pub fn track(&self, index: usize) -> SoundMedia {
+        let track = &self.doc.audio.tracks[index];
+        SoundMedia::Track {
+            source: track.source,
+            audio_index: track.audio_index,
+        }
+    }
+
+    pub fn piece(
+        &mut self,
+        media: SoundMedia,
+        ms: Range<i64>,
+        percent: u32,
+        at: i64,
+    ) -> &mut SoundPiece {
+        let [start, end, at] = [ms.start, ms.end, at].map(Ticks::from_millis);
+        let mut piece = SoundPiece::new(self.doc.next_id.mint(), media, start, end, at);
+        piece.speed_percent = Speed::from_percent(percent).unwrap();
+        self.doc.audio.pieces.push(piece);
+        self.doc.audio.pieces.last_mut().unwrap()
+    }
+
     pub fn render(&self) -> sound::Result<Option<PathBuf>> {
         self.render_with(&mut |_| {}, &AtomicBool::new(false))
     }

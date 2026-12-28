@@ -3,6 +3,7 @@ use es_engine::sound::Error;
 use es_model::AudioTrack;
 use es_model::studio::*;
 use es_studio::Frame;
+use std::fs;
 
 fn half(_: i64) -> f32 {
     0.5
@@ -62,6 +63,42 @@ fn noise_reduction_cleans_speech_and_leaves_the_systems_sound() {
 }
 
 #[test]
+fn a_cleaned_track_ends_in_silence_and_not_in_a_burst() {
+    for ms in [3, 7, 9] {
+        let mut p = Project::of(sound(|i| 0.1 * noise(i), 2));
+        p.doc.sources[0].offsets.mic = Ticks::from_millis(-ms);
+        p.clip(0, 0..2000, 100);
+        p.doc.audio.denoise = true;
+        let got = p.heard();
+        let loudest = got.iter().fold(0f32, |most, f| most.max(f[0].abs()));
+        assert!(got.iter().all(|f| f[0].is_finite()) && loudest < 0.2);
+        fs::remove_dir_all(p.work()).unwrap();
+        assert!(p.heard() == got, "a second run");
+    }
+}
+
+#[test]
+fn a_clip_has_its_own_volume_for_a_track_and_a_cut_there_is_smooth() {
+    let mut p = Project::new();
+    p.source(&[sound(half, 4), sound(quarter, 4)]);
+    p.clip(0, 0..2000, 100);
+    p.clip(0, 2000..4000, 100);
+    p.doc.clips[1].sounds = vec![ClipTrack {
+        volume: 0.5,
+        ..ClipTrack::new(0)
+    }];
+    let got = p.heard();
+    assert_eq!((got[96_000], got[96_120]), ([0.75; 2], [0.625; 2]));
+    assert!(got[..96_000].iter().all(|f| *f == [0.75; 2]));
+    assert!(got[96_240..].iter().all(|f| *f == [0.5; 2]));
+    p.doc.clips[1].sounds[0].removed = true;
+    assert!(p.heard()[96_240..].iter().all(|f| *f == [0.25; 2]));
+    p.doc.audio.tracks[1].mute = true;
+    let got = p.heard();
+    assert_eq!((got[48_000], got[144_000]), ([0.5; 2], [0.0; 2]));
+}
+
+#[test]
 fn sources_with_two_tracks_one_track_and_none_play_one_after_the_other() {
     let mut p = Project::new();
     p.source(&[sound(half, 2), sound(quarter, 2)]);
@@ -92,6 +129,9 @@ fn a_video_without_any_sound_has_no_file() {
     p.doc = sounding;
     p.doc.clips.clear();
     p.clip(1, 0..2000, 100);
+    assert!(p.render().unwrap().is_none());
+    assert_eq!((p.files(".wav").len(), p.files(".f32").len()), (0, 1));
+    p.doc.audio.tracks.clear();
     assert!(p.render().unwrap().is_none());
     assert_eq!(p.files("").len(), 1, "only the lock: {:?}", p.files(""));
 }

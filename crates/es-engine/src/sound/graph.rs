@@ -10,12 +10,12 @@ const SAMPLES: &str = "aformat=sample_fmts=fltp:channel_layouts=mono|stereo";
 const TO_STEREO: &str = "pan=stereo|FL=FL+FC|FR=FR+FC";
 const TO_MONO: &str = "pan=mono|FC=FC+0.5*FL+0.5*FR";
 const DENOISE_DELAY: u32 = 480;
+const DENOISE_BLOCK: u32 = 480;
 const FADE: i64 = 2 * SAMPLE_RATE as i64;
 
 pub(super) struct Track {
     index: u32,
     later: i64,
-    volume: f64,
     denoise: bool,
     mono: bool,
 }
@@ -27,14 +27,21 @@ impl Track {
             Some(AudioTrack::System) => offsets.system,
             None => Ticks::ZERO,
         };
-        let rate = i64::from(SAMPLE_RATE);
         Track {
             index: track.audio_index,
-            later: (2 * later.0 * rate + Ticks::PER_SECOND).div_euclid(2 * Ticks::PER_SECOND),
-            volume: track.volume,
+            later: samples_in(later),
             // It is made for speech, and takes music and app sounds away.
             denoise: audio.denoise && track.role != Some(AudioTrack::System),
             mono: audio.mono,
+        }
+    }
+
+    pub fn of_file() -> Track {
+        Track {
+            index: 0,
+            later: 0,
+            denoise: false,
+            mono: false,
         }
     }
 
@@ -43,41 +50,46 @@ impl Track {
     }
 }
 
-pub(super) fn premix(tracks: &[Track], picture_sample: i64, model: &str) -> String {
-    let mut graph = String::new();
-    for (i, t) in tracks.iter().enumerate() {
-        let first = picture_sample - t.later;
-        graph += &format!(
-            "[0:a:{}]aresample={SAMPLE_RATE}:async=1:min_comp=0.00001:min_hard_comp=0.04:first_pts={first},{SAMPLES}",
-            t.index
-        );
-        if t.mono {
-            graph += &format!(",{TO_MONO}");
-        }
-        if t.denoise {
-            graph += &format!(
-                ",apad=pad_len={DENOISE_DELAY},arnndn=m={model},atrim=start_sample={DENOISE_DELAY}"
-            );
-        }
-        if t.volume != 1.0 {
-            graph += &format!(",volume={}", t.volume);
-        }
-        graph += &format!(",{TO_STEREO},asetpts=N/SR/TB[t{i}];");
-    }
-    for i in 0..tracks.len() {
-        graph += &format!("[t{i}]");
-    }
-    match tracks.len() {
-        1 => graph += "anull[out]",
-        n => graph += &format!("amix=inputs={n}:normalize=0:duration=longest[out]"),
-    }
-    graph
+pub(super) fn samples_in(time: Ticks) -> i64 {
+    let (n, d) = (time.0 * i64::from(SAMPLE_RATE), Ticks::PER_SECOND);
+    (2 * n + d).div_euclid(2 * d)
 }
 
-pub(super) fn premix_args(input: &Path, graph: String, out: &str) -> Vec<OsString> {
-    let mut args = vec!["-copyts".into(), "-i".into(), file(input)];
-    args.extend(["-filter_complex".into(), graph.into()]);
-    args.extend(["-map", "[out]", "-f", "f32le", out].map(OsString::from));
+pub(super) fn prepare(track: &Track, picture_sample: i64, model: &str) -> String {
+    let first = picture_sample - track.later;
+    let mut graph = format!(
+        "[0:a:{}]aresample={SAMPLE_RATE}:async=1:min_comp=0.00001:min_hard_comp=0.04:first_pts={first},{SAMPLES}",
+        track.index
+    );
+    if track.mono {
+        graph += &format!(",{TO_MONO}");
+    }
+    if track.denoise {
+        // arnndn reads past the end of a last block that is not whole, and gives noise as loud as can be.
+        graph += &format!(
+            ",apad=pad_len={DENOISE_DELAY},asetnsamples={DENOISE_BLOCK},arnndn=m={model},atrim=start_sample={DENOISE_DELAY}"
+        );
+    }
+    graph + &format!(",{TO_STEREO},asetpts=N/SR/TB")
+}
+
+pub(super) fn prepare_args(
+    input: &Path,
+    is_recording: bool,
+    outputs: &[(String, String)],
+) -> Vec<OsString> {
+    let mut args: Vec<OsString> = Vec::new();
+    // Without it a file begins at 0, whatever its first time is.
+    if is_recording {
+        args.push("-copyts".into());
+    }
+    args.extend(["-i".into(), file(input)]);
+    for (i, (graph, _)) in outputs.iter().enumerate() {
+        args.extend(["-filter_complex".into(), format!("{graph}[t{i}]").into()]);
+    }
+    for (i, (_, out)) in outputs.iter().enumerate() {
+        args.extend(["-map", &format!("[t{i}]"), "-f", "f32le", out].map(OsString::from));
+    }
     args
 }
 
