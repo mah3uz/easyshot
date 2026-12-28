@@ -7,6 +7,7 @@ use es_geom::Rect;
 use es_model::platform::{ClipItem, OutputId};
 use es_model::{ShareMode, ShareRecord, ShareTarget};
 use es_record::clip::export::ExportJob;
+use es_record::clip::options::ExportOptions;
 use es_ui::components::{ShareEvent, SharePopover, ShareView};
 use gpui::{App, AppContext as _, Context, Entity, Subscription, Task, WeakEntity, Window};
 use std::cell::RefCell;
@@ -53,6 +54,10 @@ pub trait ShareOrigin {
     }
     /// A video as the surface would export it now; `None` sends it whole.
     fn export(&self, _cx: &App) -> Option<ExportJob> {
+        None
+    }
+    /// `None` puts the look and volumes of the recording settings on a video sent whole.
+    fn options(&self) -> Option<ExportOptions> {
         None
     }
 }
@@ -283,6 +288,7 @@ impl ShareFlow {
             title: title.clone(),
             source: Some(source),
             export,
+            options: ask.origin.options(),
         };
         let ask = Ask { title, ..ask };
         let id = self.shares.update(cx, |s, cx| s.start_file(file, cx));

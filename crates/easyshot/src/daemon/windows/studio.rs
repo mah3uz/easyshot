@@ -147,6 +147,7 @@ fn open_window(w: &Rc<Wiring>, key: &WindowKey, cx: &mut App) -> Result<Rc<dyn W
         return Err(Error::Internal("the Studio window has no view".into()));
     };
     take_frames(w, &view.read(cx).frames().clone(), cx);
+    crate::daemon::share::studio(&view.read(cx).export().clone(), cx);
     let studio = Studio {
         window: window.into(),
         view: view.downgrade(),

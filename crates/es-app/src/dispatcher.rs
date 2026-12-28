@@ -117,6 +117,7 @@ fn target(route: Route) -> Target {
             title,
             source: None,
             export: None,
+            options: None,
         }),
     }
 }

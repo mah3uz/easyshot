@@ -340,7 +340,24 @@ impl Export {
             .on_click(cx.listener(|this, _, window, cx| this.choose_again(window, cx)))
     }
 
-    pub(super) fn finished(&self, finished: &Finished, cx: &Context<Self>) -> Vec<AnyElement> {
+    fn share_control(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let host = self.share.clone()?;
+        let button = EditorButton::new("export-share")
+            .kind(ButtonKind::Bordered)
+            .icon(IconName::CloudUpload)
+            .label(fl!("studio-export-share"))
+            .accessible_label(fl!("studio-export-share-a11y"))
+            .selected(host.is_open())
+            .on_click(cx.listener(|this, _, _, cx| this.share(cx)));
+        Some(host.around(button, gpui::Anchor::TopRight, window, cx))
+    }
+
+    pub(super) fn finished(
+        &self,
+        finished: &Finished,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let t = tokens(cx).clone();
         let done = &finished.done;
         let name = done.path.file_name().unwrap_or_default();
@@ -388,9 +405,11 @@ impl Export {
             rows.push(notes.into_any_element());
         }
         rows.extend(copy.map(|copy| div().flex().child(copy).into_any_element()));
+        let share = self.share_control(window, cx);
         rows.push(
             buttons()
                 .child(self.again(cx))
+                .children(share)
                 .child(show)
                 .into_any_element(),
         );

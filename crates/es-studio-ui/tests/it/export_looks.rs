@@ -137,6 +137,28 @@ fn running_and_ended() {
 
 #[test]
 #[ignore = "makes pictures to look at"]
+fn shared() {
+    if gpu("shared").is_none() {
+        return;
+    }
+    for (name, mode) in MODES {
+        let recording = recording();
+        let mut studio = open(&recording, mode, 1440., 900.);
+        crate::export::sharing(&mut studio);
+        studio.key("ctrl-e");
+        choose(&mut studio, ExportFormat::Mp4, FrameRate::FPS_60);
+        studio.key("enter");
+        finish(&mut studio);
+        studio.app.screenshot(&format!("13-share-button-{name}"));
+        studio.export(|e, _, cx| e.share(cx));
+        studio.pass(MOTION);
+        studio.app.screenshot(&format!("14-share-popover-{name}"));
+        studio.end();
+    }
+}
+
+#[test]
+#[ignore = "makes pictures to look at"]
 fn smallest() {
     if gpu("smallest").is_none() {
         return;

@@ -10,6 +10,7 @@ authors.workspace = true
 workspace = true
 
 [dependencies]
+es-app.workspace = true
 es-compose.workspace = true
 es-engine.workspace = true
 es-geom.workspace = true

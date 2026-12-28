@@ -129,8 +129,9 @@ impl StudioWindow {
             }),
             cx.observe(&sources, |_, _, cx| cx.notify()),
             cx.on_focus_lost(window, |this, window, cx| {
-                // The panel has the focus a frame before it is drawn.
-                if !this.export.read(cx).has_focus(window) {
+                // The panel and its share popover have the focus a frame before they are drawn.
+                let export = this.export.read(cx);
+                if !export.has_focus(window) && !export.is_sharing() {
                     window.focus(&this.focus, cx);
                 }
             }),

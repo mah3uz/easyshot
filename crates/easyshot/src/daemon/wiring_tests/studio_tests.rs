@@ -1,5 +1,6 @@
 use super::*;
 use crate::daemon::quit::{Asked, outcome};
+use es_app::share::ShareFailure;
 use es_shell::gallery::GalleryEvent;
 use es_studio::ops::{Batch, MarkerAdd, Moment, Op};
 use es_studio_ui::StudioWindow;
@@ -307,5 +308,151 @@ fn an_exported_video_opens_its_project_and_the_window_says_so(cx: &mut TestAppCo
     cx.run_until_parked();
     assert!(!cx.update(|cx| views[0].read(cx).says_made_from()));
     drop(views);
+    assert!(quit(&rig, cx));
+}
+
+/// Never uploads, whatever the flow asks of it.
+struct NoTargets;
+
+impl es_app::share::Targets for NoTargets {
+    fn open(
+        &self,
+        _: es_model::ShareMode,
+        _: &es_model::ShareCfg,
+    ) -> std::result::Result<Box<dyn es_app::share::Target>, ShareFailure> {
+        Err(ShareFailure::NotConfigured)
+    }
+    fn caps(
+        &self,
+        _: es_model::ShareMode,
+        _: &es_model::ShareCfg,
+    ) -> std::result::Result<es_app::share::Caps, ShareFailure> {
+        Err(ShareFailure::NotConfigured)
+    }
+    fn test_bucket(&self, _: &es_model::ShareCfg) -> std::result::Result<(), ShareFailure> {
+        Err(ShareFailure::NotConfigured)
+    }
+    fn saved_keys(&self) -> Option<es_app::share::KeyPlace> {
+        None
+    }
+    fn save_keys(
+        &self,
+        _: &es_model::BucketKeys,
+    ) -> std::result::Result<es_app::share::KeyPlace, ShareFailure> {
+        Err(ShareFailure::NotConfigured)
+    }
+    fn remove_keys(&self) -> std::result::Result<(), ShareFailure> {
+        Ok(())
+    }
+}
+
+fn install_sharing(rig: &Rig, cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let clipboard: Rc<dyn ClipboardSink> = Rc::new(NoClipboard);
+        let shares = cx.new(|cx| {
+            es_app::share::Shares::new(
+                &rig.paths,
+                rig.settings.clone(),
+                rig.history.clone(),
+                clipboard.clone(),
+                Arc::new(NoTargets),
+                cx,
+            )
+        });
+        let surfaces = Rc::new(LayerShellSurfaces::new(Arc::new(NoOutputs), None));
+        crate::daemon::share::install(
+            shares,
+            &rig.deck,
+            rig.deck_surface.clone(),
+            surfaces,
+            rig.wiring.clone(),
+            clipboard,
+            cx,
+        );
+    });
+}
+
+#[gpui::test]
+fn share_after_an_export_opens_the_popover_for_that_file_and_says_when_it_is_gone(
+    cx: &mut TestAppContext,
+) {
+    if let Err(error) = es_compose::Compositor::new() {
+        eprintln!("skipped: {error}");
+        return;
+    }
+    let rig = start(cx);
+    install_sharing(&rig, cx);
+    let view = studio(&video(&rig, "clip.mp4"), &rig, cx);
+    let export = cx.update(|cx| view.read(cx).export().clone());
+    until(cx, "clips", |cx| {
+        cx.update(|cx| export.update(cx, |e, cx| e.can_start(cx)))
+    });
+    cx.update(|cx| export.update(cx, |e, cx| e.start(cx)));
+    until(cx, "export", |cx| {
+        cx.update(|cx| export.read(cx).now().is_none())
+    });
+    let file = cx.update(|cx| export.read(cx).done().map(|done| done.path.clone()));
+    let file = file.expect("an exported file");
+
+    cx.update(|cx| export.update(cx, |e, cx| e.share(cx)));
+    cx.run_until_parked();
+    let window = cx.windows().pop().expect("the Studio window");
+    let mut shown = gpui::VisualTestContext::from_window(window, cx);
+    assert!(cx.update(|cx| crate::daemon::share::popover(cx).is_some()));
+    shown.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(cx.update(|cx| crate::daemon::share::popover(cx).is_none()));
+    assert!(
+        cx.update(|cx| export.read(cx).is_open()),
+        "only the popover"
+    );
+
+    cx.update(|cx| export.update(cx, |e, cx| e.share(cx)));
+    cx.run_until_parked();
+    let popover = cx.update(|cx| crate::daemon::share::popover(cx).expect("the popover"));
+    std::fs::remove_file(&file).unwrap();
+    let ask = es_ui::components::ShareEvent::Share { title: None };
+    cx.update(|cx| popover.update(cx, |_, cx| cx.emit(ask)));
+    cx.run_until_parked();
+    let said = cx.update(|cx| popover.read(cx).view().clone());
+    assert_eq!(
+        said,
+        es_ui::components::ShareView::Failed {
+            message: "easyshot couldn’t read the file to share.".into(),
+            wait: None,
+        }
+    );
+    drop((view, export, popover));
+    assert!(quit(&rig, cx));
+}
+
+#[gpui::test]
+fn without_sharing_installed_the_studio_asks_for_none(cx: &mut TestAppContext) {
+    if let Err(error) = es_compose::Compositor::new() {
+        eprintln!("skipped: {error}");
+        return;
+    }
+    let rig = start(cx);
+    let view = studio(&video(&rig, "clip.mp4"), &rig, cx);
+    let export = cx.update(|cx| view.read(cx).export().clone());
+    until(cx, "clips", |cx| {
+        cx.update(|cx| export.update(cx, |e, cx| e.can_start(cx)))
+    });
+    cx.update(|cx| export.update(cx, |e, cx| e.start(cx)));
+    until(cx, "export", |cx| {
+        cx.update(|cx| export.read(cx).now().is_none())
+    });
+    let asked = Rc::new(std::cell::Cell::new(false));
+    let into = asked.clone();
+    cx.update(|cx| {
+        cx.subscribe(&export, move |_, _: &es_studio_ui::ShareRequested, _| {
+            into.set(true)
+        })
+        .detach();
+        export.update(cx, |e, cx| e.share(cx));
+    });
+    cx.run_until_parked();
+    assert!(!asked.get());
+    drop((view, export));
     assert!(quit(&rig, cx));
 }

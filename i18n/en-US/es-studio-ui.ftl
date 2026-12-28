@@ -250,6 +250,8 @@ studio-export-cancel = Cancel Export
 ## Export: how it ended
 studio-export-done = Exported
 studio-export-show = Show in Folder
+studio-export-share = Share
+studio-export-share-a11y = Share the exported video
 studio-export-again = Export Again
 studio-export-copy-chapters = Copy Chapters
 studio-export-copied = Copied

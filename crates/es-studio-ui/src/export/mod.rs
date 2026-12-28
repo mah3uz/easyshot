@@ -9,6 +9,7 @@ use crate::playback::CACHE;
 use crate::strings::fl;
 use crate::window::StudioWindow;
 use crate::{State, StudioEvent, StudioSession};
+use es_app::share::{PopoverHost, WindowPopover};
 use es_engine::export::{self, Done, Error, Step, chapters, outcome};
 use es_media::{Encoder, working_encoders};
 use es_model::studio::{EditDocument, ExportFormat, ExportSettings};
@@ -18,16 +19,22 @@ use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::Shared;
 use gpui::{
-    AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, SharedString, Subscription,
-    Task, WeakEntity, Window,
+    AppContext, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString,
+    Subscription, Task, WeakEntity, Window,
 };
 use gpui_component::input::InputState;
 use job::Order;
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub type Ended = Shared<oneshot::Receiver<()>>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareRequested(pub PathBuf);
+
+impl EventEmitter<ShareRequested> for Export {}
 
 /// Dropping it stops the export.
 struct Running {
@@ -80,6 +87,7 @@ pub struct Export {
     visit: Option<u64>,
     focus: FocusHandle,
     name: Option<Entity<InputState>>,
+    share: Option<WindowPopover>,
     _subscription: Subscription,
 }
 
@@ -112,6 +120,7 @@ impl Export {
             visit: None,
             focus: cx.focus_handle(),
             name: None,
+            share: None,
             _subscription: subscription,
         }
     }
@@ -175,7 +184,31 @@ impl Export {
         }
     }
 
+    pub fn set_share(&mut self, host: WindowPopover, cx: &mut Context<Self>) {
+        self.share = Some(host);
+        cx.notify();
+    }
+
+    pub fn share(&mut self, cx: &mut Context<Self>) {
+        if self.share.is_some()
+            && let Some(path) = self.done().map(|done| done.path.clone())
+        {
+            cx.emit(ShareRequested(path));
+        }
+    }
+
+    pub(crate) fn is_sharing(&self) -> bool {
+        self.share.as_ref().is_some_and(WindowPopover::is_open)
+    }
+
+    fn stop_sharing(&self, cx: &mut Context<Self>) {
+        if let Some(host) = &self.share {
+            host.close(cx);
+        }
+    }
+
     pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.stop_sharing(cx);
         self.is_open = false;
         self.own = None;
         if self.visit.take().is_some() {
@@ -397,6 +430,7 @@ impl Export {
 
     pub fn choose_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.forget_result();
+        self.stop_sharing(cx);
         self.is_open = false;
         self.toggle(window, cx);
         if self.is_open {

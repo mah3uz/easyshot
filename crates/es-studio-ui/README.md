@@ -32,7 +32,8 @@ session with `lend` gives it back; nothing is saved meanwhile.
 `Export` is the Export button, its panel and the export that runs. The choices are edits of the
 document, one undo step a visit; the export has a thread of its own and the document as it was when
 it started. Closing the window while it runs asks first, and waits for the thread to end, so no
-unfinished file is left.
+unfinished file is left. After an export, Share asks whoever gave the panel a popover host, the app,
+to open the share popover for the exported file; without a host there is no Share.
 
 `StudioSession::open` reads the project and takes its lock off the UI thread. Edits are saved two
 seconds after the last one, by one job at a time that holds the project file while it runs. A file
@@ -41,6 +42,6 @@ app quits, through `close`; `can_close` says at once whether dropping the sessio
 Dropping the session frees the lock, after a save that is still running.
 
 May depend on: es-geom, es-model, es-store, es-protocol, es-media, es-render, es-studio, es-project,
-es-compose, es-engine, es-ui, gpui, gpui-component.
+es-compose, es-engine, es-ui, es-app, gpui, gpui-component.
 
 Must not depend on: es-overlays, es-shell, easyshot.

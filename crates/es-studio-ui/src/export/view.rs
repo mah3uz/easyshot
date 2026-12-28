@@ -109,6 +109,7 @@ impl Render for Export {
             .anchor(Anchor::TopRight)
             .open(true)
             .focus(&focus)
+            .overlay_closable(!self.is_sharing())
             .on_open_change(move |open, _, cx| {
                 if !open {
                     let _ = closing.update(cx, |this, cx| this.close(cx));
@@ -118,7 +119,7 @@ impl Render for Export {
             .content(move |window, cx| {
                 this.update(cx, |this, cx| {
                     let content = match &this.phase {
-                        Phase::Finished(finished) => this.finished(finished, cx),
+                        Phase::Finished(finished) => this.finished(finished, window, cx),
                         Phase::Failed(why) => this.failed(why.clone(), cx),
                         Phase::Choosing | Phase::Running(_) => this.choices(window, cx),
                     };

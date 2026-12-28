@@ -1,14 +1,17 @@
 use crate::recording::Recording;
 use crate::studio::{Studio, gpu, marker_at};
+use es_app::share::flow::BuildPopover;
+use es_app::share::{PopoverHost, WindowPopover};
 use es_engine::export::{LeftOut, Step};
 use es_media::Encoder;
 use es_model::studio::{ExportFormat, ExportSettings, ExportSize, FrameRate};
 use es_studio_ui::window::{Answer, Place};
-use es_studio_ui::{AUTOSAVE_DELAY, Export, State};
+use es_studio_ui::{AUTOSAVE_DELAY, Export, ShareRequested, State};
+use es_ui::components::SharePopover;
 use gpui::{
     AppContext, Context, Empty, IntoElement, Modifiers, Pixels, Point, Render, Window, point, px,
 };
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -102,6 +105,26 @@ fn probe(path: &Path, entries: &str) -> String {
         .output()
         .unwrap();
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+type Asked = Rc<RefCell<Vec<PathBuf>>>;
+
+pub fn sharing(studio: &mut Studio) -> (WindowPopover, Asked) {
+    let host = WindowPopover::default();
+    let export = studio.update(|this, _, _| this.export().clone());
+    let asked = Asked::default();
+    let (given, shown, into) = (host.clone(), host.clone(), asked.clone());
+    studio.app.cx.update(|cx| {
+        export.update(cx, |e, cx| e.set_share(given, cx));
+        let opened = move |_, asked: &ShareRequested, cx: &mut gpui::App| {
+            into.borrow_mut().push(asked.0.clone());
+            let build: BuildPopover =
+                Box::new(|window, cx| cx.new(|cx| SharePopover::new(window, cx)));
+            shown.open(None, build, Rc::new(|_| {}), cx).unwrap();
+        };
+        cx.subscribe(&export, opened).detach();
+    });
+    (host, asked)
 }
 
 #[test]
@@ -479,5 +502,72 @@ fn an_export_that_cannot_be_noted_is_still_an_export() {
     let path = finish(&mut studio);
     assert!(path.is_file());
     assert!(!es_store::exports::made(&recording.dir, &path));
+    studio.end();
+}
+
+fn exported(studio: &mut Studio) -> PathBuf {
+    choose(studio, small);
+    studio.key("enter");
+    let path = finish(studio);
+    studio.pass(Duration::from_secs(1));
+    path
+}
+
+const SHARE: (f32, f32) = (922., 150.);
+const TITLE: (f32, f32) = (820., 230.);
+
+fn press(studio: &mut Studio, (x, y): (f32, f32)) {
+    studio.click(point(px(x), px(y)), Modifiers::default());
+    studio.pass(Duration::from_secs(1));
+}
+
+#[test]
+fn share_is_there_only_after_an_export_and_asks_for_the_exported_file() {
+    needs_gpu!("share_is_there_only_after_an_export_and_asks_for_the_exported_file");
+    let recording = Recording::new();
+    let mut studio = open(&recording);
+    let (host, asked) = sharing(&mut studio);
+    studio.export(|e, _, cx| e.share(cx));
+    assert!(asked.borrow().is_empty(), "nothing is exported yet");
+    let path = exported(&mut studio);
+    press(&mut studio, SHARE);
+    assert_eq!(*asked.borrow(), [path]);
+    assert!(host.is_open());
+    studio.end();
+}
+
+#[test]
+fn the_share_popover_takes_presses_and_escape_closes_it_before_the_panel() {
+    needs_gpu!("the_share_popover_takes_presses_and_escape_closes_it_before_the_panel");
+    let recording = Recording::new();
+    let mut studio = open(&recording);
+    let (host, _asked) = sharing(&mut studio);
+    exported(&mut studio);
+    press(&mut studio, SHARE);
+    press(&mut studio, TITLE);
+    assert!(host.is_open(), "a press in the popover");
+    assert!(studio.export(|e, _, _| e.is_open()));
+    studio.key("escape");
+    studio.pass(Duration::from_secs(1));
+    assert!(!host.is_open());
+    assert!(studio.export(|e, _, _| e.is_open()), "the panel stays");
+    studio.key("escape");
+    assert!(!studio.export(|e, _, _| e.is_open()));
+    studio.end();
+}
+
+#[test]
+fn a_press_outside_closes_the_share_popover_and_export_again_leaves_none() {
+    needs_gpu!("a_press_outside_closes_the_share_popover_and_export_again_leaves_none");
+    let recording = Recording::new();
+    let mut studio = open(&recording);
+    let (host, _asked) = sharing(&mut studio);
+    exported(&mut studio);
+    press(&mut studio, SHARE);
+    press(&mut studio, (400., 300.));
+    assert!(!host.is_open());
+    press(&mut studio, SHARE);
+    studio.export(|e, window, cx| e.choose_again(window, cx));
+    assert!(!host.is_open());
     studio.end();
 }

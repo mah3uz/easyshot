@@ -3,7 +3,7 @@ use es_app::deck::{Deck, DeckItem};
 use es_app::history::History;
 use es_app::platform_ui::{ClipboardSink, LayerShellSurfaces, SharePopoverSurface};
 use es_app::settings_model::SettingsModel;
-#[cfg(feature = "player")]
+#[cfg(any(feature = "player", feature = "studio"))]
 use es_app::share::FileOrigin;
 use es_app::share::WindowPopover;
 use es_app::share::{
@@ -139,6 +139,58 @@ pub(super) fn player(
         },
     )
     .detach();
+}
+
+/// Share in the Studio sends the exported file, which may have gone since the export.
+#[cfg(feature = "studio")]
+struct StudioOrigin(FileOrigin);
+
+#[cfg(feature = "studio")]
+impl ShareOrigin for StudioOrigin {
+    fn options(&self) -> Option<es_record::clip::options::ExportOptions> {
+        Some(es_record::clip::options::ExportOptions::unchanged())
+    }
+
+    fn subject(&self) -> &Path {
+        self.0.subject()
+    }
+
+    fn host(&self) -> Rc<dyn PopoverHost> {
+        self.0.host()
+    }
+
+    fn file(&self, _: &mut App) -> Task<Result<PathBuf, String>> {
+        let file = self.0.file.clone();
+        Task::ready(match file.is_file() {
+            true => Ok(file),
+            false => Err(es_app::share::ShareFailure::File.message(&es_app::services::Strings)),
+        })
+    }
+}
+
+#[cfg(feature = "studio")]
+pub(super) fn studio(export: &Entity<es_studio_ui::Export>, cx: &mut App) {
+    if !cx.has_global::<Flow>() {
+        return;
+    }
+    let host = WindowPopover::default();
+    export.update(cx, |e, cx| e.set_share(host.clone(), cx));
+    cx.subscribe(
+        export,
+        move |_, asked: &es_studio_ui::ShareRequested, cx| {
+            let origin = StudioOrigin(FileOrigin {
+                file: asked.0.clone(),
+                host: host.clone(),
+            });
+            open(Rc::new(origin), cx);
+        },
+    )
+    .detach();
+}
+
+#[cfg(all(test, feature = "studio"))]
+pub(super) fn popover(cx: &App) -> Option<Entity<es_ui::components::SharePopover>> {
+    cx.try_global::<Flow>()?.flow.read(cx).popover()
 }
 
 /// Share on a deck card opens the popover at that card's Share button.

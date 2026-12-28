@@ -175,6 +175,15 @@ impl ExportOptions {
         }
     }
 
+    /// For a video that is already finished.
+    pub fn unchanged() -> Self {
+        Self {
+            system_volume: 1.,
+            mic_volume: 1.,
+            ..Self::default()
+        }
+    }
+
     pub fn store(&self, r: &mut es_model::config::Recording) {
         r.export_format = self.format.id().into();
         r.export_size = self.size.id().into();

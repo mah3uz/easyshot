@@ -9,7 +9,7 @@ mod strings;
 pub mod timeline;
 pub mod window;
 
-pub use export::Export;
+pub use export::{Export, ShareRequested};
 pub use frame::{FrameEvent, Frames};
 pub use session::{
     AUTOSAVE_DELAY, Changes, Closing, EditError, Item, ReadOnly, SaveState, State, StudioEvent,

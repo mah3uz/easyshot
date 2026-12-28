@@ -93,6 +93,8 @@ pub struct FileShare {
     pub source: Option<ShareSource>,
     /// A video trimmed and toned as this job would export it; its output is ignored.
     pub export: Option<ExportJob>,
+    /// `None` is the look and volumes of the recording settings.
+    pub options: Option<ExportOptions>,
 }
 
 enum Msg {
@@ -264,7 +266,9 @@ impl Shares {
         let id = self.next_id();
         let config = self.settings.read(cx).config();
         let cfg = config.share.clone();
-        let video = ExportOptions::from_config(&config.recording);
+        let video = file
+            .options
+            .unwrap_or_else(|| ExportOptions::from_config(&config.recording));
         let days = file.days.unwrap_or_else(|| cfg.days());
         if !SHARE_DAYS.contains(&days) {
             let refused = ShareFailure::Refused {

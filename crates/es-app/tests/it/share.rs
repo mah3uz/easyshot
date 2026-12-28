@@ -203,7 +203,7 @@ fn history_entry(share_url: Option<String>) -> HistoryEntry {
 pub(crate) struct Rig {
     pub(crate) _dir: tempfile::TempDir,
     paths: Paths,
-    settings: Entity<SettingsModel>,
+    pub(crate) settings: Entity<SettingsModel>,
     history: Entity<History>,
     pub(crate) shares: Entity<Shares>,
     clip: Rc<Clip>,

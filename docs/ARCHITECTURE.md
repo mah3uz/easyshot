@@ -154,7 +154,7 @@ Layer 3  GPUI
                CaptureCoordinator, platform_ui seams, toasts, errors::present            → layers 0–2, es-ui
   es-editor    EditorSession entities, canvas, toolbar, inspector, footer                → es-app, es-ui, es-anno, es-render, es-text, es-store, es-ocr
   es-studio-ui StudioSession: one open video project's edits, undo, selection and saving;
-               StudioWindow: canvas, toolbar, playing, closing                           → es-ui, es-engine, es-project, es-studio, es-media, es-store, es-protocol
+               StudioWindow: canvas, toolbar, playing, closing                           → es-app, es-ui, es-engine, es-project, es-studio, es-media, es-store, es-protocol
   es-overlays  selector, window mode, loupe, countdown, scroll UI, deck, pins, bars,
                recording UI, trim player                                                 → es-app, es-ui, es-render, es-scroll, es-store
   es-shell     settings, gallery, onboarding, tray model                                 → es-app, es-ui

@@ -72,6 +72,7 @@ pub struct Popover {
     on_open_change: Option<OpenHandler>,
     focus: Option<FocusHandle>,
     settled: bool,
+    overlay_closable: bool,
 }
 
 impl Popover {
@@ -88,6 +89,7 @@ impl Popover {
             on_open_change: None,
             focus: None,
             settled: false,
+            overlay_closable: true,
         }
     }
 
@@ -134,6 +136,12 @@ impl Popover {
         self
     }
 
+    /// `false` while a popover opened from inside it is up: its presses fall outside this one.
+    pub fn overlay_closable(mut self, closable: bool) -> Self {
+        self.overlay_closable = closable;
+        self
+    }
+
     /// Opens at rest with no growth, for previews that are not being opened.
     pub fn settled(mut self) -> Self {
         self.settled = true;
@@ -161,6 +169,7 @@ impl RenderOnce for Popover {
             .anchor(self.anchor)
             .offset(GAP_TO_TRIGGER)
             .default_open(self.default_open)
+            .overlay_closable(self.overlay_closable)
             .when_some(self.open, |p, open| p.open(open))
             .when_some(self.on_open_change, |p, handler| {
                 p.on_open_change(move |open, window, cx| handler(*open, window, cx))
