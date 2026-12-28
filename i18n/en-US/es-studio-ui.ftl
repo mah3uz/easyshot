@@ -172,6 +172,9 @@ studio-zoom-near-end = Too close to the end of the clip. A zoom is at least { $s
 studio-sound-a11y = { $name }, starts at { $start }, { $length } long
 studio-sound-free-a11y = apart from its clip
 studio-sound-muted-a11y = muted
+studio-sound-to-end-a11y = repeats to the end of the video
+studio-sound-repeats-a11y = repeats
+studio-sound-quieter-a11y = quieter under speech
 studio-sound-past-a11y = not heard past the end of the video
 studio-sound-fade-in-a11y = fades in for { $seconds } seconds
 studio-sound-fade-out-a11y = fades out for { $seconds } seconds
@@ -184,6 +187,11 @@ studio-sound-replace = Replace…
 studio-step-sound-replace = Replace Sound
 studio-menu-duplicate = Duplicate
 studio-step-sound-duplicate = Duplicate Sound
+studio-menu-repeat = Repeat
+studio-step-sound-repeat = Change Repeat
+studio-menu-quieter = Quieter Under Speech
+studio-step-sound-quieter = Change Quieter Under Speech
+studio-step-sound-how-much = Change How Much Quieter
 studio-menu-settings = Settings
 studio-step-sound-restore = Restore Sound
 studio-step-sound-mute = { $sounds ->
@@ -199,11 +207,12 @@ studio-step-sound-remove = { $sounds ->
    *[other] Remove { $sounds } Sounds
 }
 
-## Adding videos, sounds and zooms
+## Adding videos, sounds, music and zooms
 studio-add = Add
-studio-add-help = Add a video, a sound or a zoom
+studio-add-help = Add a video, a sound, music or a zoom
 studio-add-video = Video
 studio-add-sound = Sound…
+studio-add-music = Music…
 studio-add-zoom = Zoom
 studio-add-at-end = At the End…
 studio-add-at-playhead = At the Playhead…
@@ -218,6 +227,8 @@ studio-step-add-sounds = { $sounds ->
     [one] Add Sound
    *[other] Add { $sounds } Sounds
 }
+studio-step-add-music = Add Music
+studio-choose-music = Choose a Music File
 studio-step-add-files = Add { $files } Files
 studio-adding = Adding { $name }
 studio-adding-count = { $number } of { $files }
@@ -528,11 +539,17 @@ studio-sound-some-muted = Muted, { $muted } of { $sounds }
 studio-sound-fade-in = Fade in
 studio-sound-fade-out = Fade out
 studio-sound-frees = { $sounds ->
-    [one] With a fade or another speed, this sound becomes a piece of its own, apart from its clip.
-   *[other] With a fade or another speed, each sound becomes a piece of its own, apart from its clip.
+    [one] A change to anything but volume and mute makes this sound a piece of its own, apart from its clip.
+   *[other] A change to anything but volume and mute makes each sound a piece of its own, apart from its clip.
 }
+studio-sound-repeat-no = No
+studio-sound-repeat-end = To the End
+studio-sound-repeat-mixed = Mixed
+studio-sound-quieter = Quieter under speech
+studio-sound-some-quieter = Quieter under speech, { $quieter } of { $sounds }
+studio-sound-how-much = How much quieter
 studio-sound-every = Sound in This Video
-studio-no-sound = This video has no sound.
+studio-no-sound = This video has no sound of its own.
 studio-sound-recorded = From this recording
 studio-sound-from = From { $name }
 studio-sound-volume = Volume
@@ -550,11 +567,10 @@ studio-loudness-quiet = Quiet, like television
 studio-loudness-usual = Usual, like a podcast
 studio-loudness-loud = Loud, like music online
 studio-music = Music
+studio-music-help = Music repeats to the end of the video and gets quieter when someone speaks.
 studio-music-add = Add Music…
-studio-choose-music = Choose a Music File
+studio-music-unusable = This file can't be opened or is too short to be on the timeline.
 studio-not-a-sound = { $name } can't be used. Choose a file with sound in it, such as an MP3.
-studio-music-quieter = Quieter under speech
-studio-music-how-much = How much quieter
 
 ## Inspector: the names of its undo steps
 studio-step-look = Use Look “{ $name }”
@@ -589,6 +605,7 @@ studio-step-zoom-amount = Change Zoom Amount
 studio-step-zoom-follow = Change What a Zoom Follows
 studio-step-zoom-ease = Change How a Zoom Moves
 studio-step-zoom-place = Move Zoom Place
+studio-step-no-music = Remove Music
 studio-step-no-zooms = Remove All Zooms
 studio-step-sound-on = Turn Sound On
 studio-step-sound-off = Turn Sound Off
@@ -600,10 +617,6 @@ studio-step-denoise = Change Noise Reduction
 studio-step-mono = Change Same Sound on Both Sides
 studio-step-loudness = Change Even Loudness
 studio-step-loudness-target = Change Loudness Target
-studio-step-music = Set Music
-studio-step-no-music = Remove Music
-studio-step-music-volume = Change Music Volume
-studio-step-music-quieter = Change Music Under Speech
 studio-frame-menu = Frame
 studio-frame-copy = Copy Frame
 studio-frame-edit = Open Frame in Image Editor

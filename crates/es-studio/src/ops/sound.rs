@@ -2,7 +2,7 @@ use super::DuckingChange;
 use super::change::Change;
 use super::edit::{Edit, Result, fail};
 use super::wire::{As, Given, Nullable, OutputSpan, Ref, Secs, Wire};
-use crate::sound_plan::{NEAR, length_in_video};
+use crate::sound_plan::{NEAR, length_in_video, set_duration};
 use crate::time_map::TimeMap;
 use es_model::studio::*;
 use schemars::JsonSchema;
@@ -87,6 +87,12 @@ adds! {
     SoundSplit {
         id: Ref<SoundId> = "As::<Ref<SoundId>>",
         output_at: Ticks = "As::<Secs>",
+        ? r#as: String = "Given::<String>",
+    }
+
+    /// The same sound once more, right after the first.
+    SoundDuplicate {
+        id: Ref<SoundId> = "As::<Ref<SoundId>>",
         ? r#as: String = "Given::<String>",
     }
 
@@ -196,20 +202,20 @@ fn file_at(
         edit.doc.audio.files.push(file.clone());
         return Ok(file);
     };
-    let Audio { files, pieces, .. } = &mut edit.doc.audio;
-    let file = &mut files[index];
-    if (duration - file.duration).0.abs() >= Ticks::from_millis(1).0 {
-        let media = SoundMedia::File { file: file.id };
-        let others = pieces.iter().filter(|p| p.media == media);
+    let audio = &mut edit.doc.audio;
+    let file = audio.files[index].id;
+    if (duration - audio.files[index].duration).0.abs() >= Ticks::from_millis(1).0 {
+        set_duration(audio, file, duration);
+        let media = SoundMedia::File { file };
+        let others = audio.pieces.iter().filter(|p| p.media == media);
         let others = others.filter(|p| Some(p.id) != replaced && p.end > duration);
         if let Some(longest) = others.max_by_key(|p| p.end) {
             let (id, end) = (longest.id, longest.end);
             let message = format!("{duration} is too short: {id} plays this file up to {end}");
             return fail("duration", format!("{message}; trim {id} first"));
         }
-        file.duration = duration;
     }
-    Ok(file.clone())
+    Ok(audio.files[index].clone())
 }
 
 fn drop_unused(doc: &mut EditDocument, media: SoundMedia) {
@@ -480,6 +486,26 @@ impl SoundSet {
         }
         put(edit, index, piece);
         Ok(())
+    }
+}
+
+impl SoundDuplicate {
+    pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
+        let index = edit.find::<SoundPiece>("id", &self.id)?;
+        let piece = edit.doc.audio.pieces[index].clone();
+        let Some(length) = piece.own_length() else {
+            let id = piece.id;
+            let message = format!("{id} goes on to the end of the video, with no room after it");
+            let fix = "end it first: give sound_trim an end";
+            return fail("id", format!("{message}; {fix}"));
+        };
+        let copy = SoundPiece {
+            id: edit.mint()?,
+            at: piece.at + length,
+            ..piece
+        };
+        tell_place(edit, &copy);
+        edit.add(&self.r#as, copy)
     }
 }
 

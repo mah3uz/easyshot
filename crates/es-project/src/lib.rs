@@ -3,6 +3,7 @@ mod find;
 mod first;
 mod history;
 mod import;
+mod music;
 mod open;
 mod records;
 mod save;

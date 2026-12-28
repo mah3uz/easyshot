@@ -29,13 +29,16 @@ plays, how much room it has there and which part it is after a move.
 Under the video every stretch of sound is a piece of its own, tied to its clip or free. `sounds` works
 the pieces and their rows out of the document whenever it changes, so a row stays as it is during a
 drag. What is done to a tied sound becomes edits that free it first, in one undo step. The timeline is
-as long as the longest of the video and its sounds.
+as long as the longest of the video and its sounds. Music is a sound that repeats: `rounds` says which
+part of the file plays where, its edges are times in the video, and one that goes to the end of the
+video keeps its end there when it is moved or the video changes. `options` holds the edits behind
+Repeat and Quieter Under Speech, for the menu and for the panel.
 
 `Inspector` sets the video's look, zooms and sound, on the tabs Background, Cursor, Zoom and Audio. It
 follows the session and never the playback, so playing redraws none of it; it uses the playback only to go
 to the next zoom, and to make the sound once a drag has ended. A slider's drag, or a run of arrow keys on it, is one undo
-step, which any press of the mouse ends; every other choice is a step of its own. A chosen image or
-music file is linked by its full path, not copied into the project. When zooms or sounds are selected
+step, which any press of the mouse ends; every other choice is a step of its own. A chosen image
+is linked by its full path, not copied into the project. When zooms or sounds are selected
 on the timeline it goes to their tab, with their options at its top. `picked` holds those options and
 the sliders that say Mixed when the selected pieces differ.
 
@@ -47,7 +50,7 @@ document without zooms and with Fit, which shows all of each clip.
 `Sources` is the files the video is made of. Videos and sounds that are chosen or dropped are read off
 the UI thread into a copy of the document, and all that can be used come into the real one as one undo
 step; they are linked, not copied. The timeline says where they go: videos between clips, sounds at the
-playhead or where they are dropped. `Sources` also looks for videos and sounds that are gone, when the project opens, when the window becomes active and when an edit names another file, and
+playhead or where they are dropped, music at the start. `Sources` also looks for videos and sounds that are gone, when the project opens, when the window becomes active and when an edit names another file, and
 puts a found file in place of a lost one in every undo step. Whoever borrows the project file from the
 session with `lend` gives it back; nothing is saved meanwhile.
 

@@ -1,8 +1,10 @@
 mod edits;
 mod lane;
 mod menu;
+mod options;
 
 pub(crate) use edits::{mute_label, mute_ops};
+pub(crate) use options::{changed, quieter_ops, repeat_ops};
 
 use super::{At, Parts, Pointer};
 use crate::Item;
@@ -15,10 +17,12 @@ use crate::timeline::piece::bar::{Edge, Grip, Held};
 use crate::timeline::piece::look::Lane;
 use crate::timeline::rows::{Kind, Row};
 use es_model::studio::{
-    Clip, ClipId, ClipTrack, EditDocument, FrameRate, MIN_CLIP, SoundId, SoundMedia, SoundPiece,
-    SpedAudio, Speed, Ticks,
+    Clip, ClipId, ClipTrack, Ducking, EditDocument, FrameRate, MIN_CLIP, Repeat, SoundId,
+    SoundMedia, SoundPiece, SpedAudio, Speed, Ticks,
 };
-use es_studio::ops::{ClipSoundSet, Op, Ref, SoundFree, SoundMove, SoundRemove, SoundTrim};
+use es_studio::ops::{
+    ClipSoundSet, Op, Ref, SoundFree, SoundMove, SoundRemove, SoundSet, SoundTrim,
+};
 use es_studio::{MappedClip, TimeMap};
 use gpui::{Context, Window};
 use std::collections::BTreeSet;
@@ -40,12 +44,20 @@ pub struct Sound {
     pub at: Ticks,
     pub fade_in: Ticks,
     pub fade_out: Ticks,
+    pub repeat: Repeat,
+    pub begins: Ticks,
+    pub ducking: Option<Ducking>,
+    pub length: Ticks,
     duration: Ticks,
 }
 
 fn shortest(speed: Speed) -> Ticks {
     let percent = i64::from(speed.percent()).max(100);
     Ticks(-(-MIN_CLIP.0 * percent).div_euclid(100))
+}
+
+fn in_video(media: Ticks, speed: Speed) -> Ticks {
+    Ticks(media.0 * 100 / i64::from(speed.percent()))
 }
 
 fn whole_frames(length: Ticks, a_frame: f64) -> i64 {
@@ -58,8 +70,12 @@ impl Sound {
         matches!(self.item, Item::TiedSound(..))
     }
 
-    pub fn length(&self) -> Ticks {
-        Ticks((self.end - self.start).0 * 100 / i64::from(self.speed.percent()))
+    pub fn repeats(&self) -> bool {
+        self.repeat != Repeat::No
+    }
+
+    pub fn is_quieter(&self) -> bool {
+        self.ducking.is_some_and(|ducking| ducking.enabled)
     }
 
     pub fn fastest(&self) -> Speed {
@@ -68,12 +84,33 @@ impl Sound {
         Speed::from_percent(most).unwrap_or(self.speed)
     }
 
-    pub fn part(&self) -> Part {
-        Part {
-            frames: self.frames.clone(),
-            start: self.start,
-            speed: self.speed,
+    pub fn frames_of_a_round(&self, fps: FrameRate) -> f64 {
+        (self.end - self.start).0 as f64 / a_frame(fps, self.speed)
+    }
+
+    pub fn rounds(&self, fps: FrameRate, seen: &Range<i64>) -> Vec<Part> {
+        let (from, to) = (self.frames.start as f64, self.frames.end as f64);
+        if !self.repeats() {
+            return vec![Part {
+                frames: from..to,
+                start: self.start,
+                speed: self.speed,
+            }];
         }
+        let (a_frame, round) = (a_frame(fps, self.speed), self.frames_of_a_round(fps));
+        let first = from - (self.begins - self.start).0 as f64 / a_frame;
+        let skipped = ((seen.start as f64 - first) / round).floor().max(0.);
+        let rounds = (0..).map(|i| first + round * (skipped + f64::from(i)));
+        let rounds = rounds.take_while(|start| *start < to.min(seen.end as f64));
+        let rounds = rounds.map(|start| {
+            let shown = start.max(from);
+            Part {
+                frames: shown..(start + round).min(to),
+                start: self.start + Ticks(((shown - start) * a_frame) as i64),
+                speed: self.speed,
+            }
+        });
+        rounds.collect()
     }
 
     fn in_media(&self, fps: FrameRate, frames: i64) -> Ticks {
@@ -87,6 +124,7 @@ impl Sound {
         let a_frame = a_frame(map.fps(), self.speed);
         match grip {
             Grip::Body => 0..map.frames() + end - start,
+            Grip::Edge(_) if self.repeats() => 0..map.frames(),
             Grip::Edge(_) => {
                 let first = start - whole_frames(self.start, a_frame);
                 let last = start + whole_frames(self.duration - self.start, a_frame);
@@ -96,11 +134,30 @@ impl Sound {
     }
 
     pub fn held(&self, map: &TimeMap, grip: Grip) -> Held {
-        let least = whole_frames(shortest(self.speed), a_frame(map.fps(), self.speed));
-        Held::new(self.frames.clone(), grip, self.room(map, grip), least)
+        // All the rounds together are at least this long, however slow they are.
+        let speed = if self.repeats() {
+            Speed::NORMAL
+        } else {
+            self.speed
+        };
+        let least = whole_frames(shortest(speed), a_frame(map.fps(), speed));
+        let held = Held::new(self.frames.clone(), grip, self.room(map, grip), least);
+        match self.repeat {
+            Repeat::ToEnd => held.with_its_end_kept(),
+            _ => held,
+        }
     }
 
-    pub fn moved(&self, fps: FrameRate, grip: Grip, to: &Range<i64>) -> Sound {
+    fn repeat_until(&self, map: &TimeMap, end: i64) -> Repeat {
+        if self.frames.start < map.frames() && end >= map.frames() {
+            Repeat::ToEnd
+        } else {
+            Repeat::For(map.fps().frame_start(end) - self.at)
+        }
+    }
+
+    pub fn moved(&self, map: &TimeMap, grip: Grip, to: &Range<i64>) -> Sound {
+        let fps = map.fps();
         let mut sound = Sound {
             frames: to.clone(),
             ..self.clone()
@@ -109,6 +166,10 @@ impl Sound {
         match grip {
             _ if *to == self.frames => {}
             Grip::Body => {}
+            Grip::Edge(Edge::End) if self.repeats() => {
+                sound.repeat = self.repeat_until(map, to.end);
+            }
+            Grip::Edge(Edge::Start) if self.repeats() => {}
             Grip::Edge(Edge::Start) => {
                 let before = Ticks(self.at.0 * i64::from(self.speed.percent()) / 100);
                 let first = (self.start - before).max(Ticks::ZERO);
@@ -123,7 +184,35 @@ impl Sound {
         sound
     }
 
+    /// The start and the end of a sound that repeats are times in the video, else in its media.
+    fn trim(&self, edge: Edge, fps: FrameRate, id: Ref<SoundId>) -> Op {
+        if edge == Edge::End && self.repeat == Repeat::ToEnd {
+            let repeat = Some(self.repeat);
+            return SoundSet {
+                repeat,
+                ..SoundSet::new(id)
+            }
+            .into();
+        }
+        let (start, end) = if self.repeats() {
+            let Range { start, end } = self.frames;
+            (fps.frame_start(start), fps.frame_start(end))
+        } else {
+            (self.start, self.end)
+        };
+        SoundTrim {
+            id,
+            start: (edge == Edge::Start).then_some(start),
+            end: (edge == Edge::End).then_some(end),
+        }
+        .into()
+    }
+
     pub fn is_too_short_to_split(&self, fps: FrameRate, frame: i64) -> bool {
+        if self.repeats() {
+            let before = fps.frame_start(frame) - self.at;
+            return before.min(self.length - before) < MIN_CLIP;
+        }
         let before = self.in_media(fps, frame - self.frames.start);
         let after = self.end - self.start - before;
         before.min(after) < shortest(self.speed)
@@ -153,11 +242,15 @@ fn tied(doc: &EditDocument, clip: &Clip, mapped: &MappedClip, audio_index: u32) 
         at: doc.fps.frame_start(mapped.first_frame),
         fade_in: Ticks::ZERO,
         fade_out: Ticks::ZERO,
+        repeat: Repeat::No,
+        begins: clip.span.start,
+        ducking: None,
+        length: in_video(clip.span.end - clip.span.start, clip.speed_percent),
         duration: doc.source(source).map_or(clip.span.end, |s| s.duration),
     })
 }
 
-fn free(doc: &EditDocument, piece: &SoundPiece) -> Sound {
+fn free(doc: &EditDocument, map: &TimeMap, piece: &SoundPiece) -> Sound {
     let (file, duration) = match piece.media {
         SoundMedia::Track { source, .. } => (None, doc.source(source).map(|s| s.duration)),
         SoundMedia::File { file } => {
@@ -168,7 +261,8 @@ fn free(doc: &EditDocument, piece: &SoundPiece) -> Sound {
         }
     };
     let first = doc.fps.nearest_frame(piece.at);
-    let end = doc.fps.nearest_frame(piece.at + piece.length());
+    let length = piece.length_in(map.length());
+    let end = doc.fps.nearest_frame(piece.at + length);
     Sound {
         item: Item::FreeSound(piece.id),
         row: Kind::Clips,
@@ -184,6 +278,10 @@ fn free(doc: &EditDocument, piece: &SoundPiece) -> Sound {
         at: piece.at,
         fade_in: piece.fade_in,
         fade_out: piece.fade_out,
+        repeat: piece.repeat,
+        begins: piece.begins_at(),
+        ducking: piece.ducking,
+        length,
         duration: duration.unwrap_or(piece.end),
     }
 }
@@ -228,7 +326,7 @@ pub fn sounds(doc: &EditDocument, map: &TimeMap) -> Vec<Sound> {
         let own = pieces.iter().filter(|p| p.media == media);
         all.extend(in_rows(
             tied.collect(),
-            own.map(|p| free(doc, p)),
+            own.map(|p| free(doc, map, p)),
             |i| match i {
                 0 => Kind::Sound(index),
                 more => Kind::More(index, more),
@@ -239,7 +337,7 @@ pub fn sounds(doc: &EditDocument, map: &TimeMap) -> Vec<Sound> {
     let files = files.filter(|p| matches!(p.media, SoundMedia::File { .. }));
     all.extend(in_rows(
         Vec::new(),
-        files.map(|p| free(doc, p)),
+        files.map(|p| free(doc, map, p)),
         Kind::Files,
     ));
     all
@@ -378,15 +476,8 @@ impl Parts for Sounds {
             let ops = when_free(was, |id| SoundMove { id, at }.into());
             return Some((fl!("studio-step-move-sound"), ops));
         };
-        let trimmed = sound.moved(fps, held.grip, to);
-        let ops = when_free(was, |id| {
-            let trim = SoundTrim {
-                id,
-                start: (edge == Edge::Start).then_some(trimmed.start),
-                end: (edge == Edge::End).then_some(trimmed.end),
-            };
-            trim.into()
-        });
+        let trimmed = sound.moved(&timeline.map, held.grip, to);
+        let ops = when_free(was, |id| trimmed.trim(edge, fps, id));
         Some((fl!("studio-step-sound-trim"), ops))
     }
 

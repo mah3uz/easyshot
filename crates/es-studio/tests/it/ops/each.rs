@@ -1,6 +1,6 @@
 use super::sound_cases::sound_cases;
 use super::{apply, editor, saved};
-use es_model::studio::EditDocument;
+use es_model::studio::{EditDocument, Music};
 use es_studio::ops::*;
 use serde_json::{Value, json};
 
@@ -29,6 +29,13 @@ pub fn case(
         wrong,
         error,
     }
+}
+
+/// A file that could not be made a sound piece leaves the music as it was.
+fn with_old_music() -> Editor {
+    let mut doc = editor().document().clone();
+    doc.audio.music = Some(Music::new("theme.ogg".into()));
+    Editor::new(doc).expect("a sound document")
 }
 
 fn range(start: f64, end: f64) -> Value {
@@ -339,13 +346,18 @@ fn setting_cases() -> Vec<Case> {
             json!({"op": "audio_set", "source": "src_1", "audio_index": 4, "mute": true}),
             "ops[0].audio_index: src_1 has no sound track 4; use one of 0",
         ),
-        case(
-            json!({"op": "music_set", "path": "theme.ogg", "ducking": {"ratio": 4}}),
-            json!({"changed": ["audio"]}),
-            ("/audio/music/ducking/ratio", 4.0.into()),
-            json!({"op": "music_set", "path": "theme.ogg", "ducking": {"ratio": 40}}),
-            "ops[0].ducking.ratio: 40 is out of range; use a number from 1 to 20",
-        ),
+        Case {
+            editor: with_old_music,
+            ..case(
+                json!({"op": "music_set", "path": null}),
+                json!({"changed": ["audio"]}),
+                ("/audio/denoise", false.into()),
+                json!({"op": "music_set", "path": "theme.ogg", "volume": 0.5}),
+                "ops[0].op: music is one of the sounds now: add it with sound_add, and sound_set \
+                 with \"repeat\": \"to_end\" and \"ducking\": {}; change it with sound_set, \
+                 sound_replace and sound_remove",
+            )
+        },
         case(
             json!({"op": "denoise_set", "enabled": true}),
             json!({"changed": ["audio"]}),

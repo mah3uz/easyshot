@@ -2,6 +2,7 @@ use super::{Editing, ReadOnly, State, StudioEvent, StudioSession};
 use es_model::studio::{EditDocument, EditHistory, HistoryStep, Source};
 use es_project::{Error, HeldBy, Lost, ProjectFile, Result};
 use es_studio::ops::Editor;
+use es_studio::set_duration;
 use gpui::{AppContext, Context, Task};
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
@@ -38,9 +39,11 @@ fn with_steps_of(editor: &Editor, document: EditDocument, lost: Lost) -> Result<
                 }
             }
             Lost::Sound(id) => {
-                let files = audio.files.iter_mut().filter(|f| f.id == id);
-                for (file, found) in files.zip(found.audio.file(id)) {
-                    *file = found.clone();
+                if let Some(found) = found.audio.file(id) {
+                    set_duration(audio, id, found.duration);
+                    for file in audio.files.iter_mut().filter(|f| f.id == id) {
+                        file.path.clone_from(&found.path);
+                    }
                 }
             }
         }

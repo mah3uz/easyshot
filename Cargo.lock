@@ -2370,6 +2370,7 @@ dependencies = [
  "es-store",
  "es-studio",
  "es-whisper",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "time",

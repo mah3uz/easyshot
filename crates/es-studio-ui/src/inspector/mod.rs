@@ -297,7 +297,6 @@ impl Inspector {
 
     fn is_on(&self, knob: Knob, document: &EditDocument, cx: &App) -> bool {
         let (style, zoom) = (&document.style, &document.zoom);
-        let music = document.audio.music.as_ref();
         match knob {
             Knob::Padding | Knob::Corners | Knob::Shadow => self.can_edit(cx),
             Knob::MarkSize | Knob::MarkOpacity => self.can_edit(cx) && style.watermark.is_some(),
@@ -311,11 +310,6 @@ impl Inspector {
                 self.can_edit(cx) && self.has_pointer(cx) && has_zooms
             }
             Knob::Loudness => self.can_edit(cx) && document.audio.loudness.enabled,
-            Knob::MusicVolume => self.can_edit(cx) && music.is_some(),
-            Knob::Ducking => {
-                let is_quieter = music.is_some_and(|m| m.ducking.enabled);
-                self.can_edit(cx) && is_quieter && audio::has_sound(document)
-            }
         }
     }
 

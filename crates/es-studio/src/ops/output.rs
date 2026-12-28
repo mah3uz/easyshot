@@ -1,6 +1,5 @@
 use super::change::Change;
-use super::edit::{Edit, Result};
-use super::look::with_file;
+use super::edit::{Edit, Result, fail};
 use super::wire::{As, Fps, Given, Hex, Moment, Nullable, OrNull, Ref, Secs};
 use es_geom::Rgba;
 use es_model::studio::*;
@@ -110,7 +109,7 @@ pub struct AudioSet {
     pub mute: Option<bool>,
 }
 
-/// A null path takes the music away.
+/// Refused: music is a sound. A null path still takes away music that could not be made one.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MusicSet {
@@ -235,18 +234,13 @@ impl AudioSet {
 
 impl MusicSet {
     pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
-        edit.place = "audio.music".into();
-        let slot = &mut edit.doc.audio.music;
-        let others = self.volume.is_some() || self.ducking.is_some();
-        let old = slot.take();
-        *slot = with_file("path", &self.path, old, others, Music::new, |m| &mut m.path)?;
-        if let Some(music) = slot {
-            music.volume = self.volume.unwrap_or(music.volume);
-            if let Some(ducking) = &self.ducking {
-                ducking.apply(&mut music.ducking);
-            }
+        let is_removal = self.path == Some(None) && self.volume.is_none() && self.ducking.is_none();
+        if is_removal && edit.doc.audio.music.take().is_some() {
+            return Ok(());
         }
-        Ok(())
+        let how = "add it with sound_add, and sound_set with \"repeat\": \"to_end\" and \
+                   \"ducking\": {}; change it with sound_set, sound_replace and sound_remove";
+        fail("op", format!("music is one of the sounds now: {how}"))
     }
 }
 

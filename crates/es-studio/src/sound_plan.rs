@@ -1,7 +1,7 @@
 use crate::time_map::{ClipSound, SAMPLE_RATE, TimeMap};
 use es_model::studio::{
-    Clip, Ducking, EditDocument, IdCounter, MIN_CLIP, Music, Repeat, SoundFile, SoundId,
-    SoundMedia, SoundPiece, SpedAudio, Speed, Ticks,
+    Audio, Clip, Ducking, EditDocument, IdCounter, MIN_CLIP, Music, Repeat, SoundFile, SoundFileId,
+    SoundId, SoundMedia, SoundPiece, SpedAudio, Speed, Ticks,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -228,6 +228,23 @@ pub fn music_as_piece(
         ..SoundPiece::new(ids.mint(), media, Ticks::ZERO, length, Ticks::ZERO)
     };
     Some((file, piece))
+}
+
+/// A piece that repeats the whole file repeats all of it at its new length too.
+pub fn set_duration(audio: &mut Audio, id: SoundFileId, duration: Ticks) {
+    let Some(file) = audio.files.iter_mut().find(|f| f.id == id) else {
+        return;
+    };
+    let old = std::mem::replace(&mut file.duration, duration);
+    let media = SoundMedia::File { file: id };
+    let whole = (media, Ticks::ZERO, old);
+    let pieces = audio.pieces.iter_mut();
+    let pieces = pieces.filter(|p| (p.media, p.start, p.end) == whole && p.repeat != Repeat::No);
+    for piece in pieces {
+        piece.end = duration;
+        let begins = piece.begins.map(|at| Ticks(at.0 % duration.0.max(1)));
+        piece.begins = begins.filter(|at| *at != Ticks::ZERO);
+    }
 }
 
 fn samples_in(length: Ticks) -> i64 {

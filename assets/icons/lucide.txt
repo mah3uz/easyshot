@@ -67,6 +67,7 @@ ratio
 rectangle-horizontal
 redo-2
 refresh-cw
+repeat
 rotate-ccw
 rotate-cw
 scan
@@ -92,6 +93,7 @@ undo-2
 unfold-vertical
 video
 video-off
+volume-1
 volume-2
 volume-off
 x

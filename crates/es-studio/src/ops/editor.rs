@@ -129,6 +129,9 @@ impl Editor {
             },
             time: Some(kept.time),
         };
+        let steps = history.undo.iter().chain(&history.redo);
+        let next_ids = steps.map(|step| step.document.next_id);
+        self.doc.next_id = next_ids.fold(self.doc.next_id, IdCounter::max);
         self.undo = history.undo.into_iter().map(step).collect();
         self.redo = history.redo.into_iter().map(step).collect();
         self.last_was_apply = false;

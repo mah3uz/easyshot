@@ -1,8 +1,10 @@
+use super::{Sound, quieter_ops, repeat_ops};
 use crate::Item;
 use crate::strings::fl;
 use crate::timeline::kinds::PieceKind;
 use crate::timeline::menu::{go_row, split_row};
 use crate::timeline::{Incoming, SettingsWanted, Timeline};
+use es_model::studio::Repeat;
 use es_ui::components::{Menu, MenuEntry};
 use es_ui::icons::IconName;
 use gpui::{Context, Modifiers, Pixels, Point, Window, point, px};
@@ -23,7 +25,7 @@ impl Timeline {
             self.session.update(cx, |s, cx| s.select([item], cx));
         }
         let count = self.selected_sounds(cx).len();
-        let is_muted = self.are_selected_sounds_muted(cx);
+        let is_muted = self.are_selected_sounds(|s| s.is_muted, cx);
         let first = self.sound(item).map_or(0, |s| s.frames.start);
         let first = first.max(self.scale.visible().start);
         let beside = self.sound_place(item, first, cx).unwrap_or_default();
@@ -62,6 +64,28 @@ impl Timeline {
                 .disabled(self.why_no_more.is_some())
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(Incoming::Replacement(item))))
         });
+        let repeats = self.are_selected_sounds(Sound::repeats, cx);
+        let repeat = MenuEntry::new(fl!("studio-menu-repeat"))
+            .icon(IconName::Repeat)
+            .checked(repeats)
+            .disabled(!can_edit)
+            .on_click(cx.listener(move |t, _, _, cx| {
+                let change = |sound: &Sound| match repeats {
+                    true => repeat_ops(sound, Repeat::No),
+                    false if sound.repeats() => Vec::new(),
+                    false => repeat_ops(sound, Repeat::ToEnd),
+                };
+                t.change_sounds(fl!("studio-step-sound-repeat"), change, cx);
+            }));
+        let is_quieter = self.are_selected_sounds(Sound::is_quieter, cx);
+        let quieter = MenuEntry::new(fl!("studio-menu-quieter"))
+            .icon(IconName::Volume1)
+            .checked(is_quieter)
+            .disabled(!can_edit)
+            .on_click(cx.listener(move |t, _, _, cx| {
+                let change = |sound: &Sound| quieter_ops(sound, !is_quieter);
+                t.change_sounds(fl!("studio-step-sound-quieter"), change, cx);
+            }));
         let settings = MenuEntry::new(fl!("studio-menu-settings"))
             .icon(IconName::Settings)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsWanted)));
@@ -70,6 +94,8 @@ impl Timeline {
             .item(mute)
             .items(copy)
             .items(replace)
+            .separator()
+            .items([repeat, quieter])
             .separator()
             .item(settings)
             .separator()

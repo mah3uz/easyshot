@@ -153,6 +153,7 @@ pub struct EditorButton {
     toggle: bool,
     disabled: bool,
     busy: bool,
+    shortens: bool,
     padding_x: Option<Pixels>,
     height: Option<Pixels>,
     preview: Interaction,
@@ -172,6 +173,7 @@ impl EditorButton {
             toggle: false,
             disabled: false,
             busy: false,
+            shortens: false,
             padding_x: None,
             height: None,
             preview: Interaction::Rest,
@@ -217,6 +219,12 @@ impl EditorButton {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// A label too long for the room ends in an ellipsis; pair it with a tooltip.
+    pub fn shortens(mut self) -> Self {
+        self.shortens = true;
         self
     }
 
@@ -271,7 +279,13 @@ impl RenderOnce for EditorButton {
             .id(self.id)
             .relative()
             .flex()
-            .flex_none()
+            .map(|d| {
+                if self.shortens {
+                    d.min_w_0()
+                } else {
+                    d.flex_none()
+                }
+            })
             .items_center()
             .justify_center()
             .gap(px(5.))
@@ -296,7 +310,10 @@ impl RenderOnce for EditorButton {
             .when_some(self.icon.filter(|_| !self.busy), |d, icon| {
                 d.child(Icon::new(icon).size(px(16.)).flex_none())
             })
-            .when_some(self.label, |d, label| d.child(label))
+            .when_some(self.label, |d, label| match self.shortens {
+                true => d.child(div().min_w_0().truncate().child(label)),
+                false => d.child(label),
+            })
             .when(ring, |d| d.child(focus_halo(&t, m.button_radius)))
             .when_some(self.on_click.filter(|_| !self.disabled), |d, on_click| {
                 d.on_click(move |event, window, cx| on_click(event, window, cx))

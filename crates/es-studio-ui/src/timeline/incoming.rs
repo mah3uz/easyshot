@@ -7,10 +7,14 @@ use super::{NAMES, Timeline};
 use crate::strings::fl;
 use crate::{EditError, Item};
 use es_engine::player::Seek;
-use es_model::studio::{ClipId, EditDocument, Source, SourceId, SourceTime, Ticks};
+use es_model::studio::{
+    ClipId, EditDocument, IdCounter, Music, SoundId, Source, SourceId, SourceTime, Ticks,
+};
 use es_project::{Lost, SoundFound};
-use es_studio::TimeMap;
-use es_studio::ops::{Batch, ClipAdd, Op, Ref, SoundAdd, SourceAdd, Span, Split};
+use es_studio::ops::{
+    Batch, ClipAdd, DuckingChange, Op, Ref, SoundAdd, SoundSet, SourceAdd, Span, Split,
+};
+use es_studio::{TimeMap, music_as_piece};
 use es_ui::components::{EditorButton, Menu, MenuEntry};
 use es_ui::icons::IconName;
 use gpui::{
@@ -35,6 +39,7 @@ pub enum Spot {
 pub enum Incoming {
     Videos(Spot),
     Sounds,
+    Music,
     Dropped(Vec<PathBuf>, Spot, i64),
     Replacement(Item),
 }
@@ -158,6 +163,33 @@ fn sound_ops(sounds: &[&SoundFound], first: Ticks) -> impl Iterator<Item = Op> {
         };
         Some(add.into())
     })
+}
+
+fn music_ops(found: &SoundFound) -> Option<Vec<Op>> {
+    let music = Music::new(found.path.clone());
+    let (file, piece) = music_as_piece(&music, found.duration, &mut IdCounter::default())?;
+    let name = "music".to_owned();
+    let add = SoundAdd {
+        path: file.path,
+        duration: file.duration,
+        at: piece.at,
+        start: None,
+        end: None,
+        r#as: Some(name.clone()),
+    };
+    let ducking = piece.ducking.map(|ducking| DuckingChange {
+        enabled: Some(ducking.enabled),
+        ratio: Some(ducking.ratio),
+        threshold: Some(ducking.threshold),
+    });
+    let set = SoundSet {
+        volume: Some(piece.volume),
+        fade_out: Some(piece.fade_out),
+        repeat: Some(piece.repeat),
+        ducking: Some(ducking),
+        ..SoundSet::new(Ref::<SoundId>::Name(name))
+    };
+    Some(vec![add.into(), set.into()])
 }
 
 fn step_name(videos: usize, sounds: usize) -> String {
@@ -284,6 +316,28 @@ impl Timeline {
         Ok(())
     }
 
+    pub(crate) fn add_music(
+        &mut self,
+        found: &SoundFound,
+        cx: &mut Context<Self>,
+    ) -> Result<(), EditError> {
+        self.let_go(cx);
+        let ops = music_ops(found).unwrap_or_default();
+        self.edit(fl!("studio-step-add-music"), ops, cx)?;
+        if let Some(music) = self.newest_sound(cx) {
+            self.now_chosen(vec![music], cx);
+            let this = cx.weak_entity();
+            // After the timeline has been told of the edit.
+            cx.defer(move |cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.bring_row_of(music, cx);
+                    this.redraw(cx);
+                });
+            });
+        }
+        Ok(())
+    }
+
     pub fn arriving(&self, cx: &gpui::App) -> Option<i64> {
         let arriving = self.arriving.filter(|_| cx.has_active_drag())?;
         if arriving.are_sounds {
@@ -351,13 +405,15 @@ impl Timeline {
         );
         let sound = Some(Incoming::Sounds);
         let sound = row(fl!("studio-add-sound"), IconName::AudioLines, sound);
+        let music = Some(Incoming::Music);
+        let music = row(fl!("studio-add-music"), IconName::Music, music);
         let videos = Menu::new().items([end, here]);
         let video = MenuEntry::submenu(fl!("studio-add-video"), videos).icon(IconName::Film);
         let zoom = MenuEntry::new(fl!("studio-add-zoom"))
             .icon(IconName::ZoomIn)
             .disabled(!self.has_clips())
             .on_click(cx.listener(|this, _, window, cx| this.add_zoom_here(window, cx)));
-        let menu = Menu::new().items([video, sound, zoom]);
+        let menu = Menu::new().items([video, sound, music, zoom]);
         self.show_menu(
             menu,
             below,

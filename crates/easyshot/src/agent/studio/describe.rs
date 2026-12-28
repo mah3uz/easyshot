@@ -246,12 +246,15 @@ fn settings(doc: &EditDocument, out: &mut Vec<String>) {
         doc.camera.size,
     ));
     let audio = &doc.audio;
-    let music = audio.music.as_ref().map_or_else(
-        || "none".to_owned(),
-        |m| format!("{} at {}", data(&m.path.to_string_lossy()), m.volume),
-    );
+    let music = audio.music.as_ref().map_or_else(String::new, |m| {
+        let name = data(&m.path.to_string_lossy());
+        format!(
+            " | music {name} at {}, not one of the sound pieces",
+            m.volume
+        )
+    });
     out.push(format!(
-        "Audio: denoise {} | mono {} | loudness {} | music {music}",
+        "Audio: denoise {} | mono {} | loudness {}{music}",
         on(audio.denoise),
         on(audio.mono),
         on(audio.loudness.enabled),

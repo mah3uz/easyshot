@@ -78,6 +78,6 @@ pub fn refusal(name: String, error: &Error) -> SharedString {
     .into()
 }
 
-pub fn not_replaced(name: String, error: &impl Display) -> SharedString {
+pub fn not_used(name: String, error: &impl Display) -> SharedString {
     fl!("studio-not-used", name = name, reason = error.to_string()).into()
 }

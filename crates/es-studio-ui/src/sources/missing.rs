@@ -137,7 +137,7 @@ impl Sources {
             What::Sound(_) => (vec![Fix::FindFile, Fix::Remove], self.misfit.clone()),
             What::Wallpaper => (another, refused(Choice::Wallpaper)),
             What::Watermark => (another, refused(Choice::Watermark)),
-            What::Music => (another, refused(Choice::Music)),
+            What::Music => (vec![Fix::Remove], None),
         };
         Some(Bar {
             message: words::missing(first, self.missing.len() - 1),
@@ -204,8 +204,7 @@ impl Sources {
         let wanted = match self.missing.first().map(|m| m.what) {
             Some(What::Wallpaper) => Choice::Wallpaper,
             Some(What::Watermark) => Choice::Watermark,
-            Some(What::Music) => Choice::Music,
-            Some(What::Source(_) | What::Sound(_)) | None => return,
+            Some(What::Source(_) | What::Sound(_) | What::Music) | None => return,
         };
         self.inspector.update(cx, |i, cx| i.choose(wanted, cx));
     }
@@ -218,12 +217,12 @@ impl Sources {
             Some(What::Watermark) => self
                 .inspector
                 .update(cx, |inspector, cx| inspector.remove_watermark(cx)),
-            Some(What::Music) => self
-                .inspector
-                .update(cx, |inspector, cx| inspector.remove_music(cx)),
             Some(What::Sound(id)) => {
                 self.timeline.update(cx, |t, cx| t.remove_file(id, cx));
             }
+            Some(What::Music) => self
+                .inspector
+                .update(cx, |inspector, cx| inspector.remove_music(cx)),
             Some(What::Source(_)) | None => {}
         }
     }

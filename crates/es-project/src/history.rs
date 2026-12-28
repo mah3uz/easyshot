@@ -1,4 +1,5 @@
 use crate::error::{Error, Result, reading};
+use crate::music;
 use crate::save::ProjectFile;
 use es_model::studio::EditHistory;
 use es_store::edit_history::{self, EDIT_HISTORY};
@@ -15,7 +16,9 @@ pub fn history(dir: &Path) -> Result<Option<EditHistory>> {
         let file = EDIT_HISTORY;
         return Err(Error::Newer { file, version });
     }
-    Ok(Some(file.history))
+    let mut history = file.history;
+    music::as_pieces(dir, &mut history);
+    Ok(Some(history))
 }
 
 impl ProjectFile {

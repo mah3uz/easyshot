@@ -394,18 +394,41 @@ fn a_file_that_is_taken_away_or_replaced_keeps_the_other_settings_right() {
     let mut editor = editor();
     let mut run = |op: Value| {
         apply(&mut editor, json!([op]))?;
-        Ok::<_, String>(editor.document().audio.music.clone())
+        Ok::<_, String>(editor.document().style.watermark.clone())
     };
-    run(json!({"op": "music_set", "path": "a.ogg", "volume": 0.6})).unwrap();
-    let music = run(json!({"op": "music_set", "path": "b.ogg"}))
+    run(json!({"op": "watermark_set", "image": "a.png", "opacity": 0.6})).unwrap();
+    let mark = run(json!({"op": "watermark_set", "image": "b.png"}))
         .unwrap()
         .unwrap();
-    assert_eq!((music.path.to_str(), music.volume), (Some("b.ogg"), 0.6));
+    assert_eq!((mark.image.to_str(), mark.opacity), (Some("b.png"), 0.6));
     assert_eq!(
-        run(json!({"op": "music_set", "path": null, "volume": 1})).unwrap_err(),
-        "ops[0].path: is null, which allows no other field"
+        run(json!({"op": "watermark_set", "image": null, "opacity": 1})).unwrap_err(),
+        "ops[0].image: is null, which allows no other field"
     );
-    assert_eq!(run(json!({"op": "music_set", "path": null})), Ok(None));
+    assert_eq!(run(json!({"op": "watermark_set", "image": null})), Ok(None));
+}
+
+#[test]
+fn music_set_never_writes_music_and_takes_away_only_what_an_old_project_left() {
+    let mut editor = editor();
+    for op in [
+        json!({"op": "music_set", "path": "a.ogg"}),
+        json!({"op": "music_set", "volume": 1}),
+        json!({"op": "music_set", "path": null}),
+    ] {
+        let error = apply(&mut editor, json!([op])).unwrap_err();
+        assert!(error.starts_with("ops[0].op: music is one of"), "{error}");
+        assert_eq!(editor.document().rev, 0);
+    }
+    let mut doc = editor.document().clone();
+    let music = Music::new("a.ogg".into());
+    doc.audio.music = Some(music.clone());
+    let mut editor = Editor::new(doc).unwrap();
+    let both = json!([{"op": "music_set", "path": null, "volume": 1}]);
+    apply(&mut editor, both).unwrap_err();
+    assert_eq!(editor.document().audio.music, Some(music));
+    apply(&mut editor, json!([{"op": "music_set", "path": null}])).unwrap();
+    assert_eq!(editor.document().audio.music, None);
 }
 
 #[test]

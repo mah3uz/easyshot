@@ -1,14 +1,13 @@
-use super::{Sound, Sounds, freed, restorable, set_of, shortest, when_free};
+use super::{Sound, Sounds, freed, restorable, set_of, when_free};
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use crate::timeline::kinds::{Parts, PieceKind};
 use crate::timeline::rows::{Kind, RULER, TICKS};
 use crate::{EditError, Item};
-use es_model::studio::{MIN_CLIP, SoundFileId, SoundId, SoundMedia, SoundPiece, SpedAudio, Ticks};
+use es_model::studio::{MIN_CLIP, SoundFileId, SoundMedia, SoundPiece, SpedAudio};
 use es_project::SoundFound;
 use es_studio::ops::{
-    ClipSet, ClipSoundSet, Op, Ref, SoundAdd, SoundMove, SoundReplace, SoundSet, SoundSplit,
-    SoundTrim,
+    ClipSet, ClipSoundSet, Op, SoundDuplicate, SoundReplace, SoundSet, SoundSplit,
 };
 use gpui::{Context, Pixels, Point, Window, point, px};
 
@@ -59,42 +58,6 @@ pub(crate) fn mute_ops(sounds: &[Sound], chosen: &[Item], is_muted: bool) -> Vec
     ops
 }
 
-fn fades_of(piece: &SoundPiece, id: Ref<SoundId>) -> SoundSet {
-    SoundSet {
-        fade_in: Some(piece.fade_in),
-        fade_out: Some(piece.fade_out),
-        ..SoundSet::new(id)
-    }
-}
-
-/// No op adds a second piece of recorded sound, but a split makes two and each can be trimmed out again.
-fn halves_made_whole(piece: &SoundPiece, after: Ticks) -> Option<Vec<Op>> {
-    let least = shortest(piece.speed_percent) + Ticks::from_millis(1);
-    if piece.end - piece.start < Ticks(2 * least.0) {
-        return None;
-    }
-    let half = || Ref::Name("half".to_owned());
-    let trim = |id, start, end| SoundTrim { id, start, end };
-    let to_its_place = SoundMove {
-        id: half(),
-        at: after,
-    };
-    let split = SoundSplit {
-        id: piece.id.into(),
-        output_at: piece.at + Ticks(piece.length().0 / 2),
-        r#as: Some("half".to_owned()),
-    };
-    Some(vec![
-        split.into(),
-        trim(piece.id.into(), None, Some(piece.end)).into(),
-        to_its_place.clone().into(),
-        trim(half(), Some(piece.start), None).into(),
-        to_its_place.into(),
-        fades_of(piece, piece.id.into()).into(),
-        fades_of(piece, half()).into(),
-    ])
-}
-
 impl Timeline {
     pub fn sounds(&self) -> &[Sound] {
         &self.sounds
@@ -108,7 +71,7 @@ impl Timeline {
         {
             // Last, so that it lies over the others.
             let sound = sounds.remove(at);
-            sounds.push(sound.moved(self.map.fps(), dragging.held.grip, &dragging.frames));
+            sounds.push(sound.moved(&self.map, dragging.held.grip, &dragging.frames));
         }
         sounds
     }
@@ -135,7 +98,7 @@ impl Timeline {
         self.stop(kind).filter(|_| kind == PieceKind::Sounds)
     }
 
-    pub(super) fn newest_sound(&self, cx: &gpui::App) -> Option<Item> {
+    pub(in crate::timeline) fn newest_sound(&self, cx: &gpui::App) -> Option<Item> {
         let piece = self.session.read(cx).document()?.audio.pieces.last()?;
         Some(Item::FreeSound(piece.id))
     }
@@ -204,12 +167,6 @@ impl Timeline {
         self.redraw(cx);
     }
 
-    pub(crate) fn are_selected_sounds_muted(&self, cx: &gpui::App) -> bool {
-        let sounds = self.selected_sounds(cx);
-        let mut sounds = sounds.iter().filter_map(|item| self.sound(*item));
-        sounds.all(|sound| sound.is_muted)
-    }
-
     pub(crate) fn mute_sounds(&mut self, is_muted: bool, cx: &mut Context<Self>) {
         let chosen = self.selected_sounds(cx);
         let ops = mute_ops(&self.sounds, &chosen, is_muted);
@@ -257,28 +214,10 @@ impl Timeline {
 
     pub(super) fn copy_of(&self, item: Item, cx: &gpui::App) -> Option<Vec<Op>> {
         let piece = self.piece_of(item, cx)?;
-        let after = piece.at + piece.length();
-        let SoundMedia::File { file } = piece.media else {
-            return halves_made_whole(&piece, after);
-        };
-        let document = self.session.read(cx).document()?;
-        let file = document.audio.file(file)?;
-        let name = "copy".to_owned();
-        let add = SoundAdd {
-            path: file.path.clone(),
-            duration: file.duration,
-            at: after,
-            start: Some(piece.start),
-            end: Some(piece.end),
-            r#as: Some(name.clone()),
-        };
-        let set = SoundSet {
-            volume: Some(piece.volume),
-            mute: Some(piece.mute),
-            speed_percent: Some(piece.speed_percent),
-            ..fades_of(&piece, Ref::Name(name))
-        };
-        Some(vec![add.into(), set.into()])
+        // Nothing fits after a sound that goes on to the end.
+        piece.own_length()?;
+        let (id, name) = (piece.id.into(), None);
+        Some(vec![SoundDuplicate { id, r#as: name }.into()])
     }
 
     pub(crate) fn duplicate_sound(&mut self, item: Item, cx: &mut Context<Self>) {
@@ -292,7 +231,7 @@ impl Timeline {
         }
     }
 
-    fn now_chosen(&mut self, items: Vec<Item>, cx: &mut Context<Self>) {
+    pub(in crate::timeline) fn now_chosen(&mut self, items: Vec<Item>, cx: &mut Context<Self>) {
         if let Some(first) = items.first() {
             self.set_current(*first);
         }

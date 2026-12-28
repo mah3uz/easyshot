@@ -80,10 +80,6 @@ fn check_ops(dir: &Path, batch: &Batch) -> Result<(), Failure> {
                 let image = set.image.as_ref().and_then(Option::as_ref);
                 image.map(|p| ("image", p)).into_iter().collect()
             }
-            Op::MusicSet(set) => {
-                let path = set.path.as_ref().and_then(Option::as_ref);
-                path.map(|p| ("path", p)).into_iter().collect()
-            }
             Op::SoundAdd(add) => vec![("path", &add.path)],
             Op::SoundReplace(replace) => vec![("path", &replace.path)],
             Op::StyleSet(set) => match &set.background {

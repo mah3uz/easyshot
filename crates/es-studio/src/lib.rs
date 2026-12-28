@@ -16,7 +16,7 @@ pub use frame_plan::{Planner, frame_size};
 pub use silence::{Part, Silence, SoundLevels, plan_silence, review};
 pub use sound_plan::{
     FreeSound, Heard, MUSIC_FADE_OUT, TiedSound, TrackGain, length_in_video, music_as_piece,
-    sound_plan,
+    set_duration, sound_plan,
 };
 pub use stretch::{Frame, SoundSource, TimelineSound};
 pub use time_map::{ClipSound, MappedClip, RangeError, SAMPLE_RATE, TimeMap};

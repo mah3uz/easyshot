@@ -1,24 +1,25 @@
-use super::rows::{column, heading, reason};
-use super::{Inspector, Knob, Wanted, What, follow};
+use super::rows::{column, file_name, heading, reason};
+use super::{Inspector, Knob, What, follow};
+use crate::Item;
 use crate::strings::fl;
-use crate::timeline::{Kind, later, rows};
-use es_media::{LaneError, Peaks};
+use crate::timeline::{Incoming, Kind, later, rows};
 use es_model::AudioTrack;
-use es_model::studio::{EditDocument, Offsets, SoundTrack, SourceId, SourceKind, Ticks};
+use es_model::studio::{
+    EditDocument, Offsets, Repeat, SoundFileId, SoundMedia, SoundPiece, SoundTrack, SourceId,
+    SourceKind, Ticks,
+};
 use es_studio::ops::{
-    AudioSet, DenoiseSet, DuckingChange, LoudnessSet, MonoSet, MusicSet, OffsetChange, Op,
-    SourceOffset,
+    AudioSet, DenoiseSet, LoudnessSet, MonoSet, MusicSet, OffsetChange, Op, SourceOffset,
 };
 use es_ui::a11y::{Accessible, Role};
-use es_ui::components::{InspectorSlider, ValueFormat};
+use es_ui::components::{ButtonKind, EditorButton, InspectorSlider, ValueFormat};
+use es_ui::icons::IconName;
 use es_ui::tokens::Tokens;
 use gpui::{
     AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Styled,
-    Subscription, Window, prelude::FluentBuilder, px,
+    Subscription, Window, div, prelude::FluentBuilder, px,
 };
 use std::ops::RangeInclusive;
-use std::path::{Path, PathBuf};
-use std::sync::mpsc;
 
 const STEPS_PER_SECOND: f64 = 100.;
 const BETWEEN_SOUNDS: Pixels = px(6.);
@@ -80,20 +81,6 @@ pub(super) struct Fader {
     _subscriptions: Vec<Subscription>,
 }
 
-/// Sound that is there but silent counts; a file that only claims to have some does not.
-pub(super) fn check_sound(file: &Path, cache: &Path) -> Result<(), LaneError> {
-    let (tell, told) = mpsc::channel();
-    let peaks = Peaks::open(file, 0, cache, move || {
-        let _ = tell.send(());
-    })?;
-    while peaks.is_empty() && told.recv().is_ok() {}
-    match peaks.error() {
-        Some(error) if peaks.is_empty() => Err(error),
-        _ if peaks.is_empty() => Err(LaneError::NoTrack(0)),
-        _ => Ok(()),
-    }
-}
-
 fn sounds(doc: &EditDocument) -> impl Iterator<Item = (String, &SoundTrack)> {
     let lanes = rows(doc).into_iter();
     lanes.filter_map(|lane| match lane.kind {
@@ -102,8 +89,13 @@ fn sounds(doc: &EditDocument) -> impl Iterator<Item = (String, &SoundTrack)> {
     })
 }
 
-pub(super) fn has_sound(doc: &EditDocument) -> bool {
+fn has_sound(doc: &EditDocument) -> bool {
     sounds(doc).next().is_some()
+}
+
+fn is_music(piece: &SoundPiece, file: SoundFileId) -> bool {
+    let is_so = piece.repeat != Repeat::No || piece.is_ducked();
+    piece.media == SoundMedia::File { file } && is_so
 }
 
 fn comes_from(doc: &EditDocument, sound: Sound) -> Option<String> {
@@ -211,23 +203,6 @@ impl Inspector {
         }
     }
 
-    pub(super) fn set_music(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let op = MusicSet {
-            path: Some(Some(path)),
-            ..MusicSet::default()
-        };
-        self.change(fl!("studio-step-music"), op, cx);
-    }
-
-    pub fn remove_music(&mut self, cx: &mut Context<Self>) {
-        self.refused = None;
-        let op = MusicSet {
-            path: Some(None),
-            ..MusicSet::default()
-        };
-        self.change(fl!("studio-step-no-music"), op, cx);
-    }
-
     fn sound_row(
         &self,
         at: usize,
@@ -312,6 +287,14 @@ impl Inspector {
         ]
     }
 
+    pub fn remove_music(&mut self, cx: &mut Context<Self>) {
+        let op = MusicSet {
+            path: Some(None),
+            ..MusicSet::default()
+        };
+        self.change(fl!("studio-step-no-music"), op, cx);
+    }
+
     fn music_rows(
         &self,
         doc: &EditDocument,
@@ -319,41 +302,50 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut rows = vec![heading(fl!("studio-music"), t)];
-        let refusal = self.refusal(Wanted::Music, t);
-        let Some(music) = &doc.audio.music else {
-            rows.push(self.add_row(Wanted::Music, cx));
-            rows.extend(refusal);
-            return rows;
-        };
-        rows.push(self.file_row(Wanted::Music, &music.path, t, cx));
-        rows.extend(refusal);
-        rows.push(self.slider_row(Knob::MusicVolume));
-        let quieter = (fl!("studio-music-quieter"), music.ducking.enabled);
-        let can_quiet = self.can_edit(cx) && has_sound(doc);
-        let quieter = self.switch_row(
-            "music-quieter",
-            quieter,
-            can_quiet,
-            t,
-            cx,
-            |this, on, cx| {
-                let ducking = DuckingChange {
-                    enabled: Some(on),
-                    ..DuckingChange::default()
-                };
-                let op = MusicSet {
-                    ducking: Some(ducking),
-                    ..MusicSet::default()
-                };
-                this.change(fl!("studio-step-music-quieter"), op, cx);
-            },
-        );
-        rows.push(
-            column(t.metrics.row_spacing)
-                .child(quieter)
-                .child(self.slider_row(Knob::Ducking))
-                .into_any_element(),
-        );
+        if let Some(music) = &doc.audio.music {
+            let name = file_name("music-before", IconName::Music, &music.path, t);
+            rows.push(name);
+            if self.can_edit(cx) {
+                let remove = EditorButton::new("music-remove")
+                    .kind(ButtonKind::Bordered)
+                    .icon(IconName::Trash)
+                    .label(fl!("studio-remove"))
+                    .accessible_label(fl!("studio-step-no-music"))
+                    .on_click(cx.listener(|this, _, _, cx| this.remove_music(cx)));
+                rows.push(reason(fl!("studio-music-unusable"), t));
+                rows.push(div().flex().child(remove).into_any_element());
+            }
+        }
+        let files = doc.audio.files.iter().enumerate();
+        rows.extend(files.filter_map(|(at, file)| {
+            let pieces = doc.audio.pieces.iter().filter(|p| is_music(p, file.id));
+            let pieces: Vec<Item> = pieces.map(|p| Item::FreeSound(p.id)).collect();
+            let name = file.path.file_name().unwrap_or_default();
+            let select = EditorButton::new(("music", at))
+                .kind(ButtonKind::Bordered)
+                .icon(IconName::Music)
+                .label(name.to_string_lossy().into_owned())
+                .shortens()
+                .tip(file.path.display().to_string());
+            (!pieces.is_empty()).then(|| {
+                let select = select.on_click(cx.listener(move |this, _, _, cx| {
+                    let pieces = pieces.clone();
+                    this.session.update(cx, |s, cx| s.select(pieces, cx));
+                    this.show_picked(cx);
+                }));
+                div().flex().child(select).into_any_element()
+            })
+        }));
+        if rows.len() == 1 {
+            let add = EditorButton::new("music-add")
+                .kind(ButtonKind::Bordered)
+                .icon(IconName::Plus)
+                .label(fl!("studio-music-add"))
+                .disabled(!self.can_edit(cx))
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(Incoming::Music)));
+            rows.push(reason(fl!("studio-music-help"), t));
+            rows.push(div().flex().child(add).into_any_element());
+        }
         rows
     }
 
@@ -370,7 +362,8 @@ impl Inspector {
         if rows.len() == before {
             rows.push(reason(fl!("studio-no-sound"), t));
         }
-        if has_sound(doc) || doc.audio.music.is_some() {
+        let has_more = doc.audio.music.is_some() || !doc.audio.pieces.is_empty();
+        if has_sound(doc) || has_more {
             rows.extend(self.clean_up_rows(doc, t, cx));
         }
         rows.extend(self.music_rows(doc, t, cx));

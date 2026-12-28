@@ -2,7 +2,7 @@ use super::{Sound, Sounds, is_with_its_clip};
 use crate::strings::fl;
 use crate::timeline::kinds::Parts;
 use crate::timeline::lanes::{Lanes, View};
-use crate::timeline::layout::{self, Bar};
+use crate::timeline::layout::{self, Bar, Part};
 use crate::timeline::media::later;
 use crate::timeline::piece::bar::Grip;
 use crate::timeline::piece::look::{
@@ -11,7 +11,8 @@ use crate::timeline::piece::look::{
 use crate::timeline::rows::Row;
 use crate::timeline::scale::Scale;
 use crate::window::clock;
-use es_model::studio::{FrameRate, SoundMedia, Ticks};
+use es_media::{Peak, Peaks};
+use es_model::studio::{FrameRate, Repeat, SoundMedia, Ticks};
 use es_project::Lost;
 use es_studio::TimeMap;
 use es_ui::icons::IconName;
@@ -21,11 +22,14 @@ use gpui::{
     fill, point, px, size,
 };
 use gpui_component::Icon;
+use std::ops::Range;
 
 const NARROWEST: f64 = 2.;
 const BESIDE_A_HANDLE: f32 = 11.;
 const ROOM_FOR_MUTED: f64 = 34.;
 const QUIETEST: f64 = 2.;
+const NARROWEST_ROUND: f64 = 16.;
+const NOTCH: f32 = 5.;
 
 fn bars(lanes: &Lanes, sound: &Sound, scale: &Scale) -> Vec<Bar> {
     let (doc, fps) = (&*lanes.document, lanes.map.fps());
@@ -45,13 +49,74 @@ fn bars(lanes: &Lanes, sound: &Sound, scale: &Scale) -> Vec<Bar> {
     };
     let offset = track.map_or(Default::default(), |track| later(doc, track));
     let read = |level, range| peaks.read(level, range);
-    let mut bars = layout::bars(scale, fps, &sound.part(), offset, read);
+    let mut bars = if has_room_for_rounds(sound, scale, fps) {
+        let rounds = sound.rounds(fps, &scale.visible()).into_iter();
+        rounds
+            .flat_map(|round| layout::bars(scale, fps, &round, offset, read))
+            .collect()
+    } else {
+        let coarsest = Peaks::LEVELS - 1;
+        let place = |time: Ticks| (time - offset).0.max(0) / Peaks::span(coarsest).0;
+        let (from, to) = (place(sound.start), place(sound.end));
+        let round = read(coarsest, from as usize..to as usize + 1);
+        let whole = Peak {
+            low: round.iter().map(|p| p.low).min().unwrap_or_default(),
+            high: round.iter().map(|p| p.high).max().unwrap_or_default(),
+        };
+        let all = Part {
+            frames: sound.frames.start as f64..sound.frames.end as f64,
+            start: Ticks::ZERO,
+            speed: sound.speed,
+        };
+        let same = |_, range: Range<usize>| vec![whole; range.len()];
+        layout::bars(scale, fps, &all, Ticks::ZERO, same)
+    };
     let fades = Fades::of(sound, scale, fps);
     for bar in &mut bars {
         let level = sound.volume * fades.level(bar.x);
         bar.loudness = (bar.loudness * level).min(1.);
     }
     bars
+}
+
+fn has_room_for_rounds(sound: &Sound, scale: &Scale, fps: FrameRate) -> bool {
+    let wide = sound.frames_of_a_round(fps) * scale.per_frame();
+    !sound.repeats() || wide >= NARROWEST_ROUND
+}
+
+fn begins(sound: &Sound, scale: &Scale, fps: FrameRate) -> Vec<f64> {
+    if !has_room_for_rounds(sound, scale, fps) {
+        return Vec::new();
+    }
+    let rounds = sound.rounds(fps, &scale.visible()).into_iter();
+    let places = rounds.map(|round| round.frames.start);
+    let places = places.filter(|start| *start > sound.frames.start as f64);
+    places.map(|start| scale.x(start)).collect()
+}
+
+fn marks(begins: Vec<f64>, left: f64, t: &Tokens) -> impl IntoElement + use<> {
+    let (line, notch) = (t.text.opacity(0.3), t.text_secondary);
+    canvas(
+        |_, _, _| {},
+        move |room, (), window, _| {
+            let at = |x: f64, y: f32| room.origin + point(px((x - left) as f32), px(y));
+            let foot = f32::from(room.size.height);
+            for x in begins {
+                let along = Bounds::new(at(x - 0.5, 0.), size(px(1.), px(foot)));
+                window.paint_quad(fill(along, line));
+                let half = f64::from(NOTCH);
+                for (edge, tip) in [(0., NOTCH), (foot, foot - NOTCH)] {
+                    let mut path = PathBuilder::fill();
+                    path.add_polygon(&[at(x - half, edge), at(x + half, edge), at(x, tip)], true);
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, notch);
+                    }
+                }
+            }
+        },
+    )
+    .absolute()
+    .size_full()
 }
 
 #[derive(Clone, Copy)]
@@ -67,8 +132,8 @@ impl Fades {
             scale.x(sound.frames.end as f64),
         );
         // While an edge is dragged the piece can be shorter than its fades.
-        let fade_in = sound.fade_in.min(sound.length());
-        let fade_out = sound.fade_out.min(sound.length() - fade_in);
+        let fade_in = sound.fade_in.min(sound.length);
+        let fade_out = sound.fade_out.min(sound.length - fade_in);
         let wide = |time: Ticks| time.to_seconds() * fps.as_f64() * scale.per_frame();
         Fades {
             edges,
@@ -142,6 +207,12 @@ fn words(sound: &Sound, row: &Row, map: &TimeMap, is_missing: bool) -> String {
         (sound.is_muted || row.is_off).then(|| fl!("studio-sound-muted-a11y")),
         fade(sound.fade_in).map(|seconds| fl!("studio-sound-fade-in-a11y", seconds = seconds)),
         fade(sound.fade_out).map(|seconds| fl!("studio-sound-fade-out-a11y", seconds = seconds)),
+        match sound.repeat {
+            Repeat::No => None,
+            Repeat::ToEnd => Some(fl!("studio-sound-to-end-a11y")),
+            Repeat::For(_) => Some(fl!("studio-sound-repeats-a11y")),
+        },
+        sound.is_quieter().then(|| fl!("studio-sound-quieter-a11y")),
         (sound.frames.end > map.frames()).then(|| fl!("studio-sound-past-a11y")),
     ];
     let all = [Some(words)].into_iter().chain(notes).flatten();
@@ -244,6 +315,7 @@ pub fn lane(lanes: &mut Lanes, view: &View, row: &Row, cx: &App) -> Lane {
         let is_muted = sound.is_muted && !is_missing && width > ROOM_FOR_MUTED;
         let end = lanes.map.frames();
         let past = (sound.frames.end > end).then(|| x(end));
+        let begins = begins(sound, scale, lanes.map.fps());
         let under = [
             Some(wave(bars, drawn.0, colour(sound, view)).into_any_element()),
             Some(
@@ -251,6 +323,7 @@ pub fn lane(lanes: &mut Lanes, view: &View, row: &Row, cx: &App) -> Lane {
                     .draw(drawn.0, t)
                     .into_any_element(),
             ),
+            (!begins.is_empty()).then(|| marks(begins, drawn.0, t).into_any_element()),
             is_missing.then(|| gone(width, t).into_any_element()),
             is_muted.then(|| muted(drawn.0, t).into_any_element()),
             past.and_then(|end| not_heard(end, drawn, t))

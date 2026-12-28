@@ -6,7 +6,7 @@ use crate::strings::fl;
 use crate::timeline::Sound;
 use crate::timeline::kinds::sounds::freed;
 use crate::{Changes, Item};
-use es_model::studio::{EditDocument, SoundTrack, Speed, ZoomCue};
+use es_model::studio::{Ducking, EditDocument, SoundTrack, Speed, ZoomCue};
 use es_studio::ops::Op;
 use es_ui::components::{ButtonKind, EditorButton, InspectorSlider, ValueFormat};
 use es_ui::icons::IconName;
@@ -20,6 +20,7 @@ pub enum PickedKnob {
     FadeIn,
     FadeOut,
     SoundSpeed,
+    HowMuchQuieter,
 }
 
 struct Looks {
@@ -33,12 +34,13 @@ struct Looks {
 const LONGEST_FADE: f64 = 10.;
 
 impl PickedKnob {
-    const ALL: [PickedKnob; 5] = [
+    const ALL: [PickedKnob; 6] = [
         PickedKnob::ZoomAmount,
         PickedKnob::SoundVolume,
         PickedKnob::FadeIn,
         PickedKnob::FadeOut,
         PickedKnob::SoundSpeed,
+        PickedKnob::HowMuchQuieter,
     ];
 
     fn looks(self) -> Looks {
@@ -66,6 +68,13 @@ impl PickedKnob {
             },
             PickedKnob::FadeIn => fade(fl!("studio-sound-fade-in"), fl!("studio-step-fade-in")),
             PickedKnob::FadeOut => fade(fl!("studio-sound-fade-out"), fl!("studio-step-fade-out")),
+            PickedKnob::HowMuchQuieter => Looks {
+                label: fl!("studio-sound-how-much"),
+                step: fl!("studio-step-sound-how-much"),
+                default: sound::taken(&Ducking::default()),
+                range: 0.0..=0.95,
+                format: ValueFormat::percent(),
+            },
             PickedKnob::SoundSpeed => {
                 let times = |speed: Speed| f64::from(speed.percent()) / 100.;
                 let [slowest, .., fastest] = Speed::PRESETS;
@@ -136,6 +145,7 @@ impl Picked {
         match knob {
             PickedKnob::ZoomAmount => doc.zoom.enabled,
             PickedKnob::SoundVolume => self.sounds.iter().any(|s| !s.is_muted),
+            PickedKnob::HowMuchQuieter => self.sounds.iter().all(Sound::is_quieter),
             // A sound that its clip silences cannot be freed.
             _ => self.sounds.iter().all(|s| !s.is_silenced_by_clip),
         }

@@ -2,8 +2,7 @@ use crate::recording::Recording;
 use crate::studio::{Studio, gpu};
 use es_model::BackgroundStyle;
 use es_model::studio::EditDocument;
-use es_studio::ops::{MusicSet, Op, StyleSet, WatermarkSet};
-use es_studio_ui::inspector::Wanted as Choice;
+use es_studio::ops::{Op, StyleSet, WatermarkSet};
 use es_studio_ui::sources::{Sources, Wanted, What};
 use es_studio_ui::timeline::Spot;
 use es_studio_ui::window::Fix;
@@ -491,8 +490,8 @@ fn a_project_whose_own_movie_is_lost_opens_once_it_is_found() {
 }
 
 #[test]
-fn missing_pictures_and_music_are_replaced_or_removed_in_one_step() {
-    needs_gpu!("missing_pictures_and_music_are_replaced_or_removed_in_one_step");
+fn missing_pictures_are_replaced_or_removed_in_one_step() {
+    needs_gpu!("missing_pictures_are_replaced_or_removed_in_one_step");
     let recording = Recording::new();
     let gone = |name| Some(beside(&recording, name));
     let mut studio = Studio::open(&recording);
@@ -505,17 +504,9 @@ fn missing_pictures_and_music_are_replaced_or_removed_in_one_step() {
             image: Some(gone("logo.png")),
             ..WatermarkSet::default()
         }),
-        Op::from(MusicSet {
-            path: Some(gone("song.mp3")),
-            volume: None,
-            ducking: None,
-        }),
     ]);
-    until_missing(&mut studio, 3);
-    assert_eq!(
-        missing(&mut studio),
-        [What::Wallpaper, What::Watermark, What::Music]
-    );
+    until_missing(&mut studio, 2);
+    assert_eq!(missing(&mut studio), [What::Wallpaper, What::Watermark]);
 
     let red = picture(&recording, "red.png");
     let chosen = red.clone();
@@ -523,36 +514,16 @@ fn missing_pictures_and_music_are_replaced_or_removed_in_one_step() {
         i.set_chooser(Rc::new(move |_, _| Task::ready(Some(chosen.clone()))));
     });
     studio.update(|this, _, cx| this.fix(Fix::ChooseAnother, cx));
-    until_missing(&mut studio, 2);
+    until_missing(&mut studio, 1);
     let background = document(&mut studio).style.background;
     let path = red.canonicalize().unwrap();
     assert_eq!(background, BackgroundStyle::Wallpaper { path });
 
     studio.update(|this, _, cx| this.fix(Fix::Remove, cx));
-    until_missing(&mut studio, 1);
+    until_missing(&mut studio, 0);
     assert_eq!(document(&mut studio).style.watermark, None);
 
-    let silent = video(&recording, "silent.mp4", "320x180", 1);
-    studio.inspector(|i, _, _| {
-        i.set_chooser(Rc::new(move |_, _| Task::ready(Some(silent.clone()))));
-    });
-    studio.update(|this, _, cx| this.fix(Fix::ChooseAnother, cx));
-    let window = studio.window.clone();
-    studio.app.until("a refusal", |cx| {
-        let inspector = window.read(cx).inspector().read(cx);
-        inspector.refused(Choice::Music).is_some()
-    });
-    let song = beside(&recording, "tone.wav");
-    ffmpeg(&["-f", "lavfi", "-i", "sine=d=1"], &song);
-    let chosen = song.clone();
-    studio.inspector(|i, _, _| {
-        i.set_chooser(Rc::new(move |_, _| Task::ready(Some(chosen.clone()))));
-    });
-    studio.update(|this, _, cx| this.fix(Fix::ChooseAnother, cx));
-    until_missing(&mut studio, 0);
-    assert_eq!(document(&mut studio).audio.music.unwrap().path, song);
-
-    for (count, what) in [(1, What::Music), (2, What::Watermark), (3, What::Wallpaper)] {
+    for (count, what) in [(1, What::Watermark), (2, What::Wallpaper)] {
         studio.key("ctrl-z");
         until_missing(&mut studio, count);
         assert_eq!(missing(&mut studio)[0], what, "one step each");

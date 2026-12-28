@@ -15,12 +15,12 @@ macro_rules! needs_gpu {
     };
 }
 
-fn select(studio: &mut Studio, items: &[Item]) {
+pub fn select(studio: &mut Studio, items: &[Item]) {
     let items = items.to_vec();
     studio.session(|s, cx| s.select(items, cx));
 }
 
-fn slide(studio: &mut Studio, knob: PickedKnob, stops: &[f32]) {
+pub fn slide(studio: &mut Studio, knob: PickedKnob, stops: &[f32]) {
     studio.app.settle();
     let track = studio.inspector(|i, _, cx| i.picked_slider(knob).read(cx).track());
     let at = |along: f32| point(track.left() + track.size.width * along, track.center().y);
@@ -35,7 +35,7 @@ fn words(studio: &mut Studio, knob: PickedKnob) -> String {
     studio.inspector(|i, _, cx| i.picked_slider(knob).read(cx).shown().to_string())
 }
 
-fn after_the_speed(studio: &mut Studio, tabs: usize) {
+pub fn after_the_speed(studio: &mut Studio, tabs: usize) {
     studio.inspector(|i, window, cx| {
         let focus = i.picked_slider(PickedKnob::SoundSpeed).focus_handle(cx);
         window.focus(&focus, cx);
@@ -131,7 +131,7 @@ fn several_selected_sounds_change_together_in_one_step() {
     studio.key("enter");
     assert!(pieces(&mut studio).iter().all(|p| p.mute));
     assert_eq!(last_step(&mut studio).as_deref(), Some("Mute 2 Sounds"));
-    after_the_speed(&mut studio, 2);
+    after_the_speed(&mut studio, 5);
     studio.key("enter");
     assert_eq!(pieces(&mut studio), []);
     assert_eq!(last_step(&mut studio).as_deref(), Some("Remove 2 Sounds"));

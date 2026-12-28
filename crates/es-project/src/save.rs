@@ -1,4 +1,5 @@
 use crate::error::{Error, Result, reading};
+use crate::music;
 use crate::transcribe::Heard;
 use es_model::studio::EditDocument;
 use es_store::edit::{EDIT, EditLock, HeldBy, LockAttempt};
@@ -51,7 +52,7 @@ impl ProjectFile {
         self.lock.as_ref().ok_or(Error::NotLocked)
     }
 
-    /// What is on disk now becomes what the next save may replace.
+    /// What is on disk now becomes what the next save may replace. Read as `open` reads it.
     pub fn reread(&mut self) -> Result<Option<EditDocument>> {
         let lock = self.lock.as_ref().ok_or(Error::NotLocked)?;
         let on_disk = lock.read().map_err(reading(EDIT))?;
@@ -61,7 +62,7 @@ impl ProjectFile {
         }
         let on_disk = on_disk.map(|f| f.document);
         self.rev = on_disk.as_ref().map(|d| d.rev);
-        Ok(on_disk)
+        Ok(on_disk.map(|doc| music::as_piece(&self.dir, doc)))
     }
 
     pub fn save_transcript(&self, heard: &Heard) -> Result<()> {

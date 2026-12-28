@@ -1,5 +1,5 @@
 use super::*;
-use es_model::studio::EditDocument;
+use es_model::studio::{EditDocument, Music, SoundFile};
 
 impl Fixture {
     fn step(&self, undo: bool, steps: u32, base_rev: Option<u64>) -> (i32, Value) {
@@ -252,6 +252,17 @@ fn a_step_may_not_bring_a_path_out_of_the_folder() {
     let f = Fixture::new();
     f.file("outside.png", "x");
     f.apply(json!([marker("a")]), false, None);
+    let file = SoundFile {
+        id: "file_1".parse().unwrap(),
+        path: "../outside.png".into(),
+        duration: es_model::studio::Ticks::from_millis(1000),
+    };
+    f.forge(|doc| doc.audio.files = vec![file]);
+    let (code, reply) = f.undo();
+    assert_eq!(code, 4, "{reply}");
+    let expected = "cannot undo: audio.files.path:";
+    assert!(message(&reply).starts_with(expected), "{reply}");
+    f.forge(|doc| doc.audio.files.clear());
     for bad in ["../outside.png", "none.png"] {
         f.forge(|doc| {
             doc.style.background = es_model::BackgroundStyle::Wallpaper { path: bad.into() }
@@ -264,9 +275,54 @@ fn a_step_may_not_bring_a_path_out_of_the_folder() {
     }
 
     fs::write(f.dir.join("in.png"), "x").unwrap();
-    f.apply(json!([{"op": "music_set", "path": "in.png"}]), false, None);
+    let sound = json!({"op": "sound_add", "path": "in.png", "duration": 1, "at": 0});
+    assert_eq!(f.apply(json!([sound]), false, None).0, 0);
     f.apply(json!([marker("b")]), false, None);
     fs::remove_file(f.dir.join("in.png")).unwrap();
     let (code, reply) = f.undo();
     assert_eq!(code, 0, "the replaced document held it: {reply}");
+}
+
+#[test]
+fn an_agent_edits_and_undoes_a_project_whose_music_was_a_setting() {
+    let f = Fixture::new();
+    f.apply(json!([marker("a")]), false, None);
+    f.apply(json!([marker("b")]), false, None);
+    fs::copy(f.dir.join("screen.mkv"), f.dir.join("song.mkv")).unwrap();
+    let LockAttempt::Taken(lock) = EditLock::take(&f.dir, HeldBy::Agent).unwrap() else {
+        panic!("free");
+    };
+    let mut history = es_project::history(&f.dir).unwrap().unwrap();
+    let music = Some(Music::new("song.mkv".into()));
+    history.current.audio.music.clone_from(&music);
+    history.undo[1].document.audio.music = music;
+    lock.write(&history.current).unwrap();
+    lock.write_history(&mut history).unwrap();
+    drop(lock);
+
+    let outline = f.describe(Detail::Summary);
+    assert!(
+        outline.contains("song.mkv\" 0-2 30% repeats quieter"),
+        "{outline}"
+    );
+    assert!(!outline.contains("| music"), "{outline}");
+    assert_eq!(f.history().1["undo"].as_array().unwrap().len(), 2);
+    let id = f.document().audio.pieces[0].id;
+    let rev = f.open().1["rev"].as_u64();
+    let quieter = json!({"op": "sound_set", "id": id, "volume": 0.1});
+    let (code, reply) = f.apply(json!([quieter]), false, rev);
+    assert_eq!(code, 0, "{reply}");
+    let volumes = |f: &Fixture| {
+        let audio = f.document().audio;
+        assert_eq!(audio.music, None);
+        audio
+            .pieces
+            .iter()
+            .map(|p| (p.id, p.volume))
+            .collect::<Vec<_>>()
+    };
+    for left in [vec![(id, 0.1)], vec![(id, 0.3)], vec![(id, 0.3)], vec![]] {
+        assert_eq!(volumes(&f), left);
+        f.undo();
+    }
 }

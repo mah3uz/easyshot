@@ -7,6 +7,11 @@ Opens, locks and saves one video project: a recording folder with its `edit.json
 document every time. `ProjectFile::save` writes only under the lock, and only over the `rev` it
 last read or wrote. The sound tracks are the document's `audio.tracks`, in file order.
 
+Music from before it was a sound piece becomes one whenever a document or its undo steps are read for
+editing, with its `rev` one higher; the file keeps the old form until the next save. Music whose file
+is gone is as long as the video until `relink` finds it. Music that cannot be a piece, because its
+file cannot be read or is too short, stays in `audio.music` and is still heard.
+
 `import` makes a new project over an outside video, `append` adds one as a single undo step and
 `relink` points a source or a sound file at a file that moved. `check_sound` measures a sound file for
 the timeline, and a video gives its first sound track. An outside video is linked by its absolute path

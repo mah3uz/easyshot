@@ -503,7 +503,7 @@ fn some_op(random: &mut Random, doc: &EditDocument) -> Value {
     let (clip, id) = (random.pick(&clips), random.pick(&sounds));
     let repeat =
         [json!("no"), json!("to_end"), json!({ "for": c })][random.from(0, 2) as usize].clone();
-    match random.from(0, 14) {
+    match random.from(0, 15) {
         0 | 1 => json!({"op": "sound_free", "clip": clip, "audio_index": 0}),
         2 => add,
         3 => json!({"op": "sound_replace", "id": id, "path": path, "duration": duration}),
@@ -515,9 +515,30 @@ fn some_op(random: &mut Random, doc: &EditDocument) -> Value {
         10 => json!({"op": "sound_remove", "id": id}),
         11 => json!({"op": "clip_sound_set", "clip": clip, "audio_index": 0, "removed": c < 2.0}),
         12 => json!({"op": "cut", "output_range": {"start": a.min(b), "end": a.max(b)}}),
+        14 => json!({"op": "sound_duplicate", "id": id}),
         13 => json!({"op": "clip_set", "id": clip, "speed_percent": percent}),
         _ => json!({"op": "sound_set", "id": id, "repeat": repeat, "fade_out": c}),
     }
+}
+
+/// What repeats a whole file is as long as the file is after another op measured it anew.
+fn follows_its_file(before: &EditDocument, after: &EditDocument, id: &str) -> bool {
+    let find = |doc: &EditDocument| {
+        let mut pieces = doc.audio.pieces.iter();
+        pieces.find(|p| p.id.to_string() == id).cloned()
+    };
+    let (Some(was), Some(is)) = (find(before), find(after)) else {
+        return false;
+    };
+    let SoundMedia::File { file } = was.media else {
+        return false;
+    };
+    let length = |doc: &EditDocument| doc.audio.file(file).map(|f| f.duration);
+    let (end, begins) = (is.end, is.begins);
+    was.repeat != Repeat::No
+        && (was.start, Some(was.end)) == (Ticks::ZERO, length(before))
+        && length(after) == Some(end)
+        && is == SoundPiece { end, begins, ..was }
 }
 
 #[test]
@@ -557,8 +578,9 @@ fn random_sound_ops_keep_the_document_sound_and_touch_only_what_they_name() {
                 assert!(!clip.sounds.iter().any(normal), "{op}");
             }
             if op["op"].as_str().unwrap().contains("sound") {
-                let changed = answer.ops[0].changed.len();
-                assert!(changed <= 2, "{op}: {:?}", answer.ops[0]);
+                let mut changed = answer.ops[0].changed.clone();
+                changed.retain(|id| !follows_its_file(&before, doc, id));
+                assert!(changed.len() <= 2, "{op}: {:?}", answer.ops[0]);
                 assert_eq!(answer.length_before, answer.length_after);
             }
         }

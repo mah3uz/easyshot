@@ -1,7 +1,5 @@
-use super::{Inspector, audio};
-use crate::playback::CACHE;
+use super::Inspector;
 use crate::strings::fl;
-use es_media::LaneError;
 use es_render::beautify::wallpaper::decode_wallpaper;
 use es_store::wallpapers;
 use gpui::{App, AppContext, Context, PathPromptOptions, SharedString, Task};
@@ -12,7 +10,6 @@ use std::rc::Rc;
 pub enum Wanted {
     Wallpaper,
     Watermark,
-    Music,
 }
 
 impl Wanted {
@@ -20,7 +17,6 @@ impl Wanted {
         match self {
             Wanted::Wallpaper => fl!("studio-choose-wallpaper"),
             Wanted::Watermark => fl!("studio-choose-watermark"),
-            Wanted::Music => fl!("studio-choose-music"),
         }
     }
 }
@@ -43,19 +39,9 @@ fn usable(path: &Path) -> Option<PathBuf> {
     decode_wallpaper(&wallpapers::read(&path)?).map(|_| path)
 }
 
-fn check(wanted: Wanted, path: &Path, cache: &Path) -> Result<PathBuf, String> {
+fn check(path: &Path) -> Result<PathBuf, String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    if wanted != Wanted::Music {
-        return usable(path).ok_or_else(|| fl!("studio-not-a-picture", name = name));
-    }
-    match audio::check_sound(path, cache) {
-        Ok(()) => std::path::absolute(path).map_err(|e| e.to_string()),
-        Err(LaneError::NoFfmpeg) => Err(fl!("studio-sound-needs", tool = "ffmpeg")),
-        Err(error) => {
-            tracing::warn!(%error, "the music was not used");
-            Err(fl!("studio-not-a-sound", name = name))
-        }
-    }
+    usable(path).ok_or_else(|| fl!("studio-not-a-picture", name = name))
 }
 
 impl Inspector {
@@ -70,19 +56,17 @@ impl Inspector {
 
     pub fn choose(&mut self, wanted: Wanted, cx: &mut Context<Self>) {
         let choosing = (self.chooser)(wanted, cx);
-        let cache = self.session.read(cx).dir().join(CACHE);
         cx.spawn(async move |this, cx| {
             let Some(path) = choosing.await else {
                 return;
             };
-            let checked = cx.background_spawn(async move { check(wanted, &path, &cache) });
+            let checked = cx.background_spawn(async move { check(&path) });
             let checked = checked.await;
             let _ = this.update(cx, |this, cx| {
                 this.refused = None;
                 match (checked, wanted) {
                     (Ok(path), Wanted::Wallpaper) => this.add_wallpaper(path, cx),
                     (Ok(path), Wanted::Watermark) => this.set_watermark(path, cx),
-                    (Ok(path), Wanted::Music) => this.set_music(path, cx),
                     (Err(why), _) => this.refused = Some((wanted, why.into())),
                 }
                 cx.notify();

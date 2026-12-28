@@ -36,8 +36,8 @@ pub use shape::{
     KindChange, NumberedChange, PointChange, RedactionChange, ShapeChange, TextChange,
 };
 pub use sound::{
-    ClipSoundSet, SoundAdd, SoundFree, SoundMove, SoundRemove, SoundReplace, SoundSet, SoundSplit,
-    SoundTrim,
+    ClipSoundSet, SoundAdd, SoundDuplicate, SoundFree, SoundMove, SoundRemove, SoundReplace,
+    SoundSet, SoundSplit, SoundTrim,
 };
 pub use wire::{Moment, OutputSpan, Ref, Span};
 
@@ -136,6 +136,7 @@ ops! {
     "sound_trim": SoundTrim,
     "sound_split": SoundSplit,
     "sound_set": SoundSet,
+    "sound_duplicate": SoundDuplicate,
     "sound_remove": SoundRemove,
     "captions_enable": CaptionsEnable,
     "caption_style": CaptionStyleSet,

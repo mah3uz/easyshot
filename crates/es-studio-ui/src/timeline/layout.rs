@@ -32,15 +32,16 @@ pub struct Cut {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Part {
-    pub frames: Range<i64>,
+    pub frames: Range<f64>,
     pub start: Ticks,
     pub speed: Speed,
 }
 
 impl From<&MappedClip> for Part {
     fn from(clip: &MappedClip) -> Part {
+        let Range { start, end } = clip.output();
         Part {
-            frames: clip.output(),
+            frames: start as f64..end as f64,
             start: clip.span.start,
             speed: clip.speed,
         }
@@ -81,7 +82,7 @@ pub fn a_frame(fps: FrameRate, speed: Speed) -> f64 {
 }
 
 fn moment(scale: &Scale, fps: FrameRate, part: &Part, x: f64) -> f64 {
-    let frames = scale.frame(x) - part.frames.start as f64;
+    let frames = scale.frame(x) - part.frames.start;
     part.start.0 as f64 + frames * a_frame(fps, part.speed)
 }
 
@@ -117,8 +118,7 @@ pub fn bars(
     later: Ticks,
     read: impl Fn(usize, Range<usize>) -> Vec<Peak>,
 ) -> Vec<Bar> {
-    let left = scale.x(part.frames.start as f64);
-    let right = scale.x(part.frames.end as f64);
+    let (left, right) = (scale.x(part.frames.start), scale.x(part.frames.end));
     let long = BAR_PITCH / scale.per_frame() * a_frame(fps, part.speed);
     let level = (0..Peaks::LEVELS)
         .rev()

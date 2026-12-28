@@ -105,7 +105,7 @@ fn a_missing_appended_source_is_only_a_warning() {
     recording.put("edit.json", &fixture("edit/v1.json"));
     let project = open(&recording.dir).unwrap();
     let doc = project.editor.document();
-    assert_eq!(doc.rev, 13);
+    assert_eq!(doc.rev, 14, "past the saved 13: its music became a piece");
     let missing = |i: usize, path: PathBuf| Warning::MissingFile {
         source: doc.sources[i].id,
         path,

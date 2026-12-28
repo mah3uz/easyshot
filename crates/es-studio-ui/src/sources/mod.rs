@@ -9,7 +9,7 @@ use crate::inspector::Inspector;
 use crate::playback::Playback;
 use crate::strings::fl;
 use crate::timeline::{Found, Incoming, Spot, Timeline};
-use crate::{Item, SaveState, State, StudioEvent, StudioSession};
+use crate::{EditError, Item, SaveState, State, StudioEvent, StudioSession};
 use es_model::PointerLevel;
 use es_model::studio::SourceId;
 use es_project::{At, Error, Keep, Project, ProjectFile, SoundFound, append, check_sound};
@@ -29,11 +29,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub enum Wanted {
     Videos,
     Sounds,
+    Music,
     Replacement,
     LostVideo,
     LostSound,
 }
 
+type UseSound =
+    Box<dyn FnOnce(&mut Timeline, &SoundFound, &mut Context<Timeline>) -> Result<(), EditError>>;
 pub type Chooser = Rc<dyn Fn(Wanted, &mut App) -> Task<Vec<PathBuf>>>;
 
 #[derive(Debug, Clone)]
@@ -70,6 +73,7 @@ fn ask_for_files(wanted: Wanted, cx: &mut App) -> Task<Vec<PathBuf>> {
     let prompt = match wanted {
         Wanted::Videos => fl!("studio-choose-videos"),
         Wanted::Sounds => fl!("studio-choose-sounds"),
+        Wanted::Music => fl!("studio-choose-music"),
         Wanted::Replacement => fl!("studio-choose-sound"),
         Wanted::LostVideo => fl!("studio-choose-lost-video"),
         Wanted::LostSound => fl!("studio-choose-lost-sound"),
@@ -242,6 +246,7 @@ impl Sources {
         match event {
             Incoming::Videos(spot) => self.choose_videos(*spot, cx),
             Incoming::Sounds => self.choose_sounds(cx),
+            Incoming::Music => self.choose_music(cx),
             Incoming::Dropped(files, spot, frame) => {
                 self.take(files.clone(), Wanted::Videos, *spot, *frame, cx);
             }
@@ -274,22 +279,33 @@ impl Sources {
         let can_be = self
             .timeline
             .update(cx, |t, cx| t.can_be_replaced(item, cx));
-        if !can_be || self.why_no_more(cx).is_some() {
+        if can_be {
+            let replace: UseSound = Box::new(move |t, sound, cx| t.replace_sound(item, sound, cx));
+            self.choose_one_sound(Wanted::Replacement, replace, cx);
+        }
+    }
+
+    pub fn choose_music(&mut self, cx: &mut Context<Self>) {
+        self.choose_one_sound(Wanted::Music, Box::new(Timeline::add_music), cx);
+    }
+
+    fn choose_one_sound(&mut self, wanted: Wanted, then: UseSound, cx: &mut Context<Self>) {
+        if self.why_no_more(cx).is_some() {
             return;
         }
-        let choosing = (self.chooser)(Wanted::Replacement, cx);
+        let choosing = (self.chooser)(wanted, cx);
         cx.spawn(async move |this, cx| {
             let file = choosing.await.into_iter().next();
             let _ = this.update(cx, |this, cx| {
                 if let Some(file) = file {
-                    this.replace(item, file, cx);
+                    this.use_sound(file, then, cx);
                 }
             });
         })
         .detach();
     }
 
-    fn replace(&mut self, item: Item, file: PathBuf, cx: &mut Context<Self>) {
+    fn use_sound(&mut self, file: PathBuf, then: UseSound, cx: &mut Context<Self>) {
         let Some(is_cancelled) = self.start(std::slice::from_ref(&file), cx) else {
             return;
         };
@@ -307,15 +323,13 @@ impl Sources {
                 this.adding = None;
                 match checked {
                     Ok(found) => {
-                        let replaced = this
-                            .timeline
-                            .update(cx, |t, cx| t.replace_sound(item, &found, cx));
-                        if let Err(error) = replaced {
-                            this.refused.push(words::not_replaced(name, &error));
+                        let used = this.timeline.update(cx, |t, cx| then(t, &found, cx));
+                        if let Err(error) = used {
+                            this.refused.push(words::not_used(name, &error));
                         }
                     }
                     Err(error) => {
-                        tracing::warn!(%error, "a sound was not replaced");
+                        tracing::warn!(%error, "a sound was not used");
                         this.refused.push(words::refusal(name, &error));
                     }
                 }

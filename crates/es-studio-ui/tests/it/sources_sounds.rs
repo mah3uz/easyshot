@@ -7,7 +7,7 @@ use crate::studio::{Studio, gpu};
 use crate::timeline::{NONE, long, seek, selected};
 use crate::timeline_marks::{at_speed, refused, undo_label};
 use crate::timeline_sounds::{document, free, on_sound, pieces, shown, tied, two_clips};
-use es_model::studio::{SoundMedia, SpedAudio, Ticks};
+use es_model::studio::{Repeat, SoundMedia, SpedAudio, Ticks};
 use es_studio::ops::{ClipSet, Op, SoundMove, SoundSet};
 use es_studio_ui::inspector::Tab;
 use es_studio_ui::sources::What;
@@ -54,13 +54,13 @@ fn replace(studio: &mut Studio, item: Item, file: &Path) {
     studio.until_added();
 }
 
-fn files(studio: &mut Studio) -> Vec<String> {
+pub fn files(studio: &mut Studio) -> Vec<String> {
     let doc = document(studio);
     let names = doc.audio.files.iter().map(|f| f.path.file_name().unwrap());
     names.map(|n| n.to_string_lossy().into_owned()).collect()
 }
 
-fn refusals(studio: &mut Studio) -> Vec<String> {
+pub fn refusals(studio: &mut Studio) -> Vec<String> {
     studio.sources(|s, _| s.refused().iter().map(ToString::to_string).collect())
 }
 
@@ -280,7 +280,7 @@ fn settings_in_the_menu_of_a_sound_open_the_panel_on_its_options() {
     studio.inspector(|i, _, cx| i.show(Tab::Cursor, cx));
     studio.update(|this, window, cx| this.toggle(Place::Inspector, window, cx));
     studio.right_click(at);
-    for _ in 0..5 {
+    for _ in 0..7 {
         studio.key("down");
     }
     studio.key("enter");
@@ -345,5 +345,34 @@ fn a_lost_sound_is_found_again_in_every_step_or_removed() {
             .all(|p| p.media == SoundMedia::File { file: id })
     );
     assert_eq!(kept.len(), 2, "one step");
+    studio.end();
+}
+
+#[test]
+fn after_a_find_every_step_repeats_all_of_a_shorter_file() {
+    needs_gpu!("after_a_find_every_step_repeats_all_of_a_shorter_file");
+    let recording = long(4);
+    let song = tone(&recording, "song.wav", 1.);
+    let mut studio = Studio::open(&recording);
+    add_sounds(&mut studio, std::slice::from_ref(&song));
+    let piece = document(&mut studio).audio.pieces[0].id;
+    let repeat = SoundSet {
+        repeat: Some(Repeat::ToEnd),
+        ..SoundSet::new(piece)
+    };
+    studio.apply([Op::from(repeat)]);
+    studio.mark("a step to undo");
+    fs::remove_file(&song).unwrap();
+    studio.sources(|s, cx| s.look(cx));
+    until_missing(&mut studio, 1);
+
+    studio.answer_with(&[tone(&recording, "short.wav", 0.5)]);
+    studio.update(|this, _, cx| this.fix(Fix::FindFile, cx));
+    until_missing(&mut studio, 0);
+    studio.key("ctrl-z");
+    let undone = document(&mut studio);
+    assert_eq!(undone.markers.len(), 0);
+    let ends = (undone.audio.files[0].duration, undone.audio.pieces[0].end);
+    assert_eq!(ends, (Ticks::from_millis(500), Ticks::from_millis(500)));
     studio.end();
 }

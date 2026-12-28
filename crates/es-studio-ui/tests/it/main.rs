@@ -26,6 +26,8 @@ mod timeline;
 mod timeline_edits;
 mod timeline_looks;
 mod timeline_marks;
+mod timeline_music;
+mod timeline_music_looks;
 mod timeline_range;
 mod timeline_sound_looks;
 mod timeline_sounds;

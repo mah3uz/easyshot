@@ -1,4 +1,3 @@
-use crate::inspector::answer_with;
 use crate::inspector_looks::{MODES, open, scroll_down, take};
 use crate::recording::Recording;
 use crate::studio::{Studio, gpu};
@@ -7,7 +6,7 @@ use es_studio::ops::{
     AudioSet, ClipAdd, DenoiseSet, LoudnessSet, OffsetChange, SourceAdd, SourceOffset, Span,
     ZoomAdd,
 };
-use es_studio_ui::inspector::{Knob, Tab, Wanted};
+use es_studio_ui::inspector::{Knob, Tab};
 use gpui::{Focusable, point};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -88,12 +87,10 @@ fn show(studio: &mut Studio, tab: Tab) {
 }
 
 fn choose_music(studio: &mut Studio, path: &Path) {
-    answer_with(studio, path);
-    studio.inspector(|i, _, cx| i.choose(Wanted::Music, cx));
-    for _ in 0..5 {
-        std::thread::sleep(Duration::from_millis(200));
-        studio.pass(Duration::from_secs(1));
-    }
+    studio.answer_with(&[path.to_path_buf()]);
+    studio.sources(|s, cx| s.choose_music(cx));
+    studio.until_added();
+    studio.session(|s, cx| s.select([], cx));
 }
 
 fn song(recording: &Recording) -> PathBuf {

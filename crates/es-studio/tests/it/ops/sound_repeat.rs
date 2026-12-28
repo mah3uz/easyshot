@@ -3,7 +3,7 @@ use super::sound_cases::with_song;
 use crate::random::Random;
 use es_model::studio::*;
 use es_studio::ops::{Batch, Editor, SoundSplit};
-use es_studio::{FreeSound, Heard, TimeMap, length_in_video, sound_plan};
+use es_studio::{FreeSound, Heard, TimeMap, length_in_video, set_duration, sound_plan};
 use serde_json::{Value, json};
 
 /// The song plays 1 s to 7 s of its 9 s from 2 s on; the video is 24 s long.
@@ -257,4 +257,104 @@ fn fades_have_the_room_of_all_the_rounds() {
     ]);
     apply(&mut editor, ops).expect("a video shorter than the fades is no error");
     assert_eq!(song(&editor).fade_out, ms(2000));
+}
+
+#[test]
+fn a_duplicate_is_the_same_sound_with_all_its_settings_right_after_the_first() {
+    let settings = set(
+        json!({"volume": 0.4, "mute": true, "speed_percent": 150, "fade_in": 1,
+        "fade_out": 0.5, "ducking": {"ratio": 4}}),
+    );
+    let duplicate = op("sound_duplicate", json!({}));
+    let follows = |editor: &mut Editor| {
+        let was = editor.document().audio.clone();
+        apply(editor, json!([duplicate])).unwrap();
+        let is = &editor.document().audio;
+        let first = &was.pieces[0];
+        let copy = is.pieces.last().unwrap();
+        let same = SoundPiece {
+            id: copy.id,
+            at: first.at + length_in_video(editor.document(), first),
+            ..first.clone()
+        };
+        assert_ne!(copy.id, first.id);
+        assert_eq!(copy, &same);
+        assert_eq!(is.pieces[..is.pieces.len() - 1], was.pieces);
+        assert_eq!(is.files, was.files);
+    };
+    let mut editor = with_song();
+    apply(&mut editor, json!([settings])).unwrap();
+    follows(&mut editor);
+
+    let mut editor = repeating(&json!({"for": 9.5}));
+    apply(&mut editor, json!([settings, trim(json!({"start": 3}))])).unwrap();
+    assert!(song(&editor).begins.is_some());
+    follows(&mut editor);
+
+    let mut doc = with_song().document().clone();
+    doc.audio.pieces[0].media = SoundMedia::Track {
+        source: doc.sources[0].id,
+        audio_index: 0,
+    };
+    doc.audio.files.clear();
+    follows(&mut Editor::new(doc).unwrap());
+}
+
+#[test]
+fn a_sound_that_goes_to_the_end_is_not_duplicated_until_it_is_ended() {
+    let mut editor = repeating(&json!("to_end"));
+    let duplicate = op("sound_duplicate", json!({}));
+    assert_eq!(
+        apply(&mut editor, json!([duplicate])).unwrap_err(),
+        "ops[0].id: sound_14 goes on to the end of the video, with no room after it; \
+         end it first: give sound_trim an end"
+    );
+    apply(&mut editor, json!([trim(json!({"end": 10})), duplicate])).unwrap();
+    assert_eq!(editor.document().audio.pieces[1].at, ms(10_000));
+}
+
+#[test]
+fn a_file_of_another_length_is_repeated_whole_only_by_what_repeated_it_whole() {
+    let mut doc = with_song().document().clone();
+    let ids = &mut doc.next_id;
+    let file = doc.audio.files[0].id;
+    let mut piece = |start, end, begins, repeat| SoundPiece {
+        begins,
+        repeat,
+        ..SoundPiece::new(
+            ids.mint(),
+            SoundMedia::File { file },
+            ms(start),
+            ms(end),
+            ms(0),
+        )
+    };
+    let whole = piece(0, 9000, Some(ms(7500)), Repeat::ToEnd);
+    let again = piece(0, 9000, Some(ms(8000)), Repeat::For(ms(20_000)));
+    let once = piece(0, 9000, None, Repeat::No);
+    let part = piece(1000, 9000, None, Repeat::ToEnd);
+    let all = [whole, again, once, part];
+    doc.audio.pieces = all.to_vec();
+    set_duration(&mut doc.audio, file, ms(4000));
+    let is = doc.audio.pieces.iter().map(|p| (p.start, p.end, p.begins));
+    let want = [
+        (ms(0), ms(4000), Some(ms(3500))),
+        (ms(0), ms(4000), None),
+        (ms(0), ms(9000), None),
+        (ms(1000), ms(9000), None),
+    ];
+    assert_eq!(is.collect::<Vec<_>>(), want);
+
+    let mut editor = Editor::new(EditDocument {
+        audio: Audio {
+            pieces: vec![all[0].clone()],
+            files: with_song().document().audio.files.clone(),
+            ..doc.audio.clone()
+        },
+        ..doc
+    })
+    .unwrap();
+    let add = json!({"op": "sound_add", "path": "song.ogg", "duration": 4, "at": 0});
+    apply(&mut editor, json!([add])).expect("the first sound follows its file");
+    assert_eq!(song(&editor).end, ms(4000));
 }

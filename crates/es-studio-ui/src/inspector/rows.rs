@@ -23,6 +23,32 @@ pub(super) fn refused(why: SharedString, t: &Tokens) -> AnyElement {
         .into_any_element()
 }
 
+pub(super) fn file_name(
+    id: impl Into<ElementId>,
+    icon: IconName,
+    file: &Path,
+    t: &Tokens,
+) -> AnyElement {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    div()
+        .id(id.into())
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .gap(px(6.))
+        .typeset(t.type_scale.footer)
+        .tip(file.display().to_string())
+        .child(
+            Icon::new(icon)
+                .size(px(14.))
+                .flex_none()
+                .text_color(t.text_secondary),
+        )
+        .child(div().min_w_0().truncate().child(name.into_owned()))
+        .into_any_element()
+}
+
 impl Inspector {
     pub(super) fn slider_row(&self, knob: Knob) -> AnyElement {
         self.slider(knob).clone().into_any_element()
@@ -45,10 +71,7 @@ impl Inspector {
         let add = EditorButton::new(("file-add", wanted as usize))
             .kind(ButtonKind::Bordered)
             .icon(IconName::Plus)
-            .label(match wanted {
-                Wanted::Music => fl!("studio-music-add"),
-                Wanted::Wallpaper | Wanted::Watermark => fl!("studio-watermark-add"),
-            })
+            .label(fl!("studio-watermark-add"))
             .disabled(!self.can_edit(cx))
             .on_click(cx.listener(move |this, _, _, cx| this.choose(wanted, cx)));
         div().flex().child(add).into_any_element()
@@ -62,30 +85,8 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let can_edit = self.can_edit(cx);
-        let name = file.file_name().unwrap_or_default();
-        let name = name.to_string_lossy().into_owned();
-        let (icon, removal) = match wanted {
-            Wanted::Music => (IconName::Music, fl!("studio-step-no-music")),
-            Wanted::Wallpaper | Wanted::Watermark => {
-                (IconName::Image, fl!("studio-step-no-watermark"))
-            }
-        };
-        let shown = div()
-            .id(("file", wanted as usize))
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .items_center()
-            .gap(px(6.))
-            .typeset(t.type_scale.footer)
-            .tip(file.display().to_string())
-            .child(
-                Icon::new(icon)
-                    .size(px(14.))
-                    .flex_none()
-                    .text_color(t.text_secondary),
-            )
-            .child(div().min_w_0().truncate().child(name));
+        let removal = fl!("studio-step-no-watermark");
+        let shown = file_name(("file", wanted as usize), IconName::Image, file, t);
         let change = EditorButton::new(("file-change", wanted as usize))
             .kind(ButtonKind::Bordered)
             .height(px(28.))
@@ -96,10 +97,7 @@ impl Inspector {
         let remove = IconButton::new(("file-remove", wanted as usize), IconName::Trash, removal)
             .size(px(28.), px(14.))
             .disabled(!can_edit)
-            .on_click(cx.listener(move |this, _, _, cx| match wanted {
-                Wanted::Music => this.remove_music(cx),
-                Wanted::Wallpaper | Wanted::Watermark => this.remove_watermark(cx),
-            }));
+            .on_click(cx.listener(|this, _, _, cx| this.remove_watermark(cx)));
         div()
             .flex()
             .items_center()

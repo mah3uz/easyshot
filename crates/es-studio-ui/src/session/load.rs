@@ -171,6 +171,7 @@ mod tests {
         let saved = EditDocument {
             rev: document.rev + 1,
             markers: Vec::new(),
+            audio: Default::default(),
             ..document.clone()
         };
         assert_ne!(saved.markers, document.markers);

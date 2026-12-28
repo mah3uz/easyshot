@@ -1,5 +1,6 @@
 use crate::error::{Error, Result, reading};
 use crate::import::{Keep, Video};
+use crate::music;
 use crate::open::Project;
 use crate::save::ProjectFile;
 use crate::sound_files;
@@ -183,6 +184,7 @@ pub fn relink(dir: &Path, by: HeldBy, lost: impl Into<Lost>, new_path: &Path) ->
     let mut doc = saved(dir)?;
     let mut file = ProjectFile::new(dir, Some(doc.rev));
     file.lock(by)?;
+    doc = music::as_piece(dir, doc);
     match lost.into() {
         Lost::Source(id) => relink_source(&mut doc, dir, id, new_path)?,
         Lost::Sound(id) => sound_files::relink(&mut doc, dir, id, new_path)?,

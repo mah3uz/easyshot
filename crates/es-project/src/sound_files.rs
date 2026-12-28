@@ -2,6 +2,7 @@ use crate::error::{Error, Result};
 use crate::import::{absolute, link};
 use crate::sound::{not_run, tool, unreadable};
 use es_model::studio::{EditDocument, MIN_CLIP, SoundFileId, SoundMedia, Ticks};
+use es_studio::set_duration;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,7 +24,7 @@ pub fn check_sound(project: &Path, file: &Path) -> Result<SoundFound> {
 }
 
 /// From the packets of the first track: what a file says about its own length can be a guess.
-fn duration(file: &Path) -> Result<Ticks> {
+pub(crate) fn duration(file: &Path) -> Result<Ticks> {
     let name = "ffprobe";
     let entries = "format=start_time:packet=pts_time,duration_time";
     let out = tool(name, file)
@@ -59,6 +60,10 @@ pub(crate) fn relink(
     file: &Path,
 ) -> Result<()> {
     let found = check_sound(dir, file)?;
+    let target = doc.audio.files.iter_mut().find(|f| f.id == id);
+    let target = target.ok_or(Error::NoSuchSoundFile(id))?;
+    target.path = found.path;
+    set_duration(&mut doc.audio, id, found.duration);
     let pieces = doc.audio.pieces.iter();
     let played = pieces.filter(|p| p.media == SoundMedia::File { file: id });
     let needed = played.map(|p| p.end).max().unwrap_or_default();
@@ -68,8 +73,5 @@ pub(crate) fn relink(
             found: found.duration,
         });
     }
-    let target = doc.audio.files.iter_mut().find(|f| f.id == id);
-    let target = target.ok_or(Error::NoSuchSoundFile(id))?;
-    (target.path, target.duration) = (found.path, found.duration);
     Ok(())
 }

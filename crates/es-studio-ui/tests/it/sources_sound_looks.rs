@@ -12,7 +12,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-fn wave(recording: &Recording, name: &str, seconds: f64) -> PathBuf {
+pub fn wave(recording: &Recording, name: &str, seconds: f64) -> PathBuf {
     let path = beside(recording, name);
     let sound = format!("sine=f=220:d={seconds},volume='0.3+0.7*abs(sin(t*3))':eval=frame");
     ffmpeg(&["-f", "lavfi", "-i", &sound], &path);
@@ -29,7 +29,7 @@ fn take(studio: &mut Studio, name: &str) {
     studio.app.screenshot(&format!("sounds-{name}"));
 }
 
-fn away(studio: &mut Studio) {
+pub fn away(studio: &mut Studio) {
     studio.move_to(point(px(700.), px(300.)), false);
 }
 

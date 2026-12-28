@@ -2,6 +2,7 @@
 
 mod find;
 mod import;
+mod music;
 mod open;
 mod recording;
 mod save;

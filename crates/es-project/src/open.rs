@@ -1,5 +1,6 @@
 use crate::error::{Error, Result, first, reading};
 use crate::first;
+use crate::music;
 use crate::save::ProjectFile;
 use es_model::studio::{EditDocument, Look, SourceId, VideoStyle};
 use es_model::{BackgroundStyle, PointerLevel, RecordingCapture};
@@ -78,7 +79,8 @@ pub fn open_with_look(dir: &Path, look: &Look) -> Result<Project> {
             }
             let warnings = missing_files(dir, &file.document)?;
             let rev = file.document.rev;
-            let editor = Editor::new(file.document).map_err(|e| Error::Damaged {
+            let document = music::as_piece(dir, file.document);
+            let editor = Editor::new(document).map_err(|e| Error::Damaged {
                 file: EDIT,
                 problem: first(&e),
             })?;

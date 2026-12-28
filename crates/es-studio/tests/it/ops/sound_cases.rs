@@ -91,6 +91,13 @@ pub fn sound_cases() -> Vec<Case> {
             "ops[0].fade_out: 7.000 s is out of reach; use a time from 0.000 s to 6.000 s",
         ),
         on_song(
+            json!({"op": "sound_duplicate", "id": "sound_14", "as": "again"}),
+            json!({"added": ["sound_15"], "output": output(8.0, 14.0)}),
+            ("/audio/pieces/1/at", 720_000.into()),
+            json!({"op": "sound_duplicate", "id": "sound_1"}),
+            "ops[0].id: there is no sound \"sound_1\"; use one of sound_14",
+        ),
+        on_song(
             json!({"op": "sound_remove", "id": "sound_14"}),
             json!({"removed": ["file_13", "sound_14"]}),
             ("/audio/tracks/0/audio_index", 0.into()),

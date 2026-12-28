@@ -24,6 +24,7 @@ pub enum Grip {
 pub struct Held {
     pub from: Range<i64>,
     pub grip: Grip,
+    keeps_its_end: bool,
     room: Range<i64>,
     least: i64,
 }
@@ -35,6 +36,15 @@ impl Held {
             least: least.min(from.end - from.start),
             from,
             grip,
+            keeps_its_end: false,
+        }
+    }
+
+    /// For a piece that goes on to a fixed place however late it starts.
+    pub fn with_its_end_kept(self) -> Held {
+        Held {
+            keeps_its_end: true,
+            ..self
         }
     }
 
@@ -42,14 +52,14 @@ impl Held {
         let Range { start, end } = self.from;
         let (most, room) = (end - start, &self.room);
         let (wanted, first, last) = match self.grip {
-            Grip::Body => (start + by, room.start, room.end - most),
-            Grip::Edge(Edge::Start) => (start + by, room.start, end - self.least),
+            Grip::Body if !self.keeps_its_end => (start + by, room.start, room.end - most),
+            Grip::Body | Grip::Edge(Edge::Start) => (start + by, room.start, end - self.least),
             Grip::Edge(Edge::End) => (end + by, start + self.least, room.end),
         };
         let at = wanted.clamp(first, last);
         let frames = match self.grip {
-            Grip::Body => at..at + most,
-            Grip::Edge(Edge::Start) => at..end,
+            Grip::Body if !self.keeps_its_end => at..at + most,
+            Grip::Body | Grip::Edge(Edge::Start) => at..end,
             Grip::Edge(Edge::End) => start..at,
         };
         (frames, at != wanted)
@@ -92,8 +102,8 @@ impl Dragging {
         let from = self.held.edge(&self.held.from);
         let x = x - self.grab;
         let other = match self.held.grip {
-            Grip::Body => Some(end),
-            Grip::Edge(_) => None,
+            Grip::Body if !self.held.keeps_its_end => Some(end),
+            _ => None,
         };
         let targets = || self.targets.iter().copied().filter(|_| is_snapping);
         let near = |edge: i64, x: f64| {
@@ -208,6 +218,9 @@ mod tests {
         assert_eq!(bar.moved(-60), (40..100, false), "touching is allowed");
         assert_eq!(bar.moved(-61), (40..100, true));
         assert_eq!(bar.moved(999), (140..200, true));
+        let to_the_end = bar.with_its_end_kept();
+        assert_eq!(to_the_end.moved(-30), (70..160, false));
+        assert_eq!(to_the_end.moved(999), (145..160, true));
     }
 
     #[test]

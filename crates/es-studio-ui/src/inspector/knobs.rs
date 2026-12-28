@@ -1,9 +1,6 @@
 use crate::strings::fl;
-use es_model::studio::{EditDocument, Music, SoundTrack, Ticks, Watermark, ZoomCue};
-use es_studio::ops::{
-    CursorSet, DuckingChange, KeysSet, LoudnessSet, MusicSet, Op, StyleSet, WatermarkSet,
-    ZoomApplyAll,
-};
+use es_model::studio::{EditDocument, Ticks, Watermark, ZoomCue};
+use es_studio::ops::{CursorSet, KeysSet, LoudnessSet, Op, StyleSet, WatermarkSet, ZoomApplyAll};
 use es_ui::components::ValueFormat;
 use std::ops::RangeInclusive;
 
@@ -21,12 +18,10 @@ pub enum Knob {
     KeysSize,
     ZoomAmount,
     Loudness,
-    MusicVolume,
-    Ducking,
 }
 
 impl Knob {
-    pub const ALL: [Knob; 14] = [
+    pub const ALL: [Knob; 12] = [
         Knob::Padding,
         Knob::Corners,
         Knob::Shadow,
@@ -39,8 +34,6 @@ impl Knob {
         Knob::KeysSize,
         Knob::ZoomAmount,
         Knob::Loudness,
-        Knob::MusicVolume,
-        Knob::Ducking,
     ];
 
     pub(super) fn label(self) -> String {
@@ -55,8 +48,6 @@ impl Knob {
             Knob::Shrink => fl!("studio-look-shrink"),
             Knob::ZoomAmount => fl!("studio-zoom-amount"),
             Knob::Loudness => fl!("studio-loudness-target"),
-            Knob::MusicVolume => fl!("studio-sound-volume"),
-            Knob::Ducking => fl!("studio-music-how-much"),
         }
     }
 
@@ -74,8 +65,6 @@ impl Knob {
             Knob::KeysSize => fl!("studio-step-keys-size"),
             Knob::ZoomAmount => fl!("studio-step-zoom-amount"),
             Knob::Loudness => fl!("studio-step-loudness-target"),
-            Knob::MusicVolume => fl!("studio-step-music-volume"),
-            Knob::Ducking => fl!("studio-step-music-quieter"),
         }
     }
 
@@ -90,8 +79,6 @@ impl Knob {
             Knob::Shrink => 0.0..=0.9,
             Knob::ZoomAmount => 1.0..=ZoomCue::MAX_SCALE,
             Knob::Loudness => -24.0..=-14.0,
-            Knob::MusicVolume => 0.0..=SoundTrack::MAX_VOLUME,
-            Knob::Ducking => 0.0..=0.95,
         }
     }
 
@@ -113,10 +100,6 @@ impl Knob {
             let none = || Watermark::new(Default::default());
             read(&style.watermark.clone().unwrap_or_else(none))
         };
-        let music = |read: fn(&Music) -> f64| {
-            let none = || Music::new(Default::default());
-            read(&audio.music.clone().unwrap_or_else(none))
-        };
         match self {
             Knob::Padding => style.padding,
             Knob::Corners => style.corner_radius,
@@ -133,8 +116,6 @@ impl Knob {
                 first.map_or(ZoomCue::DEFAULT_SCALE, |cue| cue.scale)
             }
             Knob::Loudness => audio.loudness.target_lufs,
-            Knob::MusicVolume => music(|m| m.volume),
-            Knob::Ducking => music(|m| 1.0 - 1.0 / m.ducking.ratio),
         }
     }
 
@@ -203,19 +184,6 @@ impl Knob {
             Knob::Loudness => LoudnessSet {
                 target_lufs: value.map(f64::round),
                 ..LoudnessSet::default()
-            }
-            .into(),
-            Knob::MusicVolume => MusicSet {
-                volume: value,
-                ..MusicSet::default()
-            }
-            .into(),
-            Knob::Ducking => MusicSet {
-                ducking: Some(DuckingChange {
-                    ratio: value.map(|taken| 1.0 / (1.0 - taken)),
-                    ..DuckingChange::default()
-                }),
-                ..MusicSet::default()
             }
             .into(),
         }

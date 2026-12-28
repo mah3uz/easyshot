@@ -259,8 +259,8 @@ fn a_path_in_an_op_stays_in_the_project_or_names_a_real_file() {
             "ops[0].preset.look.style.background.path:",
         ),
         (
-            json!({"op": "music_set", "path": "link.png"}),
-            "ops[0].path:",
+            json!({"op": "music_set", "path": "inside.png"}),
+            "ops[0].op: music is one of the sounds now: add it with sound_add",
         ),
         (
             json!({"op": "style_set", "background": {"wallpaper": {"path": "link.png"}}}),
