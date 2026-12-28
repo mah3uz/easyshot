@@ -35,18 +35,19 @@ as long as the longest of the video and its sounds.
 follows the session and never the playback, so playing redraws none of it; it uses the playback only to go
 to the next zoom, and to make the sound once a drag has ended. A slider's drag, or a run of arrow keys on it, is one undo
 step, which any press of the mouse ends; every other choice is a step of its own. A chosen image or
-music file is linked by its full path, not copied into the project. When zooms are selected on the
-timeline it goes to the Zoom tab, with their options at its top.
+music file is linked by its full path, not copied into the project. When zooms or sounds are selected
+on the timeline it goes to their tab, with their options at its top. `picked` holds those options and
+the sliders that say Mixed when the selected pieces differ.
 
 `Pin` is the handle over the picture for a selected zoom that stays on one place. Where the handle is
 comes from the plan of the document that the player was given, so it fits the picture that is shown.
 While the place is dragged or moved with the arrow keys, `Playback` gives the player a copy of the
 document without zooms and with Fit, which shows all of each clip.
 
-`Sources` is the files the video is made of. Videos that are chosen or dropped are read off the UI
-thread into a copy of the document, and all that can be used come into the real one as one undo step;
-they are linked, not copied. The timeline says where they go. `Sources` also looks for files that are
-gone, when the project opens, when the window becomes active and when an edit names another file, and
+`Sources` is the files the video is made of. Videos and sounds that are chosen or dropped are read off
+the UI thread into a copy of the document, and all that can be used come into the real one as one undo
+step; they are linked, not copied. The timeline says where they go: videos between clips, sounds at the
+playhead or where they are dropped. `Sources` also looks for videos and sounds that are gone, when the project opens, when the window becomes active and when an edit names another file, and
 puts a found file in place of a lost one in every undo step. Whoever borrows the project file from the
 session with `lend` gives it back; nothing is saved meanwhile.
 

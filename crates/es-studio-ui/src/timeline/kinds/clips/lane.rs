@@ -1,9 +1,9 @@
-use super::look::{Placed, badges, gone, speed_label, strip};
+use super::look::{Placed, badges, speed_label, strip};
 use crate::Item;
 use crate::strings::fl;
 use crate::timeline::lanes::{Lanes, View};
 use crate::timeline::layout;
-use crate::timeline::piece::look::{self, Lane, Look, RADIUS, drawn, radius};
+use crate::timeline::piece::look::{self, Lane, Look, RADIUS, drawn, gone, radius};
 use crate::timeline::rows::Row;
 use crate::timeline::scale::Scale;
 use crate::window::clock;

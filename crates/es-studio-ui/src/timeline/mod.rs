@@ -2,7 +2,7 @@ mod edit;
 mod flags;
 mod gesture;
 mod incoming;
-mod kinds;
+pub(crate) mod kinds;
 mod lanes;
 mod layout;
 mod marks;
@@ -17,6 +17,7 @@ mod scale;
 mod slide;
 
 pub use edit::Tool;
+pub(crate) use incoming::look_like_sounds;
 pub use incoming::{Found, Incoming, Spot};
 pub use lanes::Drawn;
 pub(crate) use media::later;
@@ -26,8 +27,9 @@ pub use zooms::Zoomed;
 
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
-use crate::{Changes, State, StudioEvent, StudioSession};
-use es_model::studio::{ClipId, MarkerId, SourceId};
+use crate::{Changes, Item, State, StudioEvent, StudioSession};
+use es_model::studio::{ClipId, MarkerId};
+use es_project::Lost;
 use es_studio::TimeMap;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::Tip;
@@ -35,12 +37,13 @@ use es_ui::theme::tokens;
 use es_ui::tokens::{Tokens, Typeset};
 use gesture::Gesture;
 use gpui::{
-    AppContext, Bounds, Context, CursorStyle, Entity, ExternalPaths, FocusHandle,
+    AppContext, Bounds, Context, CursorStyle, Entity, EventEmitter, ExternalPaths, FocusHandle,
     InteractiveElement, IntoElement, Modifiers, MouseMoveEvent, ParentElement, Pixels, Point,
     Render, ScrollEvent, SharedString, StatefulInteractiveElement, StyleRefinement, Styled,
     Subscription, Task, Window, canvas, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::Icon;
+use incoming::Arriving;
 use kinds::{PieceKind, clips, sounds, zooms};
 use lanes::Lanes;
 use marks::Naming;
@@ -51,6 +54,10 @@ pub(crate) use rows::{Kind, rows};
 use rows::{RULER, Row, TICKS};
 use scale::Scale;
 use std::collections::HashSet;
+
+pub struct SettingsWanted;
+
+impl EventEmitter<SettingsWanted> for Timeline {}
 
 const NAMES: Pixels = px(124.);
 const LINE: Pixels = px(40.);
@@ -90,9 +97,9 @@ pub struct Timeline {
     naming: Option<Naming>,
     refused: Option<SharedString>,
     forgetting: Option<Task<()>>,
-    missing: HashSet<SourceId>,
+    missing: HashSet<Lost>,
     why_no_more: Option<SharedString>,
-    arriving: Option<usize>,
+    arriving: Option<Arriving>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -274,6 +281,21 @@ impl Timeline {
         let room = f64::from(self.room.size.height) - RULER;
         let hidden = (rows::whole_height(rows) - room).max(0.);
         self.down.clamp(0., hidden)
+    }
+
+    fn bring_row_of(&mut self, item: Item, cx: &gpui::App) {
+        let kind = match PieceKind::of(item) {
+            Some(PieceKind::Clips) => Some(Kind::Clips),
+            Some(PieceKind::Zooms) => Some(Kind::Zooms),
+            Some(PieceKind::Sounds) => self.sound(item).map(|s| s.row),
+            None => None,
+        };
+        let rows = self.rows(cx);
+        if let Some(row) = rows.iter().find(|row| Some(row.kind) == kind) {
+            let room = f64::from(self.room.size.height) - RULER;
+            let least = row.top + row.height - room;
+            self.down = self.down(&rows).max(least).min(row.top);
+        }
     }
 
     fn anchor(&self) -> f64 {

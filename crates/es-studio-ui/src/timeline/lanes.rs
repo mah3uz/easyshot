@@ -9,6 +9,7 @@ use super::{flags, layout, ruler};
 use crate::Item;
 use es_model::Swatch;
 use es_model::studio::{ClipId, EditDocument, SourceId};
+use es_project::Lost;
 use es_studio::TimeMap;
 use es_ui::theme::tokens;
 use es_ui::tokens::Tokens;
@@ -155,8 +156,8 @@ impl Lanes {
         cx.notify();
     }
 
-    pub fn open_again(&mut self, sources: &HashSet<SourceId>, cx: &mut Context<Self>) {
-        let ending = self.media.forget(&self.document, sources);
+    pub fn open_again(&mut self, files: &HashSet<Lost>, cx: &mut Context<Self>) {
+        let ending = self.media.forget(&self.document, files);
         cx.background_spawn(async move { drop(ending) }).detach();
         self.media.open(&self.document.clone(), cx);
     }

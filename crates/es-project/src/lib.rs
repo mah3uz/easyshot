@@ -7,6 +7,7 @@ mod open;
 mod records;
 mod save;
 mod sound;
+mod sound_files;
 mod sources;
 mod transcribe;
 
@@ -18,5 +19,6 @@ pub use import::{Keep, import};
 pub use open::{Project, Warning, open, open_with_default_look, open_with_look};
 pub use records::records;
 pub use save::ProjectFile;
-pub use sources::{Appended, At, append, relink, sources_of};
+pub use sound_files::{SoundFound, check_sound};
+pub use sources::{Appended, At, Lost, append, relink, sources_of};
 pub use transcribe::{Cancel, Heard, Options, Worker, hear, transcribe, transcript};

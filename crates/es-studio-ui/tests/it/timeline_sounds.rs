@@ -19,15 +19,15 @@ macro_rules! needs_gpu {
     };
 }
 
-fn document(studio: &mut Studio) -> EditDocument {
+pub fn document(studio: &mut Studio) -> EditDocument {
     studio.session(|s, _| (**s.document().unwrap()).clone())
 }
 
-fn pieces(studio: &mut Studio) -> Vec<SoundPiece> {
+pub fn pieces(studio: &mut Studio) -> Vec<SoundPiece> {
     document(studio).audio.pieces
 }
 
-fn shown(studio: &mut Studio) -> Vec<(bool, Range<i64>)> {
+pub fn shown(studio: &mut Studio) -> Vec<(bool, Range<i64>)> {
     studio.timeline(|t, _| {
         let sounds = t.sounds().iter();
         sounds.map(|s| (s.is_tied(), s.frames.clone())).collect()
@@ -55,7 +55,7 @@ pub fn drag(studio: &mut Studio, item: Item, inside: f32, from: i64, to: i64) {
     studio.release(to);
 }
 
-fn two_clips() -> (Recording, Studio) {
+pub fn two_clips() -> (Recording, Studio) {
     let recording = long(8);
     let mut studio = Studio::open(&recording);
     studio.apply([split(120, 30)]);

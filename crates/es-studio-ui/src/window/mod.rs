@@ -21,7 +21,7 @@ use crate::keys::{CONTEXT, Command, Run};
 use crate::playback::{Playback, PlaybackEvent};
 use crate::sources::Sources;
 use crate::strings::fl;
-use crate::timeline::Timeline;
+use crate::timeline::{SettingsWanted, Timeline};
 use crate::{StudioEvent, StudioSession};
 use close::Asking;
 use es_engine::player::Output;
@@ -135,6 +135,16 @@ impl StudioWindow {
                 }
             }),
             cx.observe(&sources, |_, _, cx| cx.notify()),
+            cx.subscribe_in(
+                &timeline,
+                window,
+                |this, _, _: &SettingsWanted, window, cx| {
+                    if !this.is_open(Place::Inspector) {
+                        this.toggle(Place::Inspector, window, cx);
+                    }
+                    this.inspector_view.update(cx, |i, cx| i.show_picked(cx));
+                },
+            ),
             cx.on_focus_lost(window, |this, window, cx| {
                 // The panel and its share popover have the focus a frame before they are drawn.
                 let export = this.export.read(cx);

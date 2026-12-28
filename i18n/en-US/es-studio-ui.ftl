@@ -173,11 +173,18 @@ studio-sound-a11y = { $name }, starts at { $start }, { $length } long
 studio-sound-free-a11y = apart from its clip
 studio-sound-muted-a11y = muted
 studio-sound-past-a11y = not heard past the end of the video
+studio-sound-fade-in-a11y = fades in for { $seconds } seconds
+studio-sound-fade-out-a11y = fades out for { $seconds } seconds
 studio-sound-silenced = This sound is muted because its clip is sped up. Unmute it first.
 studio-sound-split-outside = The selected sound doesn't play here.
 studio-sound-split-too-short = Too close to the end of the sound. A sound is at least { $seconds } seconds long.
 studio-step-sound-trim = Trim Sound
 studio-step-sound-split = Split Sound
+studio-sound-replace = Replace…
+studio-step-sound-replace = Replace Sound
+studio-menu-duplicate = Duplicate
+studio-step-sound-duplicate = Duplicate Sound
+studio-menu-settings = Settings
 studio-step-sound-restore = Restore Sound
 studio-step-sound-mute = { $sounds ->
     [one] Mute
@@ -192,9 +199,12 @@ studio-step-sound-remove = { $sounds ->
    *[other] Remove { $sounds } Sounds
 }
 
-## Adding videos
-studio-add-video = Add Video
-studio-add-video-help = Add video files to this video
+## Adding videos, sounds and zooms
+studio-add = Add
+studio-add-help = Add a video, a sound or a zoom
+studio-add-video = Video
+studio-add-sound = Sound…
+studio-add-zoom = Zoom
 studio-add-at-end = At the End…
 studio-add-at-playhead = At the Playhead…
 studio-choose-videos = Choose Videos to Add
@@ -202,16 +212,26 @@ studio-step-add = { $videos ->
     [one] Add Video
    *[other] Add { $videos } Videos
 }
+studio-choose-sounds = Choose Sounds to Add
+studio-choose-sound = Choose a Sound
+studio-step-add-sounds = { $sounds ->
+    [one] Add Sound
+   *[other] Add { $sounds } Sounds
+}
+studio-step-add-files = Add { $files } Files
 studio-adding = Adding { $name }
-studio-adding-count = { $number } of { $videos }
-studio-adding-cancel = Stop adding videos
+studio-adding-count = { $number } of { $files }
+studio-adding-cancel = Stop adding files
 studio-adding-wait = Wait until the last files are in.
-studio-adding-needs = Install { $tool } to add videos.
+studio-adding-needs = Install { $tool } to add files.
 studio-drop-at-end = Add to the end
-studio-not-added = The videos could not be added: { $reason }.
-studio-not-a-file = { $name } is a folder, not a video.
+studio-drop-at-playhead = Add at the playhead
+studio-not-added = The files could not be added: { $reason }.
+studio-not-a-file = { $name } is a folder, not a file.
 studio-not-a-video = { $name } is not a video.
 studio-no-picture = { $name } has sound only, no picture.
+studio-silent = { $name } has no sound in it.
+studio-sound-too-short = { $name } is too short. A sound is at least { $seconds } seconds long.
 studio-gif = { $name } is a GIF, which can't be edited.
 studio-in-project = { $name } belongs to another recording. Copy it out of that folder first.
 studio-not-used = { $name } can't be used: { $reason }.
@@ -220,6 +240,7 @@ studio-not-used = { $name } can't be used: { $reason }.
 studio-clip-missing = Missing
 studio-clip-missing-a11y = { $clip }, its file is missing
 studio-missing-source = { $name } is missing. Its part of the video is black, and an export stops there.
+studio-missing-sound = The sound { $name } is missing. The video has no sound and can't be exported without it.
 studio-missing-wallpaper = The background image { $name } is missing, so a plain gradient takes its place.
 studio-missing-watermark = The watermark image { $name } is missing. The video can't be shown or exported without it.
 studio-missing-music = The music { $name } is missing. The video has no sound and can't be exported without it.
@@ -231,6 +252,7 @@ studio-find-file = Find File…
 studio-choose-another = Choose Another…
 studio-remove = Remove
 studio-choose-lost-video = Find the Missing Video
+studio-choose-lost-sound = Find the Missing Sound
 studio-misfit-shorter = { $name } doesn't fit: it is { $found } seconds long, and this video uses { $needed } seconds of it.
 studio-misfit-shape = { $name } doesn't fit: it is { $width } × { $height }, which is another shape.
 studio-misfit-tracks = { $name } doesn't fit: this video uses { $needed ->
@@ -497,6 +519,19 @@ studio-zoom-lock-help = Zoom at Clicks keeps a locked zoom. Changing a zoom lock
 studio-zoom-every = Zooms in This Video
 
 ## Inspector: sound
+studio-sound-selected = { $sounds ->
+    [one] Selected Sound
+   *[other] { $sounds } Selected Sounds
+}
+studio-sound-mute = Mute
+studio-sound-some-muted = Muted, { $muted } of { $sounds }
+studio-sound-fade-in = Fade in
+studio-sound-fade-out = Fade out
+studio-sound-frees = { $sounds ->
+    [one] With a fade or another speed, this sound becomes a piece of its own, apart from its clip.
+   *[other] With a fade or another speed, each sound becomes a piece of its own, apart from its clip.
+}
+studio-sound-every = Sound in This Video
 studio-no-sound = This video has no sound.
 studio-sound-recorded = From this recording
 studio-sound-from = From { $name }
@@ -558,6 +593,8 @@ studio-step-no-zooms = Remove All Zooms
 studio-step-sound-on = Turn Sound On
 studio-step-sound-off = Turn Sound Off
 studio-step-volume = Change Volume
+studio-step-fade-in = Change Fade In
+studio-step-fade-out = Change Fade Out
 studio-step-move-sound = Move Sound
 studio-step-denoise = Change Noise Reduction
 studio-step-mono = Change Same Sound on Both Sides

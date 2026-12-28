@@ -1,4 +1,4 @@
-use es_model::studio::{CheckError, SourceId, Ticks};
+use es_model::studio::{CheckError, MIN_CLIP, SoundFileId, SourceId, Ticks};
 use es_store::edit::Holder;
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -22,6 +22,10 @@ pub enum Error {
     NotAVideo(PathBuf),
     #[error("{0} has no picture")]
     SoundOnly(PathBuf),
+    #[error("{0} has no sound in it")]
+    Silent(PathBuf),
+    #[error("{0} is too short; the shortest sound is {MIN_CLIP}")]
+    ShortSound(PathBuf),
     #[error("{0} is a GIF, which cannot be edited")]
     Gif(PathBuf),
     #[error("{0} belongs to another project; copy it instead of linking it")]
@@ -35,6 +39,8 @@ pub enum Error {
     Cancelled,
     #[error("there is no source {0}")]
     NoSuchSource(SourceId),
+    #[error("there is no sound file {0}")]
+    NoSuchSoundFile(SoundFileId),
     #[error("the new file is {found} long and the project uses {needed} of it")]
     Shorter { needed: Ticks, found: Ticks },
     #[error("the new file is {width} by {height}, another shape")]

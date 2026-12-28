@@ -1,5 +1,6 @@
 use super::bar::{Edge, Grip};
 use crate::keys::PIECES;
+use crate::strings::fl;
 use crate::timeline::kinds::{At, PieceKind};
 use crate::timeline::lanes::View;
 use crate::timeline::layout::{self, grip};
@@ -7,14 +8,18 @@ use crate::timeline::rows::Row;
 use crate::timeline::scale::Scale;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::Tip;
-use es_ui::tokens::Tokens;
+use es_ui::icons::IconName;
+use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
     AnyElement, CursorStyle, Div, Hsla, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement, Styled, div,
-    prelude::FluentBuilder, px, relative,
+    pattern_slash, prelude::FluentBuilder, px, relative,
 };
+use gpui_component::Icon;
 
 pub const RADIUS: Pixels = px(6.);
+pub const BADGE: f64 = 16.;
+pub const ROOM_FOR_MISSING: f64 = 60.;
 /// How far a piece is laid out past the edge of the view, so that its own edge is not seen there.
 pub const OUT_OF_VIEW: f64 = 16.;
 
@@ -46,6 +51,50 @@ pub fn in_view((left, right): (f64, f64), scale: &Scale) -> (f64, f64) {
     let left = left.max(-OUT_OF_VIEW);
     let right = right.min(scale.width() + OUT_OF_VIEW);
     (left, right.max(left + 1.))
+}
+
+pub fn gone(width: f64, t: &Tokens) -> impl IntoElement {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(radius(width))
+        .bg(t.window.opacity(0.6))
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(radius(width))
+                .bg(pattern_slash(t.destructive.opacity(0.45), 2., 7.)),
+        )
+}
+
+pub fn badge(t: &Tokens) -> Div {
+    div()
+        .h(px(BADGE as f32))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.))
+        .bg(t.window.opacity(0.85))
+        .text_color(t.text)
+        .typeset(t.type_scale.value)
+        .text_size(px(10.))
+}
+
+pub fn missing_badge(is_named: bool, t: &Tokens) -> impl IntoElement {
+    let words = fl!("studio-clip-missing");
+    badge(t)
+        .id("missing")
+        .min_w(px(BADGE as f32))
+        .gap(px(3.))
+        .when(is_named, |d| d.px(px(5.)))
+        .tip(words.clone())
+        .child(
+            Icon::new(IconName::TriangleAlert)
+                .size(px(10.))
+                .text_color(t.destructive),
+        )
+        .when(is_named, |d| d.child(words))
 }
 
 /// What is drawn of a piece that touches the next one, with a gap between them.

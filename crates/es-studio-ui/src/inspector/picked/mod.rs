@@ -1,50 +1,82 @@
+mod sound;
 mod zoom;
 
 use super::{Inspector, Knob, Tab, What, follow};
+use crate::strings::fl;
+use crate::timeline::Sound;
+use crate::timeline::kinds::sounds::freed;
 use crate::{Changes, Item};
-use es_model::studio::{EditDocument, ZoomCue};
+use es_model::studio::{EditDocument, SoundTrack, Speed, ZoomCue};
 use es_studio::ops::Op;
-use es_ui::components::{ButtonKind, EditorButton, InspectorSlider};
+use es_ui::components::{ButtonKind, EditorButton, InspectorSlider, ValueFormat};
 use es_ui::icons::IconName;
-use gpui::{
-    AnyElement, Context, Entity, IntoElement, ParentElement, Styled, Subscription, Window, div,
-};
+use gpui::{Context, Entity, Subscription, Window};
+use std::ops::RangeInclusive;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum PickedKnob {
+pub enum PickedKnob {
     ZoomAmount,
+    SoundVolume,
+    FadeIn,
+    FadeOut,
+    SoundSpeed,
 }
 
+struct Looks {
+    label: String,
+    step: String,
+    default: f64,
+    range: RangeInclusive<f64>,
+    format: ValueFormat,
+}
+
+const LONGEST_FADE: f64 = 10.;
+
 impl PickedKnob {
-    const ALL: [PickedKnob; 1] = [PickedKnob::ZoomAmount];
+    const ALL: [PickedKnob; 5] = [
+        PickedKnob::ZoomAmount,
+        PickedKnob::SoundVolume,
+        PickedKnob::FadeIn,
+        PickedKnob::FadeOut,
+        PickedKnob::SoundSpeed,
+    ];
 
-    fn looks_like(self) -> Knob {
+    fn looks(self) -> Looks {
+        let fade = |label, step| Looks {
+            label,
+            step,
+            default: 0.,
+            range: 0.0..=LONGEST_FADE,
+            format: ValueFormat::seconds().digits(1),
+        };
         match self {
-            PickedKnob::ZoomAmount => Knob::ZoomAmount,
-        }
-    }
-
-    fn default(self) -> f64 {
-        match self {
-            PickedKnob::ZoomAmount => ZoomCue::DEFAULT_SCALE,
-        }
-    }
-
-    fn is_on(self, doc: &EditDocument) -> bool {
-        match self {
-            PickedKnob::ZoomAmount => doc.zoom.enabled,
-        }
-    }
-
-    fn read(self, item: Item, doc: &EditDocument) -> Option<f64> {
-        match self {
-            PickedKnob::ZoomAmount => zoom::amount(item, doc),
-        }
-    }
-
-    fn op(self, item: Item, value: f64) -> Option<Op> {
-        match self {
-            PickedKnob::ZoomAmount => zoom::set(item, |set| set.scale = Some(value)),
+            PickedKnob::ZoomAmount => Looks {
+                label: Knob::ZoomAmount.label(),
+                step: Knob::ZoomAmount.step(),
+                default: ZoomCue::DEFAULT_SCALE,
+                range: Knob::ZoomAmount.range(),
+                format: Knob::ZoomAmount.format(),
+            },
+            PickedKnob::SoundVolume => Looks {
+                label: fl!("studio-sound-volume"),
+                step: fl!("studio-step-volume"),
+                default: 1.,
+                range: 0.0..=SoundTrack::MAX_VOLUME,
+                format: ValueFormat::percent(),
+            },
+            PickedKnob::FadeIn => fade(fl!("studio-sound-fade-in"), fl!("studio-step-fade-in")),
+            PickedKnob::FadeOut => fade(fl!("studio-sound-fade-out"), fl!("studio-step-fade-out")),
+            PickedKnob::SoundSpeed => {
+                let times = |speed: Speed| f64::from(speed.percent()) / 100.;
+                let [slowest, .., fastest] = Speed::PRESETS;
+                Looks {
+                    label: fl!("studio-menu-speed"),
+                    step: fl!("studio-step-speed"),
+                    default: 1.,
+                    range: times(slowest)..=times(fastest),
+                    format: ValueFormat::magnification(2).step(0.05),
+                }
+            }
         }
     }
 }
@@ -52,12 +84,15 @@ impl PickedKnob {
 fn tab_of(item: Item) -> Option<Tab> {
     match item {
         Item::Zoom(_) => Some(Tab::Zoom),
+        Item::TiedSound(..) | Item::FreeSound(_) => Some(Tab::Audio),
         _ => None,
     }
 }
 
 pub(super) struct Picked {
     items: Vec<Item>,
+    sounds: Vec<Sound>,
+    before: Vec<Sound>,
     sliders: [Entity<InspectorSlider>; PickedKnob::ALL.len()],
     _subscriptions: Vec<Subscription>,
 }
@@ -66,13 +101,13 @@ impl Picked {
     pub fn new(window: &mut Window, cx: &mut Context<Inspector>) -> Self {
         let mut subscriptions = Vec::new();
         let sliders = PickedKnob::ALL.map(|knob| {
-            let looks = knob.looks_like();
+            let looks = knob.looks();
             let (slider, slid) = Inspector::slider_for(
                 What::Picked(knob),
-                looks.label(),
-                knob.default(),
-                looks.range(),
-                looks.format(),
+                looks.label,
+                looks.default,
+                looks.range,
+                looks.format,
                 window,
                 cx,
             );
@@ -81,14 +116,38 @@ impl Picked {
         });
         Picked {
             items: Vec::new(),
+            sounds: Vec::new(),
+            before: Vec::new(),
             sliders,
             _subscriptions: subscriptions,
         }
     }
 
-    pub fn change(&self, knob: PickedKnob, value: f64) -> (String, Vec<Op>) {
-        let ops = self.items.iter().filter_map(|item| knob.op(*item, value));
-        (knob.looks_like().step(), ops.collect())
+    fn values(&self, knob: PickedKnob, doc: &EditDocument) -> Vec<f64> {
+        if knob == PickedKnob::ZoomAmount {
+            let items = self.items.iter();
+            return items.filter_map(|item| zoom::amount(*item, doc)).collect();
+        }
+        let sounds = self.sounds.iter();
+        sounds.map(|sound| sound::read(knob, sound)).collect()
+    }
+
+    fn is_on(&self, knob: PickedKnob, doc: &EditDocument) -> bool {
+        match knob {
+            PickedKnob::ZoomAmount => doc.zoom.enabled,
+            PickedKnob::SoundVolume => self.sounds.iter().any(|s| !s.is_muted),
+            // A sound that its clip silences cannot be freed.
+            _ => self.sounds.iter().all(|s| !s.is_silenced_by_clip),
+        }
+    }
+
+    fn ops(&self, knob: PickedKnob, value: f64) -> Vec<Op> {
+        if knob == PickedKnob::ZoomAmount {
+            let set = |item: &Item| zoom::set(*item, |set| set.scale = Some(value));
+            return self.items.iter().filter_map(set).collect();
+        }
+        let sounds = self.before.iter();
+        sounds.flat_map(|s| sound::set(knob, s, value)).collect()
     }
 
     fn slider(&self, knob: PickedKnob) -> &Entity<InspectorSlider> {
@@ -97,23 +156,60 @@ impl Picked {
 }
 
 impl Inspector {
-    pub fn picked_amount(&self) -> &Entity<InspectorSlider> {
-        self.picked.slider(PickedKnob::ZoomAmount)
+    pub fn picked_slider(&self, knob: PickedKnob) -> &Entity<InspectorSlider> {
+        self.picked.slider(knob)
+    }
+
+    fn selected_items(&self, cx: &Context<Self>) -> Vec<Item> {
+        let selection = self.session.read(cx).selection().iter().copied();
+        selection.filter(|item| tab_of(*item).is_some()).collect()
+    }
+
+    pub(crate) fn show_picked(&mut self, cx: &mut Context<Self>) {
+        if let Some(tab) = self.picked.items.first().copied().and_then(tab_of) {
+            self.show(tab, cx);
+            self.scroll_to_top();
+            cx.notify();
+        }
+    }
+
+    pub(super) fn slide_picked(&mut self, knob: PickedKnob, value: f64, cx: &mut Context<Self>) {
+        let what = What::Picked(knob);
+        if !self.goes_on(what, cx) {
+            self.picked.before = self.picked.sounds.clone();
+        }
+        let ops = self.picked.ops(knob, value);
+        self.keep_changing(what, knob.looks().step, ops, cx);
+        self.pick_freed(cx);
+    }
+
+    /// A tied sound that a change has freed is another item, which stays selected in its place.
+    fn pick_freed(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = self.document(cx) else {
+            return;
+        };
+        let before: Vec<Item> = self.picked.before.iter().map(|s| s.item).collect();
+        let now = freed(&before, &document);
+        if now == before {
+            return;
+        }
+        self.session.update(cx, |session, cx| {
+            let others = session.selection().iter().copied();
+            let all: Vec<Item> = others.chain(now).collect();
+            session.select(all, cx);
+        });
+        self.picked.items = self.selected_items(cx);
     }
 
     pub(super) fn selection_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let selection = self.session.read(cx).selection().iter().copied();
-        let items: Vec<Item> = selection.filter(|item| tab_of(*item).is_some()).collect();
+        let items = self.selected_items(cx);
         if items == self.picked.items {
             return;
         }
         // Another piece's change would otherwise take the place of this one's.
         self.end_run(cx);
-        if let Some(tab) = items.first().copied().and_then(tab_of) {
-            self.show(tab, cx);
-            self.scroll_to_top();
-        }
         self.picked.items = items;
+        self.show_picked(cx);
         self.follow(Changes::empty(), window, cx);
     }
 
@@ -123,11 +219,11 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.picked.sounds = sound::picked(&self.picked.items, doc);
         for knob in PickedKnob::ALL {
-            let items = self.picked.items.iter();
-            let values: Vec<f64> = items.filter_map(|item| knob.read(*item, doc)).collect();
+            let values = self.picked.values(knob, doc);
             if !values.is_empty() {
-                let is_on = self.can_edit(cx) && knob.is_on(doc);
+                let is_on = self.can_edit(cx) && self.picked.is_on(knob, doc);
                 follow(self.picked.slider(knob), &values, is_on, window, cx);
             }
         }
@@ -148,15 +244,14 @@ impl Inspector {
         name: String,
         remove: fn(Item) -> Option<Op>,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let button = EditorButton::new("picked-remove")
+    ) -> EditorButton {
+        EditorButton::new("picked-remove")
             .kind(ButtonKind::Bordered)
             .icon(IconName::Trash)
             .label(name.clone())
             .disabled(!self.can_edit(cx))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.change_picked(name.clone(), remove, cx);
-            }));
-        div().flex().child(button).into_any_element()
+            }))
     }
 }

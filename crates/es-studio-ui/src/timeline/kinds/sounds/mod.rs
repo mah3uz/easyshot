@@ -1,5 +1,8 @@
 mod edits;
 mod lane;
+mod menu;
+
+pub(crate) use edits::{mute_label, mute_ops};
 
 use super::{At, Parts, Pointer};
 use crate::Item;
@@ -35,6 +38,8 @@ pub struct Sound {
     pub is_muted: bool,
     pub is_silenced_by_clip: bool,
     pub at: Ticks,
+    pub fade_in: Ticks,
+    pub fade_out: Ticks,
     duration: Ticks,
 }
 
@@ -51,6 +56,16 @@ fn whole_frames(length: Ticks, a_frame: f64) -> i64 {
 impl Sound {
     pub fn is_tied(&self) -> bool {
         matches!(self.item, Item::TiedSound(..))
+    }
+
+    pub fn length(&self) -> Ticks {
+        Ticks((self.end - self.start).0 * 100 / i64::from(self.speed.percent()))
+    }
+
+    pub fn fastest(&self) -> Speed {
+        let most = (self.end - self.start).0 * 100 / MIN_CLIP.0;
+        let most = u32::try_from(most).unwrap_or(u32::MAX).clamp(100, 800);
+        Speed::from_percent(most).unwrap_or(self.speed)
     }
 
     pub fn part(&self) -> Part {
@@ -136,6 +151,8 @@ fn tied(doc: &EditDocument, clip: &Clip, mapped: &MappedClip, audio_index: u32) 
         is_muted: own.mute || is_silenced_by_clip,
         is_silenced_by_clip,
         at: doc.fps.frame_start(mapped.first_frame),
+        fade_in: Ticks::ZERO,
+        fade_out: Ticks::ZERO,
         duration: doc.source(source).map_or(clip.span.end, |s| s.duration),
     })
 }
@@ -165,6 +182,8 @@ fn free(doc: &EditDocument, piece: &SoundPiece) -> Sound {
         is_muted: piece.mute,
         is_silenced_by_clip: false,
         at: piece.at,
+        fade_in: piece.fade_in,
+        fade_out: piece.fade_out,
         duration: duration.unwrap_or(piece.end),
     }
 }
@@ -243,7 +262,7 @@ pub fn restorable(doc: &EditDocument, clip: &Clip) -> Vec<u32> {
     removed.filter(|i| !is_heard(*i)).collect()
 }
 
-fn set_of(clip: ClipId, audio_index: u32) -> ClipSoundSet {
+pub(crate) fn set_of(clip: ClipId, audio_index: u32) -> ClipSoundSet {
     ClipSoundSet {
         clip: clip.into(),
         audio_index,
@@ -254,7 +273,7 @@ fn set_of(clip: ClipId, audio_index: u32) -> ClipSoundSet {
 }
 
 /// A tied sound is freed first, in the same step.
-fn when_free(item: Item, then: impl FnOnce(Ref<SoundId>) -> Op) -> Vec<Op> {
+pub(crate) fn when_free(item: Item, then: impl FnOnce(Ref<SoundId>) -> Op) -> Vec<Op> {
     match item {
         Item::TiedSound(clip, audio_index) => {
             let name = format!("{clip}-{audio_index}-free");
@@ -268,6 +287,18 @@ fn when_free(item: Item, then: impl FnOnce(Ref<SoundId>) -> Op) -> Vec<Op> {
         Item::FreeSound(id) => vec![then(id.into())],
         _ => Vec::new(),
     }
+}
+
+pub(crate) fn freed(items: &[Item], doc: &EditDocument) -> Vec<Item> {
+    let is_gone = |item: &&Item| matches!(item, Item::TiedSound(..)) && !item.is_in(doc);
+    let gone = items.iter().filter(is_gone).count();
+    let pieces = &doc.audio.pieces;
+    let mut pieces = pieces[pieces.len().saturating_sub(gone)..].iter();
+    let now = items.iter().map(|item| match is_gone(&item) {
+        true => pieces.next().map_or(*item, |p| Item::FreeSound(p.id)),
+        false => *item,
+    });
+    now.collect()
 }
 
 pub struct Sounds;

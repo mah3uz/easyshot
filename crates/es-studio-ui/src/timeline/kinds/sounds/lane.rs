@@ -5,16 +5,20 @@ use crate::timeline::lanes::{Lanes, View};
 use crate::timeline::layout::{self, Bar};
 use crate::timeline::media::later;
 use crate::timeline::piece::bar::Grip;
-use crate::timeline::piece::look::{self, Lane, Look, drawn};
+use crate::timeline::piece::look::{
+    self, BADGE, Lane, Look, ROOM_FOR_MISSING, drawn, gone, missing_badge,
+};
 use crate::timeline::rows::Row;
 use crate::timeline::scale::Scale;
 use crate::window::clock;
-use es_model::studio::SoundMedia;
+use es_model::studio::{FrameRate, SoundMedia, Ticks};
+use es_project::Lost;
 use es_studio::TimeMap;
 use es_ui::icons::IconName;
 use es_ui::tokens::Tokens;
 use gpui::{
-    App, Bounds, Hsla, IntoElement, ParentElement, Styled, canvas, div, fill, point, px, size,
+    AnyElement, App, Bounds, Hsla, IntoElement, ParentElement, PathBuilder, Styled, canvas, div,
+    fill, point, px, size,
 };
 use gpui_component::Icon;
 
@@ -42,13 +46,83 @@ fn bars(lanes: &Lanes, sound: &Sound, scale: &Scale) -> Vec<Bar> {
     let offset = track.map_or(Default::default(), |track| later(doc, track));
     let read = |level, range| peaks.read(level, range);
     let mut bars = layout::bars(scale, fps, &sound.part(), offset, read);
+    let fades = Fades::of(sound, scale, fps);
     for bar in &mut bars {
-        bar.loudness = (bar.loudness * sound.volume).min(1.);
+        let level = sound.volume * fades.level(bar.x);
+        bar.loudness = (bar.loudness * level).min(1.);
     }
     bars
 }
 
-fn words(sound: &Sound, row: &Row, map: &TimeMap) -> String {
+#[derive(Clone, Copy)]
+struct Fades {
+    edges: (f64, f64),
+    full: (f64, f64),
+}
+
+impl Fades {
+    fn of(sound: &Sound, scale: &Scale, fps: FrameRate) -> Fades {
+        let edges = (
+            scale.x(sound.frames.start as f64),
+            scale.x(sound.frames.end as f64),
+        );
+        // While an edge is dragged the piece can be shorter than its fades.
+        let fade_in = sound.fade_in.min(sound.length());
+        let fade_out = sound.fade_out.min(sound.length() - fade_in);
+        let wide = |time: Ticks| time.to_seconds() * fps.as_f64() * scale.per_frame();
+        Fades {
+            edges,
+            full: (edges.0 + wide(fade_in), edges.1 - wide(fade_out)),
+        }
+    }
+
+    fn level(&self, x: f64) -> f64 {
+        let ((left, right), (from, to)) = (self.edges, self.full);
+        let rising = if x < from {
+            (x - left) / (from - left)
+        } else {
+            1.
+        };
+        let falling = if x > to {
+            (right - x) / (right - to)
+        } else {
+            1.
+        };
+        rising.min(falling).clamp(0., 1.)
+    }
+
+    fn draw(self, left: f64, t: &Tokens) -> impl IntoElement + use<> {
+        let (shade, line) = (t.window.opacity(0.55), t.text_secondary);
+        let ((start, end), (from, to)) = (self.edges, self.full);
+        canvas(
+            |_, _, _| {},
+            move |room, (), window, _| {
+                let at = |x: f64, y: f32| room.origin + point(px((x - left) as f32), px(y));
+                let foot = f32::from(room.size.height);
+                for (edge, full) in [(start, from), (end, to)] {
+                    if (full - edge).abs() < 1. {
+                        continue;
+                    }
+                    let mut above = PathBuilder::fill();
+                    above.add_polygon(&[at(edge, 0.), at(full, 0.), at(edge, foot)], true);
+                    let mut ramp = PathBuilder::stroke(px(1.5));
+                    // Not into the corner, which is round.
+                    ramp.move_to(at(edge + (full - edge) * 0.1, foot * 0.9));
+                    ramp.line_to(at(full, 0.));
+                    for (path, colour) in [(above, shade), (ramp, line)] {
+                        if let Ok(path) = path.build() {
+                            window.paint_path(path, colour);
+                        }
+                    }
+                }
+            },
+        )
+        .absolute()
+        .size_full()
+    }
+}
+
+fn words(sound: &Sound, row: &Row, map: &TimeMap, is_missing: bool) -> String {
     let time = |frame| clock(map.fps().frame_start(frame));
     let name = sound.file.as_ref().unwrap_or(&row.name).clone();
     let words = fl!(
@@ -57,9 +131,17 @@ fn words(sound: &Sound, row: &Row, map: &TimeMap) -> String {
         start = time(sound.frames.start),
         length = time(sound.frames.end - sound.frames.start)
     );
+    let fade = |time: Ticks| (time > Ticks::ZERO).then(|| format!("{:.1}", time.to_seconds()));
+    let words = if is_missing {
+        fl!("studio-clip-missing-a11y", clip = words)
+    } else {
+        words
+    };
     let notes = [
         (!sound.is_tied()).then(|| fl!("studio-sound-free-a11y")),
         (sound.is_muted || row.is_off).then(|| fl!("studio-sound-muted-a11y")),
+        fade(sound.fade_in).map(|seconds| fl!("studio-sound-fade-in-a11y", seconds = seconds)),
+        fade(sound.fade_out).map(|seconds| fl!("studio-sound-fade-out-a11y", seconds = seconds)),
         (sound.frames.end > map.frames()).then(|| fl!("studio-sound-past-a11y")),
     ];
     let all = [Some(words)].into_iter().chain(notes).flatten();
@@ -78,6 +160,18 @@ fn muted(left: f64, t: &Tokens) -> impl IntoElement + use<> {
         .child(Icon::new(IconName::VolumeOff).size(px(12.)))
 }
 
+fn missing((left, right): (f64, f64), t: &Tokens) -> Option<AnyElement> {
+    let room = right - left.max(0.) - 2. * f64::from(BESIDE_A_HANDLE);
+    (room >= BADGE).then(|| {
+        div()
+            .absolute()
+            .left(px((-left).max(0.) as f32 + BESIDE_A_HANDLE))
+            .top(px(5.))
+            .child(missing_badge(room >= BADGE + ROOM_FOR_MISSING, t))
+            .into_any_element()
+    })
+}
+
 /// Over what plays after the end of the video.
 fn not_heard(end: f64, (left, right): (f64, f64), t: &Tokens) -> Option<impl IntoElement + use<>> {
     let end = end.max(left);
@@ -90,6 +184,13 @@ fn not_heard(end: f64, (left, right): (f64, f64), t: &Tokens) -> Option<impl Int
             .left(px((end - left) as f32))
             .bg(t.window.opacity(0.65))
     })
+}
+
+fn file_of(media: SoundMedia) -> Lost {
+    match media {
+        SoundMedia::Track { source, .. } => source.into(),
+        SoundMedia::File { file } => file.into(),
+    }
 }
 
 fn colour(sound: &Sound, view: &View) -> Hsla {
@@ -138,17 +239,25 @@ pub fn lane(lanes: &mut Lanes, view: &View, row: &Row, cx: &App) -> Lane {
         let bars = bars(lanes, sound, scale);
         lanes.drawn.bars += bars.len();
         let dragged = timeline.dragging().filter(|dragging| dragging.item == item);
-        let is_muted = sound.is_muted && drawn.1 - drawn.0 > ROOM_FOR_MUTED;
+        let width = drawn.1 - drawn.0;
+        let is_missing = timeline.is_missing(file_of(sound.media));
+        let is_muted = sound.is_muted && !is_missing && width > ROOM_FOR_MUTED;
         let end = lanes.map.frames();
         let past = (sound.frames.end > end).then(|| x(end));
         let under = [
             Some(wave(bars, drawn.0, colour(sound, view)).into_any_element()),
+            Some(
+                Fades::of(sound, scale, lanes.map.fps())
+                    .draw(drawn.0, t)
+                    .into_any_element(),
+            ),
+            is_missing.then(|| gone(width, t).into_any_element()),
             is_muted.then(|| muted(drawn.0, t).into_any_element()),
             past.and_then(|end| not_heard(end, drawn, t))
                 .map(IntoElement::into_any_element),
         ];
         let look = Look {
-            words: Some(words(sound, row, &lanes.map)),
+            words: Some(words(sound, row, &lanes.map, is_missing)),
             tip: sound.file.clone(),
             is_with_a_selected: Sounds.goes_along(item, &view.selection),
             is_lifted: goes_with_its_clip || dragged.is_some_and(|d| d.held.grip == Grip::Body),
@@ -158,6 +267,7 @@ pub fn lane(lanes: &mut Lanes, view: &View, row: &Row, cx: &App) -> Lane {
                 t.fill
             },
             under: under.into_iter().flatten().collect(),
+            above: is_missing.then(|| missing(drawn, t)).flatten(),
             ..Look::new((item, 0), edges, drawn, view)
         };
         Some(look.draw(row, view))

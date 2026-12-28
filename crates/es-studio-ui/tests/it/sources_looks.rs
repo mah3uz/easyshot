@@ -12,9 +12,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-const MODES: [(&str, ThemeMode); 2] = [("dark", ThemeMode::Dark), ("light", ThemeMode::Light)];
+pub const MODES: [(&str, ThemeMode); 2] = [("dark", ThemeMode::Dark), ("light", ThemeMode::Light)];
 
-fn recording() -> Recording {
+pub fn recording() -> Recording {
     let video = "gradients=s=1280x720:r=30:d=20:speed=0.02:nb_colors=5:seed=3";
     let sound = "aevalsrc='0.6*sin(2*PI*190*t)*pow(abs(sin(2*PI*0.3*t)),1.5)':d=20";
     let inputs = ["-f", "lavfi", "-i", video, "-f", "lavfi", "-i", sound];
@@ -23,7 +23,7 @@ fn recording() -> Recording {
     recording
 }
 
-fn talk(recording: &Recording, name: &str, seed: u32, seconds: u32) -> PathBuf {
+pub fn talk(recording: &Recording, name: &str, seed: u32, seconds: u32) -> PathBuf {
     let path = beside(recording, name);
     let picture = format!("gradients=s=1280x720:r=30:d={seconds}:speed=0.03:seed={seed}");
     let sound = format!("sine=d={seconds}:f=400");
@@ -32,7 +32,7 @@ fn talk(recording: &Recording, name: &str, seed: u32, seconds: u32) -> PathBuf {
     path
 }
 
-fn open(recording: &Recording, mode: ThemeMode, width: f32, height: f32) -> Studio {
+pub fn open(recording: &Recording, mode: ThemeMode, width: f32, height: f32) -> Studio {
     let mut studio = Studio::start(recording, mode, width, height);
     studio.app.cx.update(|cx| set_reduce_motion(true, cx));
     studio

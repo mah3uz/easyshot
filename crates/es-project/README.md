@@ -8,7 +8,8 @@ document every time. `ProjectFile::save` writes only under the lock, and only ov
 last read or wrote. The sound tracks are the document's `audio.tracks`, in file order.
 
 `import` makes a new project over an outside video, `append` adds one as a single undo step and
-`relink` points a source at a file that moved. An outside video is linked by its absolute path
+`relink` points a source or a sound file at a file that moved. `check_sound` measures a sound file for
+the timeline, and a video gives its first sound track. An outside video is linked by its absolute path
 or copied under `sources/`, and the original is only read. `project_for` finds the project that
 edits a video, a finished recording or an earlier linked import, and imports it when there is none.
 

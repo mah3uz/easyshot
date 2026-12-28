@@ -3,6 +3,7 @@ use crate::playback::CACHE;
 use es_media::{LaneError, Peaks, Thumb, Thumbs};
 use es_model::AudioTrack;
 use es_model::studio::{EditDocument, SoundMedia, SoundTrack, SourceId, Ticks};
+use es_project::Lost;
 use gpui::{AppContext, Context, ImageId, RenderImage, Task};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -209,10 +210,13 @@ impl Media {
     pub fn forget(
         &mut self,
         doc: &EditDocument,
-        sources: &HashSet<SourceId>,
+        files: &HashSet<Lost>,
     ) -> impl Send + 'static + use<> {
-        let of = sources.iter().filter_map(|id| doc.source(*id));
-        let paths: HashSet<&PathBuf> = of.map(|s| &s.path).collect();
+        let paths = files.iter().filter_map(|file| match file {
+            Lost::Source(id) => doc.source(*id).map(|s| &s.path),
+            Lost::Sound(id) => doc.audio.file(*id).map(|f| &f.path),
+        });
+        let paths: HashSet<&PathBuf> = paths.collect();
         let thumbs = self
             .thumbs
             .extract_if(|movie, _| paths.contains(&movie.path));

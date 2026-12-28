@@ -7,7 +7,7 @@ use es_model::studio::{EditDocument, UnitRect, ZoomCue, ZoomEase, ZoomFocus, Zoo
 use es_studio::ops::{Op, ZoomRemove, ZoomSet};
 use es_ui::components::{Segment, Segmented};
 use es_ui::tokens::Tokens;
-use gpui::{AnyElement, Context, IntoElement, ParentElement};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
 
 const EASES: [ZoomEase; 3] = [ZoomEase::Spring, ZoomEase::Linear, ZoomEase::Instant];
 
@@ -158,7 +158,14 @@ impl Inspector {
         }
         rows.extend([
             self.lock_row(&cues, t, cx),
-            self.picked_remove(fl!("studio-step-zoom-remove", zooms = count), remove, cx),
+            div()
+                .flex()
+                .child(self.picked_remove(
+                    fl!("studio-step-zoom-remove", zooms = count),
+                    remove,
+                    cx,
+                ))
+                .into_any_element(),
             heading(fl!("studio-zoom-every"), t),
         ]);
         rows

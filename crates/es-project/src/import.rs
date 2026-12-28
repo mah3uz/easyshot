@@ -42,29 +42,36 @@ impl Video {
         if format == "image2" || format == "tty" || format.ends_with("_pipe") {
             return Err(Error::NotAVideo(path.to_path_buf()));
         }
-        let absolute = std::path::absolute(path).map_err(|source| Error::File {
-            path: path.to_path_buf(),
-            source,
-        })?;
         Ok(Video {
-            path: absolute,
+            path: absolute(path)?,
             info,
         })
     }
 
     pub(crate) fn link(&self, project: Option<&Path>) -> Result<PathBuf> {
-        let file = canonical(&self.path)?;
-        if let Some(project) = project
-            && let Ok(inside) = file.strip_prefix(canonical(project)?)
-        {
-            return Ok(inside.to_path_buf());
-        }
-        let in_project = |dir: &Path| dir.extension().is_some_and(|e| e == FOLDER_SUFFIX);
-        if file.ancestors().skip(1).any(in_project) {
-            return Err(Error::InProject(self.path.clone()));
-        }
-        Ok(self.path.clone())
+        link(&self.path, project)
     }
+}
+
+pub(crate) fn link(path: &Path, project: Option<&Path>) -> Result<PathBuf> {
+    let file = canonical(path)?;
+    if let Some(project) = project
+        && let Ok(inside) = file.strip_prefix(canonical(project)?)
+    {
+        return Ok(inside.to_path_buf());
+    }
+    let in_project = |dir: &Path| dir.extension().is_some_and(|e| e == FOLDER_SUFFIX);
+    if file.ancestors().skip(1).any(in_project) {
+        return Err(Error::InProject(path.to_path_buf()));
+    }
+    Ok(path.to_path_buf())
+}
+
+pub(crate) fn absolute(path: &Path) -> Result<PathBuf> {
+    std::path::absolute(path).map_err(|source| Error::File {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 fn canonical(path: &Path) -> Result<PathBuf> {

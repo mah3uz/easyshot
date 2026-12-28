@@ -6,7 +6,7 @@ use crate::timeline_zooms::{on_zoom, zoom_over};
 use es_model::studio::{ZoomCue, ZoomEase, ZoomFocus};
 use es_studio::ops::ZoomSet;
 use es_studio_ui::Item;
-use es_studio_ui::inspector::{Knob, Tab};
+use es_studio_ui::inspector::{Knob, PickedKnob, Tab};
 use gpui::{Focusable, point};
 
 macro_rules! needs_gpu {
@@ -38,7 +38,8 @@ fn two_zooms() -> (Recording, Studio) {
 
 fn drag_amount(studio: &mut Studio, stops: &[f32]) {
     studio.app.settle();
-    let track = studio.inspector(|i, _, cx| i.picked_amount().read(cx).track());
+    let track =
+        studio.inspector(|i, _, cx| i.picked_slider(PickedKnob::ZoomAmount).read(cx).track());
     let at = |along: f32| point(track.left() + track.size.width * along, track.center().y);
     studio.press(at(stops[0]));
     for along in stops {
@@ -48,11 +49,21 @@ fn drag_amount(studio: &mut Studio, stops: &[f32]) {
 }
 
 fn focus_amount(studio: &mut Studio) {
-    studio.inspector(|i, window, cx| window.focus(&i.picked_amount().focus_handle(cx), cx));
+    studio.inspector(|i, window, cx| {
+        window.focus(
+            &i.picked_slider(PickedKnob::ZoomAmount).focus_handle(cx),
+            cx,
+        )
+    });
 }
 
 fn amount_shown(studio: &mut Studio) -> String {
-    studio.inspector(|i, _, cx| i.picked_amount().read(cx).shown().to_string())
+    studio.inspector(|i, _, cx| {
+        i.picked_slider(PickedKnob::ZoomAmount)
+            .read(cx)
+            .shown()
+            .to_string()
+    })
 }
 
 fn tabs(studio: &mut Studio, times: usize) {
@@ -203,7 +214,11 @@ fn a_zoom_of_a_read_only_project_can_be_looked_at_but_not_changed() {
     let zoom = on_zoom(&mut studio, 75);
     studio.click(zoom, NONE);
     assert_eq!(tab(&mut studio), Tab::Zoom);
-    let is_off = studio.inspector(|i, _, cx| i.picked_amount().read(cx).is_disabled());
+    let is_off = studio.inspector(|i, _, cx| {
+        i.picked_slider(PickedKnob::ZoomAmount)
+            .read(cx)
+            .is_disabled()
+    });
     assert!(is_off);
     drag_amount(&mut studio, &[0.2, 0.5]);
     assert_eq!(scales(&mut studio), [ZoomCue::DEFAULT_SCALE]);

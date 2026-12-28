@@ -41,7 +41,7 @@ pub fn ffmpeg(args: &[&str], out: &Path) {
     assert!(status.success());
 }
 
-fn video(recording: &Recording, name: &str, size: &str, seconds: u32) -> PathBuf {
+pub fn video(recording: &Recording, name: &str, size: &str, seconds: u32) -> PathBuf {
     let path = beside(recording, name);
     let picture = format!("testsrc=s={size}:r=30:d={seconds}");
     let args = ["-f", "lavfi", "-i", &picture, "-pix_fmt", "yuv420p"];
@@ -49,7 +49,7 @@ fn video(recording: &Recording, name: &str, size: &str, seconds: u32) -> PathBuf
     path
 }
 
-fn picture(recording: &Recording, name: &str) -> PathBuf {
+pub fn picture(recording: &Recording, name: &str) -> PathBuf {
     let path = beside(recording, name);
     ffmpeg(
         &["-f", "lavfi", "-i", "color=red:s=64x64", "-frames:v", "1"],
@@ -98,7 +98,7 @@ fn document(studio: &mut Studio) -> EditDocument {
     studio.session(|s, _| (**s.document().unwrap()).clone())
 }
 
-fn clips(studio: &mut Studio) -> Vec<(String, i64)> {
+pub fn clips(studio: &mut Studio) -> Vec<(String, i64)> {
     let doc = document(studio);
     let clips = doc.clips.iter().map(|c| {
         let source = doc.source(c.span.source).unwrap();
@@ -109,7 +109,7 @@ fn clips(studio: &mut Studio) -> Vec<(String, i64)> {
     clips.collect()
 }
 
-fn named(clips: &[(&str, i64)]) -> Vec<(String, i64)> {
+pub fn named(clips: &[(&str, i64)]) -> Vec<(String, i64)> {
     clips.iter().map(|(n, t)| ((*n).to_owned(), *t)).collect()
 }
 
@@ -118,11 +118,11 @@ fn in_folder(recording: &Recording) -> BTreeSet<PathBuf> {
     files.map(|f| f.unwrap().path()).collect()
 }
 
-fn missing(studio: &mut Studio) -> Vec<What> {
+pub fn missing(studio: &mut Studio) -> Vec<What> {
     studio.sources(|s, _| s.missing().iter().map(|m| m.what).collect())
 }
 
-fn until_missing(studio: &mut Studio, count: usize) {
+pub fn until_missing(studio: &mut Studio, count: usize) {
     studio.until_sources(&format!("{count} missing"), |s, _| {
         s.missing().len() == count
     });
@@ -199,7 +199,7 @@ fn the_menu_adds_at_the_playhead_in_the_order_chosen() {
         let timeline = this.timeline().clone();
         timeline.update(cx, |t, cx| t.open_add_menu(window, cx));
     });
-    for key in ["down", "down", "enter"] {
+    for key in ["down", "right", "down", "enter"] {
         studio.key(key);
     }
     studio.until_sources("the videos", |s, _| s.adding().is_none());

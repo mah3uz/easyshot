@@ -1,8 +1,10 @@
 use super::{Missing, What};
 use crate::strings::fl;
+use es_model::studio::MIN_CLIP;
 use es_project::Error;
 use gpui::SharedString;
 use std::fmt::Display;
+use std::io::ErrorKind;
 use std::path::Path;
 
 pub fn name(path: &Path) -> String {
@@ -14,6 +16,7 @@ pub fn missing(missing: &Missing, more: usize) -> SharedString {
     let name = name(&missing.path);
     let words = match missing.what {
         What::Source(_) => fl!("studio-missing-source", name = name),
+        What::Sound(_) => fl!("studio-missing-sound", name = name),
         What::Wallpaper => fl!("studio-missing-wallpaper", name = name),
         What::Watermark => fl!("studio-missing-watermark", name = name),
         What::Music => fl!("studio-missing-music", name = name),
@@ -34,6 +37,16 @@ pub fn refusal(name: String, error: &Error) -> SharedString {
         Error::Folder(_) => fl!("studio-not-a-file", name = name),
         Error::NotAVideo(_) => fl!("studio-not-a-video", name = name),
         Error::SoundOnly(_) => fl!("studio-no-picture", name = name),
+        Error::Silent(_) => fl!("studio-silent", name = name),
+        Error::ShortSound(_) => {
+            let seconds = MIN_CLIP.to_seconds();
+            fl!("studio-sound-too-short", name = name, seconds = seconds)
+        }
+        Error::Sound { .. } => fl!("studio-not-a-sound", name = name),
+        Error::File { source, .. } if source.kind() == ErrorKind::NotFound => {
+            fl!("studio-file-missing", name = name)
+        }
+        Error::ToolMissing(tool) => fl!("studio-adding-needs", tool = (*tool)),
         Error::Gif(_) => fl!("studio-gif", name = name),
         Error::InProject(_) => fl!("studio-in-project", name = name),
         Error::Movie { source, .. } => match source {
@@ -63,4 +76,8 @@ pub fn refusal(name: String, error: &Error) -> SharedString {
         error => fl!("studio-not-used", name = name, reason = error.to_string()),
     }
     .into()
+}
+
+pub fn not_replaced(name: String, error: &impl Display) -> SharedString {
+    fl!("studio-not-used", name = name, reason = error.to_string()).into()
 }

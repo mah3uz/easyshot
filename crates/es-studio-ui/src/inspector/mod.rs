@@ -13,6 +13,7 @@ mod zoom;
 pub use background::Library;
 pub use files::{Chooser, Wanted};
 pub use knobs::Knob;
+pub use picked::PickedKnob;
 
 use crate::keys::CHOICE;
 use crate::playback::Playback;
@@ -38,7 +39,7 @@ use gpui::{
 };
 use gpui_component::Icon;
 use looks::Looks;
-use picked::{Picked, PickedKnob};
+use picked::Picked;
 use std::array::from_fn;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
@@ -364,8 +365,7 @@ impl Inspector {
 
     fn slid_to(&mut self, what: What, value: f64, cx: &mut Context<Self>) {
         if let What::Picked(knob) = what {
-            let (step, ops) = self.picked.change(knob, value);
-            self.keep_changing(what, step, ops, cx);
+            self.slide_picked(knob, value, cx);
         } else if let Some((step, op)) = what.change(value) {
             self.keep_changing(what, step, [op], cx);
         } else {
@@ -386,6 +386,12 @@ impl Inspector {
         }
     }
 
+    fn goes_on(&self, what: What, cx: &App) -> bool {
+        let rev = self.session.read(cx).document().map(|doc| doc.rev);
+        let run = self.run.as_ref();
+        run.is_some_and(|run| run.what == what && Some(run.rev) == rev && !run.is_over)
+    }
+
     fn keep_changing(
         &mut self,
         what: What,
@@ -397,11 +403,10 @@ impl Inspector {
             label: Some(step),
             ..Batch::new(ops)
         };
-        let run = self.run.take();
+        let goes_on = self.goes_on(what, cx);
+        self.run = None;
         let changed = self.session.update(cx, |session, cx| {
-            let rev = session.document().map(|doc| doc.rev);
-            let goes_on = |run: Run| run.what == what && Some(run.rev) == rev && !run.is_over;
-            if !run.is_some_and(goes_on) {
+            if !goes_on {
                 session.end_drag();
             }
             session.drag(&batch, cx).map(|answer| answer.rev)

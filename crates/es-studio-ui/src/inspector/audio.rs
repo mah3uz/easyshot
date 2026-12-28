@@ -364,10 +364,10 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let named = sounds(doc).enumerate();
-        let mut rows: Vec<AnyElement> = named
-            .filter_map(|(at, sound)| self.sound_row(at, sound, doc, t, cx))
-            .collect();
-        if rows.is_empty() {
+        let mut rows = self.picked_sound_rows(doc, t, cx);
+        let before = rows.len();
+        rows.extend(named.filter_map(|(at, sound)| self.sound_row(at, sound, doc, t, cx)));
+        if rows.len() == before {
             rows.push(reason(fl!("studio-no-sound"), t));
         }
         if has_sound(doc) || doc.audio.music.is_some() {

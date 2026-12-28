@@ -235,58 +235,6 @@ impl Timeline {
         );
     }
 
-    pub(super) fn open_sound_menu(
-        &mut self,
-        item: Item,
-        pointer: Option<(Point<Pixels>, Modifiers)>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.is_dragging() {
-            return;
-        }
-        self.focus_piece(item, window, cx);
-        if !self.selected_sounds(cx).contains(&item) {
-            self.session.update(cx, |s, cx| s.select([item], cx));
-        }
-        let count = self.selected_sounds(cx).len();
-        let is_muted = self.are_selected_sounds_muted(cx);
-        let first = self.sound(item).map_or(0, |s| s.frames.start);
-        let first = first.max(self.scale.visible().start);
-        let beside = self.sound_place(item, first, cx).unwrap_or_default();
-        let (at, split_at) = match pointer {
-            Some((at, keys)) => (at, self.split_place(at.x, keys)),
-            None => {
-                let playhead = self.playback.read(cx).frame();
-                (beside + point(px(8.), px(8.)), playhead)
-            }
-        };
-        let can_edit = self.can_edit(cx);
-        let go = go_row().on_click(cx.listener(move |t, _, _, cx| t.go_to(item, 0, cx)));
-        let split = split_row(pointer.is_some())
-            .disabled(!can_edit)
-            .on_click(cx.listener(move |t, _, _, cx| t.split_sounds(&[item], split_at, cx)));
-        let mute = if is_muted {
-            let words = fl!("studio-step-sound-unmute", sounds = count);
-            MenuEntry::new(words).icon(IconName::Volume2)
-        } else {
-            let words = fl!("studio-step-sound-mute", sounds = count);
-            MenuEntry::new(words).icon(IconName::VolumeOff)
-        };
-        let mute = mute
-            .disabled(!can_edit)
-            .on_click(cx.listener(move |t, _, _, cx| t.mute_sounds(!is_muted, cx)));
-        let menu = Menu::new().items([go, split, mute]).separator();
-        let menu = menu.item(self.delete_row(cx));
-        self.show_menu(
-            menu,
-            at,
-            self.focus_of(PieceKind::Sounds).clone(),
-            window,
-            cx,
-        );
-    }
-
     pub(crate) fn open_menu_with_a_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(flag) = self.focused_flag(window).cloned() {
             self.open_flag_menu(&flag, None, window, cx);
@@ -318,7 +266,7 @@ impl Timeline {
             .on_click(cx.listener(move |t, _, window, cx| t.add_zoom(frame, window, cx)))
     }
 
-    fn delete_row(&self, cx: &mut Context<Self>) -> MenuEntry {
+    pub(super) fn delete_row(&self, cx: &mut Context<Self>) -> MenuEntry {
         MenuEntry::removing(self.delete_label(cx))
             .key(Run(Command::DeleteClips))
             .disabled(!self.can_edit(cx))
@@ -402,11 +350,11 @@ impl Timeline {
     }
 }
 
-fn go_row() -> MenuEntry {
+pub(super) fn go_row() -> MenuEntry {
     MenuEntry::new(fl!("studio-menu-zoom-go")).icon(IconName::SkipForward)
 }
 
-fn split_row(is_here: bool) -> MenuEntry {
+pub(super) fn split_row(is_here: bool) -> MenuEntry {
     let words = if is_here {
         fl!("studio-menu-split-here")
     } else {

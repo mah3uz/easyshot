@@ -1,6 +1,6 @@
-use super::{Adding, Sources};
+use super::{Adding, Sources, UnderFiles};
 use crate::strings::fl;
-use crate::timeline::Spot;
+use crate::timeline::{Spot, look_like_sounds};
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::{ButtonKind, EditorButton, IconButton};
 use es_ui::icons::IconName;
@@ -8,8 +8,7 @@ use es_ui::theme::tokens;
 use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
     AnyElement, Context, Div, DragMoveEvent, ExternalPaths, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use gpui_component::{Icon, Sizable, spinner::Spinner};
 
@@ -41,7 +40,7 @@ impl Sources {
             fl!(
                 "studio-adding-count",
                 number = adding.number,
-                videos = adding.of
+                files = adding.of
             )
         });
         let spoken = [Some(words.clone()), count.clone()];
@@ -108,13 +107,16 @@ impl Sources {
             .into_any_element()
     }
 
-    fn landing(&self, t: &Tokens, cx: &Context<Self>) -> AnyElement {
+    fn landing(&self, under: UnderFiles, t: &Tokens, cx: &Context<Self>) -> AnyElement {
         let why_not = self.why_no_more(cx);
         let (icon, edge, fill) = match why_not {
             Some(_) => (IconName::CircleX, t.border, t.workspace.opacity(0.6)),
             None => (IconName::Plus, t.accent, t.accent.opacity(0.16)),
         };
-        let words = why_not.unwrap_or_else(|| fl!("studio-drop-at-end").into());
+        let words = why_not.unwrap_or_else(|| match under.are_sounds {
+            true => fl!("studio-drop-at-playhead").into(),
+            false => fl!("studio-drop-at-end").into(),
+        });
         div()
             .absolute()
             .inset(px(8.))
@@ -139,8 +141,11 @@ impl Sources {
 
     fn files_over(&mut self, event: &DragMoveEvent<ExternalPaths>, cx: &mut Context<Self>) {
         let is_over = event.bounds.contains(&event.event.position);
-        if is_over != self.is_under_files {
-            self.is_under_files = is_over;
+        let under = is_over.then(|| UnderFiles {
+            are_sounds: look_like_sounds(event.drag(cx).paths()),
+        });
+        if under != self.under_files {
+            self.under_files = under;
             cx.notify();
         }
     }
@@ -154,18 +159,18 @@ impl Render for Sources {
             None if self.refused.is_empty() => None,
             None => Some(self.refusals(&t, cx)),
         };
-        let is_under_files = self.is_under_files && cx.has_active_drag();
+        let under = self.under_files.filter(|_| cx.has_active_drag());
         div()
             .id("sources")
             .absolute()
             .inset_0()
             .on_drag_move(cx.listener(|this, e, _, cx| this.files_over(e, cx)))
             .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
-                this.is_under_files = false;
+                this.under_files = None;
                 this.add(files.paths().to_vec(), Spot::End, cx);
                 cx.notify();
             }))
-            .when(is_under_files, |d| d.child(self.landing(&t, cx)))
+            .children(under.map(|under| self.landing(under, &t, cx)))
             .children(note.map(|note| {
                 div()
                     .absolute()

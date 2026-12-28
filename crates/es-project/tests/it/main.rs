@@ -6,4 +6,5 @@ mod open;
 mod recording;
 mod save;
 mod sound;
+mod sound_files;
 mod transcribe;

@@ -30,7 +30,7 @@ impl Drop for Running {
     }
 }
 
-fn tool(name: &str, file: &Path) -> Command {
+pub(crate) fn tool(name: &str, file: &Path) -> Command {
     let mut input = OsString::from("file:");
     input.push(file);
     let mut command = Command::new(name);
@@ -46,14 +46,14 @@ fn tool(name: &str, file: &Path) -> Command {
     command
 }
 
-fn not_run(name: &'static str, file: &Path) -> impl FnOnce(std::io::Error) -> Error {
+pub(crate) fn not_run(name: &'static str, file: &Path) -> impl FnOnce(std::io::Error) -> Error {
     move |e| match e.kind() {
         ErrorKind::NotFound => Error::ToolMissing(name),
         _ => unreadable(file, e.to_string()),
     }
 }
 
-fn unreadable(file: &Path, problem: String) -> Error {
+pub(crate) fn unreadable(file: &Path, problem: String) -> Error {
     Error::Sound {
         path: file.to_path_buf(),
         problem,

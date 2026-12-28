@@ -1,6 +1,6 @@
 use super::{Editing, ReadOnly, State, StudioEvent, StudioSession};
-use es_model::studio::{EditDocument, EditHistory, HistoryStep, Source, SourceId};
-use es_project::{Error, HeldBy, ProjectFile, Result};
+use es_model::studio::{EditDocument, EditHistory, HistoryStep, Source};
+use es_project::{Error, HeldBy, Lost, ProjectFile, Result};
 use es_studio::ops::Editor;
 use gpui::{AppContext, Context, Task};
 use std::path::{Path, PathBuf};
@@ -10,12 +10,12 @@ use time::OffsetDateTime;
 fn on_disk(
     file: &mut ProjectFile,
     document: &EditDocument,
-    source: SourceId,
+    lost: Lost,
     path: &Path,
 ) -> Result<EditDocument> {
     file.save(document)?;
     file.unlock();
-    let relinked = es_project::relink(file.dir(), HeldBy::Window, source, path);
+    let relinked = es_project::relink(file.dir(), HeldBy::Window, lost, path);
     file.lock(HeldBy::Window)?;
     relinked?;
     let document = file.reread()?;
@@ -23,16 +23,25 @@ fn on_disk(
 }
 
 /// The steps get the new file too, or an undo would bring the missing one back.
-fn with_steps_of(editor: &Editor, document: EditDocument, id: SourceId) -> Result<Editor> {
-    let found = document.source(id).cloned();
+fn with_steps_of(editor: &Editor, document: EditDocument, lost: Lost) -> Result<Editor> {
+    let found = document.clone();
     let relinked = |mut step: HistoryStep| {
-        let sources = step.document.sources.iter_mut();
-        for source in sources.filter(|s| s.id == id) {
-            if let Some(found) = &found {
-                *source = Source {
-                    offsets: source.offsets,
-                    ..found.clone()
-                };
+        let EditDocument { sources, audio, .. } = &mut step.document;
+        match lost {
+            Lost::Source(id) => {
+                let sources = sources.iter_mut().filter(|s| s.id == id);
+                for (source, found) in sources.zip(found.source(id)) {
+                    *source = Source {
+                        offsets: source.offsets,
+                        ..found.clone()
+                    };
+                }
+            }
+            Lost::Sound(id) => {
+                let files = audio.files.iter_mut().filter(|f| f.id == id);
+                for (file, found) in files.zip(found.audio.file(id)) {
+                    *file = found.clone();
+                }
             }
         }
         step.document.check().is_ok().then_some(step)
@@ -56,7 +65,7 @@ fn with_steps_of(editor: &Editor, document: EditDocument, id: SourceId) -> Resul
 impl StudioSession {
     pub(crate) fn relink(
         &mut self,
-        source: SourceId,
+        lost: Lost,
         path: PathBuf,
         cx: &mut Context<Self>,
     ) -> Task<Result<()>> {
@@ -75,11 +84,11 @@ impl StudioSession {
                 return Err(Error::NotLocked);
             };
             let relinking = cx.background_spawn(async move {
-                let made = on_disk(&mut file, &document, source, &path);
+                let made = on_disk(&mut file, &document, lost, &path);
                 (file, made)
             });
             let (file, made) = relinking.await;
-            let relinked = this.update(cx, |session, cx| session.relinked(file, made, source, cx));
+            let relinked = this.update(cx, |session, cx| session.relinked(file, made, lost, cx));
             relinked.unwrap_or(Err(Error::NotLocked))
         })
     }
@@ -88,7 +97,7 @@ impl StudioSession {
         &mut self,
         file: ProjectFile,
         made: Result<EditDocument>,
-        source: SourceId,
+        lost: Lost,
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let Some(editing) = &mut self.editing else {
@@ -104,7 +113,7 @@ impl StudioSession {
             self.set_state(State::ReadOnly(ReadOnly::Held(holder)), cx);
             return Ok(());
         }
-        let editor = made.and_then(|document| with_steps_of(&editing.editor, document, source));
+        let editor = made.and_then(|document| with_steps_of(&editing.editor, document, lost));
         match editor {
             Ok(editor) => {
                 self.editing = Some(Editing::new(editor, file));

@@ -13,7 +13,7 @@ pub(crate) struct Sandbox {
     dir: TempDir,
 }
 
-fn ffmpeg(args: &[&str], out: &Path) {
+pub(crate) fn ffmpeg(args: &[&str], out: &Path) {
     let status = Command::new("ffmpeg")
         .args(["-v", "error", "-nostdin", "-y"])
         .args(args)
@@ -91,7 +91,7 @@ impl Sandbox {
         out
     }
 
-    fn project(&self, video: &Path, keep: Keep) -> Project {
+    pub(crate) fn project(&self, video: &Path, keep: Keep) -> Project {
         let dir = import(&self.recordings(), video, keep, &mut go()).unwrap();
         let mut project = open(&dir).unwrap();
         project.file.lock(HeldBy::Window).unwrap();

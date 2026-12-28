@@ -9,9 +9,10 @@ use crate::inspector::Inspector;
 use crate::playback::Playback;
 use crate::strings::fl;
 use crate::timeline::{Found, Incoming, Spot, Timeline};
-use crate::{SaveState, State, StudioEvent, StudioSession};
+use crate::{Item, SaveState, State, StudioEvent, StudioSession};
 use es_model::PointerLevel;
-use es_project::{At, Error, Keep, Project, ProjectFile, append};
+use es_model::studio::SourceId;
+use es_project::{At, Error, Keep, Project, ProjectFile, SoundFound, append, check_sound};
 use es_studio::ops::Editor;
 use gpui::{
     App, AppContext, AsyncApp, Context, Entity, PathPromptOptions, SharedString, Subscription,
@@ -19,7 +20,7 @@ use gpui::{
 };
 use std::collections::HashSet;
 use std::ops::ControlFlow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +28,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wanted {
     Videos,
+    Sounds,
+    Replacement,
     LostVideo,
+    LostSound,
 }
 
 pub type Chooser = Rc<dyn Fn(Wanted, &mut App) -> Task<Vec<PathBuf>>>;
@@ -40,6 +44,11 @@ pub struct Adding {
     is_cancelled: Arc<AtomicBool>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct UnderFiles {
+    are_sounds: bool,
+}
+
 pub struct Sources {
     session: Entity<StudioSession>,
     playback: Entity<Playback>,
@@ -48,24 +57,27 @@ pub struct Sources {
     chooser: Chooser,
     adding: Option<Adding>,
     refused: Vec<SharedString>,
-    is_under_files: bool,
+    under_files: Option<UnderFiles>,
     named: Vec<Missing>,
     missing: Vec<Missing>,
     looking: Option<Task<()>>,
     is_relinking: bool,
     misfit: Option<SharedString>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 fn ask_for_files(wanted: Wanted, cx: &mut App) -> Task<Vec<PathBuf>> {
     let prompt = match wanted {
         Wanted::Videos => fl!("studio-choose-videos"),
+        Wanted::Sounds => fl!("studio-choose-sounds"),
+        Wanted::Replacement => fl!("studio-choose-sound"),
         Wanted::LostVideo => fl!("studio-choose-lost-video"),
+        Wanted::LostSound => fl!("studio-choose-lost-sound"),
     };
     let chosen = cx.prompt_for_paths(PathPromptOptions {
         files: true,
         directories: false,
-        multiple: wanted == Wanted::Videos,
+        multiple: matches!(wanted, Wanted::Videos | Wanted::Sounds),
         prompt: Some(prompt.into()),
     });
     cx.background_spawn(async move {
@@ -80,42 +92,62 @@ struct Checked {
     refused: Vec<SharedString>,
 }
 
-/// Every file goes into a copy of the document first, so that all of them come into the real one as one step.
+enum Read {
+    Video(SourceId),
+    Sound(SoundFound),
+}
+
+fn read(project: &mut Project, file: &Path, wanted: Wanted) -> Result<Read, Error> {
+    let sound = |project: &Project| check_sound(project.file.dir(), file).map(Read::Sound);
+    if wanted == Wanted::Sounds {
+        return sound(project);
+    }
+    let mut goes_on = |_, _| ControlFlow::Continue(());
+    match append(project, file, Keep::Link, At::End, &mut goes_on) {
+        Ok(done) => Ok(Read::Video(done.source)),
+        Err(Error::SoundOnly(_)) => sound(project),
+        Err(error) => Err(error),
+    }
+}
+
+/// Every video goes into a copy of the document first, so that all files come into the real one as one step.
 async fn check(
     this: &WeakEntity<Sources>,
     mut project: Project,
-    videos: Vec<PathBuf>,
+    files: Vec<PathBuf>,
+    wanted: Wanted,
     is_cancelled: &AtomicBool,
     cx: &mut AsyncApp,
 ) -> Checked {
     let (mut added, mut refused) = (Vec::new(), Vec::new());
-    for (i, video) in videos.into_iter().enumerate() {
+    for (i, file) in files.into_iter().enumerate() {
         if is_cancelled.load(Ordering::Relaxed) {
             break;
         }
-        let name = words::name(&video);
+        let name = words::name(&file);
         let _ = this.update(cx, |this, cx| this.now_adding(i, name.clone(), cx));
         let work = cx.background_spawn(async move {
-            let mut goes_on = |_, _| ControlFlow::Continue(());
-            let done = append(&mut project, &video, Keep::Link, At::End, &mut goes_on);
+            let done = read(&mut project, &file, wanted);
             (project, done)
         });
         let (back, done) = work.await;
         project = back;
         match done {
-            Ok(done) => added.push(done.source),
+            Ok(done) => added.push(done),
             Err(error) => {
-                tracing::warn!(%error, "a video was not added");
+                tracing::warn!(%error, "a file was not added");
                 refused.push(words::refusal(name, &error));
             }
         }
     }
     let doc = project.editor.document();
     let tracks = |id| doc.audio.tracks.iter().filter(|t| t.source == id).count();
-    let sources = added.into_iter().filter_map(|id| doc.source(id));
-    let found = sources.map(|source| Found {
-        source: source.clone(),
-        sound_tracks: tracks(source.id),
+    let found = added.into_iter().filter_map(|read| match read {
+        Read::Video(id) => Some(Found::Video {
+            source: doc.source(id)?.clone(),
+            sound_tracks: tracks(id),
+        }),
+        Read::Sound(sound) => Some(Found::Sound(sound)),
     });
     Checked {
         found: found.collect(),
@@ -144,10 +176,8 @@ impl Sources {
                 StudioEvent::SaveStateChanged => this.tell_timeline(cx),
                 StudioEvent::SelectionChanged | StudioEvent::Problem(_) => {}
             }),
-            cx.subscribe(&timeline, |this, _, event: &Incoming, cx| match event {
-                Incoming::Wanted(spot) => this.choose_videos(*spot, cx),
-                Incoming::Dropped(files, spot) => this.add(files.clone(), *spot, cx),
-            }),
+            cx.subscribe(&timeline, |this, _, event, cx| this.asked(event, cx)),
+            cx.subscribe(&inspector, |this, _, event, cx| this.asked(event, cx)),
             cx.observe(&inspector, |_, _, cx| cx.notify()),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
@@ -163,7 +193,7 @@ impl Sources {
             chooser: Rc::new(ask_for_files),
             adding: None,
             refused: Vec::new(),
-            is_under_files: false,
+            under_files: None,
             named: Vec::new(),
             missing: Vec::new(),
             looking: None,
@@ -201,47 +231,135 @@ impl Sources {
     }
 
     fn tell_timeline(&mut self, cx: &mut Context<Self>) {
-        let of_source = |m: &Missing| match m.what {
-            What::Source(id) => Some(id),
-            _ => None,
-        };
-        let missing: HashSet<_> = self.missing.iter().filter_map(of_source).collect();
+        let missing: HashSet<_> = self.missing.iter().filter_map(|m| m.what.lost()).collect();
         let why = self.why_no_more(cx);
         self.timeline
-            .update(cx, |t, cx| t.follow_sources(missing, why, cx));
+            .update(cx, |t, cx| t.follow_files(missing, why, cx));
         cx.notify();
     }
 
+    fn asked(&mut self, event: &Incoming, cx: &mut Context<Self>) {
+        match event {
+            Incoming::Videos(spot) => self.choose_videos(*spot, cx),
+            Incoming::Sounds => self.choose_sounds(cx),
+            Incoming::Dropped(files, spot, frame) => {
+                self.take(files.clone(), Wanted::Videos, *spot, *frame, cx);
+            }
+            Incoming::Replacement(item) => self.choose_replacement(*item, cx),
+        }
+    }
+
     pub fn choose_videos(&mut self, spot: Spot, cx: &mut Context<Self>) {
+        self.choose(Wanted::Videos, spot, cx);
+    }
+
+    pub fn choose_sounds(&mut self, cx: &mut Context<Self>) {
+        self.choose(Wanted::Sounds, Spot::End, cx);
+    }
+
+    fn choose(&mut self, wanted: Wanted, spot: Spot, cx: &mut Context<Self>) {
         if self.why_no_more(cx).is_some() {
             return;
         }
-        let choosing = (self.chooser)(Wanted::Videos, cx);
+        let frame = self.playback.read(cx).frame();
+        let choosing = (self.chooser)(wanted, cx);
         cx.spawn(async move |this, cx| {
-            let videos = choosing.await;
-            let _ = this.update(cx, |this, cx| this.add(videos, spot, cx));
+            let files = choosing.await;
+            let _ = this.update(cx, |this, cx| this.take(files, wanted, spot, frame, cx));
         })
         .detach();
     }
 
-    pub fn add(&mut self, videos: Vec<PathBuf>, spot: Spot, cx: &mut Context<Self>) {
-        let Some(first) = videos.first() else {
+    fn choose_replacement(&mut self, item: Item, cx: &mut Context<Self>) {
+        let can_be = self
+            .timeline
+            .update(cx, |t, cx| t.can_be_replaced(item, cx));
+        if !can_be || self.why_no_more(cx).is_some() {
+            return;
+        }
+        let choosing = (self.chooser)(Wanted::Replacement, cx);
+        cx.spawn(async move |this, cx| {
+            let file = choosing.await.into_iter().next();
+            let _ = this.update(cx, |this, cx| {
+                if let Some(file) = file {
+                    this.replace(item, file, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn replace(&mut self, item: Item, file: PathBuf, cx: &mut Context<Self>) {
+        let Some(is_cancelled) = self.start(std::slice::from_ref(&file), cx) else {
             return;
         };
+        let (name, dir) = (
+            words::name(&file),
+            self.session.read(cx).dir().to_path_buf(),
+        );
+        let checking = cx.background_spawn(async move { check_sound(&dir, &file) });
+        cx.spawn(async move |this, cx| {
+            let checked = checking.await;
+            let _ = this.update(cx, |this, cx| {
+                if is_cancelled.load(Ordering::Relaxed) {
+                    return;
+                }
+                this.adding = None;
+                match checked {
+                    Ok(found) => {
+                        let replaced = this
+                            .timeline
+                            .update(cx, |t, cx| t.replace_sound(item, &found, cx));
+                        if let Err(error) = replaced {
+                            this.refused.push(words::not_replaced(name, &error));
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "a sound was not replaced");
+                        this.refused.push(words::refusal(name, &error));
+                    }
+                }
+                this.tell_timeline(cx);
+            });
+        })
+        .detach();
+    }
+
+    pub fn add(&mut self, files: Vec<PathBuf>, spot: Spot, cx: &mut Context<Self>) {
+        let frame = self.playback.read(cx).frame();
+        self.take(files, Wanted::Videos, spot, frame, cx);
+    }
+
+    fn start(&mut self, files: &[PathBuf], cx: &mut Context<Self>) -> Option<Arc<AtomicBool>> {
+        let first = files.first()?;
         self.refused.clear();
         if let Some(why) = self.why_no_more(cx) {
             self.refused.push(why);
             cx.notify();
-            return;
+            return None;
         }
         let is_cancelled = Arc::new(AtomicBool::new(false));
         self.adding = Some(Adding {
             name: words::name(first),
             number: 1,
-            of: videos.len(),
+            of: files.len(),
             is_cancelled: is_cancelled.clone(),
         });
         self.tell_timeline(cx);
+        Some(is_cancelled)
+    }
+
+    fn take(
+        &mut self,
+        files: Vec<PathBuf>,
+        wanted: Wanted,
+        spot: Spot,
+        frame: i64,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(is_cancelled) = self.start(&files, cx) else {
+            return;
+        };
         let session = self.session.clone();
         let lending = session.update(cx, |session, cx| session.lend(cx));
         cx.spawn(async move |this, cx| {
@@ -276,10 +394,12 @@ impl Sources {
                 cursor_in_video: false,
                 warnings: Vec::new(),
             };
-            let checked = check(&this, project, videos, &is_cancelled, cx).await;
+            let checked = check(&this, project, files, wanted, &is_cancelled, cx).await;
             let (found, refused) = (checked.found, checked.refused);
             if !is_cancelled.load(Ordering::Relaxed) {
-                let _ = this.update(cx, |this, cx| this.checked(&found, refused, spot, cx));
+                let _ = this.update(cx, |this, cx| {
+                    this.checked(&found, refused, (spot, frame), cx)
+                });
             }
             session.update(cx, |session, cx| session.give_back(checked.file, cx));
         })
@@ -298,7 +418,7 @@ impl Sources {
         &mut self,
         found: &[Found],
         refused: Vec<SharedString>,
-        spot: Spot,
+        (spot, frame): (Spot, i64),
         cx: &mut Context<Self>,
     ) {
         self.adding = None;
@@ -306,7 +426,7 @@ impl Sources {
         if !found.is_empty() {
             let added = self
                 .timeline
-                .update(cx, |t, cx| t.add_clips(found, spot, cx));
+                .update(cx, |t, cx| t.add_found(found, spot, frame, cx));
             if let Err(error) = added {
                 self.refused.push(words::not_added(&error));
             }
