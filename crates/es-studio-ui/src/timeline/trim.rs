@@ -97,6 +97,15 @@ pub fn trimmed(doc: &EditDocument, clip: &MappedClip, edge: Edge, frame: i64) ->
     }
 }
 
+pub fn change(frames: i64, time: impl Fn(i64) -> String) -> String {
+    let sign = match frames {
+        0 => "",
+        1.. => "+",
+        _ => "\u{2212}",
+    };
+    format!("{sign}{}", time(frames.abs()))
+}
+
 pub struct Trimming {
     pub clip: MappedClip,
     pub edge: Edge,
@@ -200,15 +209,8 @@ impl Timeline {
             Edge::End => (now.output().end - 1, 0.),
         };
         self.scale.hold_as(&scale.shifted(moved));
-        let length = |frames: i64| after.fps().frame_start(frames);
-        let change = now.frames - clip.frames;
-        let sign = match change {
-            0 => "",
-            1.. => "+",
-            _ => "\u{2212}",
-        };
-        let change = format!("{sign}{}", clock(length(change.abs())));
-        trimming.label = Some((change, clock(length(now.frames))));
+        let time = |frames: i64| clock(after.fps().frame_start(frames));
+        trimming.label = Some((change(now.frames - clip.frames, time), time(now.frames)));
         trimming.is_stopped = is_stopped;
         let playback = self.playback.clone();
         // After the player has been told of the new end.

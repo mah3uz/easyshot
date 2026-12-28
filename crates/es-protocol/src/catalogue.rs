@@ -130,7 +130,7 @@ pub static CATALOGUE: &[ShortcutEntry] = &[
     editor!("video-blur", None),
     editor!("video-pixelate", None),
     editor!("video-inspector", Some("Ctrl+I")),
-    editor!("video-add-zoom", None),
+    editor!("video-add-zoom", Some("Z")),
 ];
 
 pub fn entry_by_id(id: &str) -> Option<&'static ShortcutEntry> {

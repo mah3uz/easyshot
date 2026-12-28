@@ -1,7 +1,8 @@
 use super::Timeline;
 use super::arrange::Moving;
+use super::bar::Dragging;
 use super::edit::Tool;
-use super::layout::grip;
+use super::layout::{edges, grip};
 use super::slide::{Mark, Sliding};
 use super::trim::{Edge, Trimming};
 use crate::Item;
@@ -25,7 +26,8 @@ pub enum Grip {
 
 pub enum Gesture {
     Pressed {
-        clip: ClipId,
+        item: Item,
+        bar: usize,
         grip: Grip,
         x: Pixels,
     },
@@ -36,6 +38,7 @@ pub enum Gesture {
     Trimming(Box<Trimming>),
     Moving(Moving),
     Sliding(Box<Sliding>),
+    Dragging(Box<Dragging>),
     /// Ended or cancelled, until the button is up: that must not count as a click.
     Over,
 }
@@ -62,11 +65,16 @@ impl Timeline {
             return;
         }
         let mapped = self.map.clips().iter().find(|c| c.id == clip);
-        let edge = mapped.and_then(|mapped| grip(&self.scale, mapped, self.across(x)));
+        let edge = mapped.and_then(|mapped| grip(edges(&self.scale, mapped), self.across(x)));
         let edge = edge.filter(|_| has_edges);
         let grip = edge.map_or(Grip::Body, Grip::Edge);
         window.focus(&self.focus, cx);
-        self.gesture = Some(Gesture::Pressed { clip, grip, x });
+        self.gesture = Some(Gesture::Pressed {
+            item: Item::Clip(clip),
+            bar: 0,
+            grip,
+            x,
+        });
     }
 
     pub(super) fn trimming(&self) -> Option<&Trimming> {
@@ -84,7 +92,10 @@ impl Timeline {
     }
 
     pub fn is_dragging(&self) -> bool {
-        self.trimming().is_some() || self.moving().is_some() || self.sliding().is_some()
+        self.trimming().is_some()
+            || self.moving().is_some()
+            || self.sliding().is_some()
+            || self.dragging().is_some()
     }
 
     pub(super) fn pointer_moved(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
@@ -99,22 +110,35 @@ impl Timeline {
     }
 
     fn drag(&mut self, x: Pixels, keys: Modifiers, cx: &mut Context<Self>) {
-        if let Some(Gesture::Pressed { clip, grip, x: at }) = self.gesture
+        if let Some(Gesture::Pressed {
+            item,
+            bar,
+            grip,
+            x: at,
+        }) = self.gesture
             && (x - at).abs() >= LEAST_DRAG
         {
             // One that something else left open would take this drag into its own step.
             self.session.update(cx, |s, _| s.end_drag());
-            let item = Item::Clip(clip);
-            self.current = Some(clip);
             self.refused = None;
-            if !self.session.read(cx).selection().contains(&item) {
+            let is_alone = !matches!(item, Item::Clip(_));
+            if is_alone || !self.session.read(cx).selection().contains(&item) {
                 self.session.update(cx, |s, cx| s.select([item], cx));
             }
-            self.gesture = match grip {
-                Grip::Body => Some(Gesture::Moving(self.start_move(at, cx))),
-                Grip::Edge(edge) => self
-                    .start_trim(clip, edge, at, cx)
-                    .map(|trimming| Gesture::Trimming(Box::new(trimming))),
+            self.gesture = match item {
+                Item::Clip(clip) => {
+                    self.current = Some(clip);
+                    match grip {
+                        Grip::Body => Some(Gesture::Moving(self.start_move(at, cx))),
+                        Grip::Edge(edge) => self
+                            .start_trim(clip, edge, at, cx)
+                            .map(|trimming| Gesture::Trimming(Box::new(trimming))),
+                    }
+                }
+                Item::Zoom(zoom) => self
+                    .start_zoom_drag(zoom, bar, grip, at, cx)
+                    .map(|dragging| Gesture::Dragging(Box::new(dragging))),
+                _ => None,
             };
         }
         if let Some(Gesture::MarkPressed { mark, x: at }) = self.gesture
@@ -146,6 +170,10 @@ impl Timeline {
                 self.slide_to(&mut sliding, x, keys, cx);
                 self.gesture = Some(Gesture::Sliding(sliding));
             }
+            Some(Gesture::Dragging(mut dragging)) => {
+                self.bar_to(&mut dragging, x, keys, cx);
+                self.gesture = Some(Gesture::Dragging(dragging));
+            }
             other => self.gesture = other,
         }
     }
@@ -172,6 +200,7 @@ impl Timeline {
         };
         let room = match self.gesture {
             Some(Gesture::Trimming(_) | Gesture::Sliding(_)) => TRIM_PULL_ROOM,
+            Some(Gesture::Dragging(ref d)) if d.held.grip != Grip::Body => TRIM_PULL_ROOM,
             _ => MOVE_PULL_ROOM,
         };
         let by = pull(self.across(x), self.scale.width(), room);
@@ -181,6 +210,7 @@ impl Timeline {
         }
         match &mut self.gesture {
             Some(Gesture::Trimming(trimming)) if trimming.is_stopped => return false,
+            Some(Gesture::Dragging(dragging)) if dragging.is_stopped => return false,
             Some(Gesture::Trimming(trimming)) => trimming.scale = trimming.scale.shifted(-by),
             _ => {
                 self.scale.pan(by);
@@ -207,6 +237,10 @@ impl Timeline {
             Some(Gesture::Sliding(sliding)) => {
                 self.gesture = Some(Gesture::Over);
                 self.end_slide(&sliding, true, cx);
+            }
+            Some(Gesture::Dragging(dragging)) => {
+                self.gesture = Some(Gesture::Over);
+                self.end_bar(&dragging, true, cx);
             }
             Some(Gesture::Over) => {}
         }
@@ -236,6 +270,10 @@ impl Timeline {
             Some(Gesture::Sliding(sliding)) => {
                 self.gesture = Some(Gesture::Over);
                 self.end_slide(&sliding, false, cx);
+            }
+            Some(Gesture::Dragging(dragging)) => {
+                self.gesture = Some(Gesture::Over);
+                self.end_bar(&dragging, false, cx);
             }
             Some(_) => self.redraw(cx),
         }

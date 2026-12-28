@@ -16,6 +16,10 @@ made off the UI thread, into the project's `cache` folder; one that cannot be ma
 plain. Pressing a clip starts a gesture, which becomes a trim or a move after 4 px and otherwise is
 a click. A trim edits the document as it goes, as one step; a move edits it when it is dropped.
 
+A lane above the clips shows the zooms, when there are any. `stretch` says where a part of a source
+plays, how much room it has there and which part it is after a move; `bar` moves and resizes any bar
+along the video in frames, knows nothing of zooms, and leaves the edit to the end of the drag.
+
 `Inspector` sets the video's look, zooms and sound, on the tabs Background, Cursor, Zoom and Audio. It
 follows the session and never the playback, so playing redraws none of it; it uses the playback only to go
 to the next zoom, and to make the sound once a drag has ended. A slider's drag, or a run of arrow keys on it, is one undo

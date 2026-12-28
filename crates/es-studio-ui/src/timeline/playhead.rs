@@ -1,5 +1,6 @@
 use super::Timeline;
 use super::edit::Tool;
+use super::gesture::Grip;
 use super::rows::{self, RULER, TICKS};
 use super::slide::Mark;
 use crate::strings::fl;
@@ -86,6 +87,28 @@ fn label_of(timeline: &Timeline) -> Option<Label> {
             width: LABEL,
         });
     }
+    if let Some((first, length)) = timeline.bar_label() {
+        let x = timeline.scale.x(timeline.dragging()?.edge() as f64);
+        return Some(Label {
+            words: if timeline.dragging()?.held.grip == Grip::Body {
+                fl!(
+                    "studio-moved-a11y",
+                    at = first.clone(),
+                    length = length.clone()
+                )
+            } else {
+                fl!(
+                    "studio-trimmed-a11y",
+                    change = first.clone(),
+                    length = length.clone()
+                )
+            },
+            first,
+            second: Some(length),
+            left: over(x, LABEL, room),
+            width: LABEL,
+        });
+    }
     let (at, length) = timeline.slide_label()?;
     let x = timeline.scale.x(timeline.sliding()?.frame as f64);
     let width = if length.is_some() { LABEL } else { SHORT_LABEL };
@@ -144,7 +167,8 @@ impl Render for Playhead {
                 Some(trimming) => Some(px(trimming.scale.x(trimming.playhead as f64) as f32)),
                 None => {
                     let sliding = timeline.sliding().map(|sliding| sliding.playhead);
-                    timeline.has_clips().then(|| x(sliding.unwrap_or(frame)))
+                    let kept = sliding.or(timeline.dragging().map(|bar| bar.playhead));
+                    timeline.has_clips().then(|| x(kept.unwrap_or(frame)))
                 }
             };
             let split = timeline
@@ -152,7 +176,8 @@ impl Render for Playhead {
                 .filter(|_| timeline.has_clips() && timeline.tool(cx) == Tool::Split)
                 .map(|(at, keys)| x(timeline.split_place(at, keys)));
             let is_held = timeline.moving().is_some()
-                || (timeline.sliding()).is_some_and(|s| matches!(s.mark, Mark::Marker(..)));
+                || (timeline.sliding()).is_some_and(|s| matches!(s.mark, Mark::Marker(..)))
+                || (timeline.dragging()).is_some_and(|bar| bar.held.grip == Grip::Body);
             let cursor = if is_held {
                 Some(CursorStyle::ClosedHand)
             } else {

@@ -100,6 +100,7 @@ studio-ruler-a11y = Time ruler
 studio-clips-a11y = Clips
 studio-clip-a11y = Clip { $number } of { $clips }, starts at { $start }, { $length } long, speed { $speed }
 studio-lane-video = Video
+studio-lane-zoom = Zoom
 studio-lane-mic = Microphone
 studio-lane-system = System audio
 studio-lane-sound = Sound
@@ -131,8 +132,41 @@ studio-step-unmute = Unmute When Sped Up
 studio-step-hide-cursor = Hide Cursor
 studio-step-show-cursor = Show Cursor
 studio-speed-too-short = Too short for this speed. A clip is at least { $seconds } seconds long.
+studio-moved-a11y = Starts at { $at }, { $length } long
 studio-trimmed-a11y = { $change }, now { $length } long
 studio-cursor-hidden = Cursor hidden
+studio-step-delete-selection = Delete Selection
+
+## Zooms on the timeline
+studio-zooms-a11y = Zooms
+studio-zoom-a11y = Zoom, { $times } times, from { $start } to { $end }
+studio-zoom-more-a11y = { $places ->
+    [one] and in 1 more place
+   *[other] and in { $places } more places
+}
+studio-zoom-locked-a11y = locked
+studio-zoom-off-a11y = zooms are hidden
+studio-zoom-locked = Locked: Zoom at Clicks keeps it
+studio-menu-add-zoom = Add Zoom
+studio-menu-zoom-go = Go To
+studio-step-zoom-move = Move Zoom
+studio-step-zoom-length = Change Zoom Length
+studio-step-zoom-remove = { $zooms ->
+    [one] Remove Zoom
+   *[other] Remove { $zooms } Zooms
+}
+studio-step-zoom-lock = { $zooms ->
+    [one] Lock Zoom
+   *[other] Lock { $zooms } Zooms
+}
+studio-step-zoom-unlock = { $zooms ->
+    [one] Unlock Zoom
+   *[other] Unlock { $zooms } Zooms
+}
+studio-zoom-already = There is already a zoom here.
+studio-zoom-outside = There is no clip here to zoom in on.
+studio-zoom-near-zoom = Too close to the next zoom. A zoom is at least { $seconds } seconds long.
+studio-zoom-near-end = Too close to the end of the clip. A zoom is at least { $seconds } seconds long.
 
 ## Adding videos
 studio-add-video = Add Video

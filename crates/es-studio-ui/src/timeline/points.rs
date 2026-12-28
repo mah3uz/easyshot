@@ -31,13 +31,13 @@ pub fn flags(doc: &EditDocument, map: &TimeMap) -> Vec<Flag> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Rounded {
+pub enum Rounded {
     Earlier,
     Later,
 }
 
 /// Edits keep only times on the grid of the video's frames, which a slow or fast clip can miss.
-fn moment(map: &TimeMap, clip: &MappedClip, frame: i64, rounded: Rounded) -> SourceTime {
+pub fn moment(map: &TimeMap, clip: &MappedClip, frame: i64, rounded: Rounded) -> SourceTime {
     let time = |at: Ticks| SourceTime {
         source: clip.span.source,
         at,

@@ -40,8 +40,7 @@ pub fn handle(width: f64) -> f64 {
     if room < NARROWEST_HANDLE { 0. } else { room }
 }
 
-pub fn grip(scale: &Scale, clip: &MappedClip, x: f64) -> Option<Edge> {
-    let (left, right) = edges(scale, clip);
+pub fn grip((left, right): (f64, f64), x: f64) -> Option<Edge> {
     let handle = handle(right - left);
     if x < left + handle {
         Some(Edge::Start)
@@ -342,7 +341,7 @@ pub mod tests {
             scale.pan(1e9);
             let clip = &map.clips()[1];
             let (left, right) = edges(&scale, clip);
-            let at = |x| grip(&scale, clip, x);
+            let at = |x| grip((left, right), x);
             assert_eq!(at((left + right) / 2.), None);
             let is_wide = right - left >= 16.;
             assert_eq!(at(left + 1.), is_wide.then_some(Edge::Start));

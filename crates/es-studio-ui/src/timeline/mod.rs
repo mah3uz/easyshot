@@ -1,4 +1,5 @@
 mod arrange;
+mod bar;
 mod edit;
 mod flags;
 mod gesture;
@@ -15,18 +16,22 @@ mod rows;
 mod ruler;
 mod scale;
 mod slide;
+mod stretch;
 mod trim;
+mod zoom_lane;
+mod zooms;
 
 pub use edit::Tool;
 pub use incoming::{Found, Incoming, Spot};
 pub use lanes::Drawn;
 pub(crate) use media::later;
 pub use points::{Flag, Points};
+pub use zooms::Zoomed;
 
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
 use crate::{Changes, State, StudioEvent, StudioSession};
-use es_model::studio::{ClipId, MarkerId, SourceId};
+use es_model::studio::{ClipId, MarkerId, SourceId, ZoomId};
 use es_studio::TimeMap;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::Tip;
@@ -76,6 +81,11 @@ pub struct Timeline {
     menu: Option<OpenMenu>,
     focus: FocusHandle,
     current: Option<ClipId>,
+    zooms: Vec<Zoomed>,
+    zoom_focus: FocusHandle,
+    current_zoom: Option<ZoomId>,
+    nudged: Option<(ZoomId, u64)>,
+    clips_top: f64,
     points: Points,
     is_range_lost: bool,
     flag_focus: FocusHandle,
@@ -128,6 +138,11 @@ impl Timeline {
             menu: None,
             focus: cx.focus_handle().tab_stop(true),
             current: None,
+            zooms: Vec::new(),
+            zoom_focus: cx.focus_handle().tab_stop(true),
+            current_zoom: None,
+            nudged: None,
+            clips_top: 0.,
             points: Points::default(),
             is_range_lost: false,
             flag_focus: cx.focus_handle().tab_stop(true),
@@ -182,7 +197,7 @@ impl Timeline {
     }
 
     pub fn clip_place(&self, frame: i64) -> Point<Pixels> {
-        self.place(frame) + point(px(0.), px(RULER as f32 + 20.))
+        self.place(frame) + point(px(0.), px((RULER + self.clips_top) as f32 + 12.))
     }
 
     pub fn flag_place(&self, frame: i64) -> Point<Pixels> {
@@ -196,13 +211,16 @@ impl Timeline {
     }
 
     fn document_changed(&mut self, changes: Changes, cx: &mut Context<Self>) {
-        let shown = Changes::CLIPS | Changes::SOURCES | Changes::FPS | Changes::AUDIO;
+        let shown =
+            Changes::CLIPS | Changes::SOURCES | Changes::FPS | Changes::AUDIO | Changes::ZOOM;
         let Some(document) = self.session.read(cx).document().cloned() else {
             return;
         };
         if changes.intersects(shown) {
             self.map = TimeMap::new(&document);
             self.scale.set_frames(self.map.frames());
+            self.zooms = zooms::zooms(&document, &self.map);
+            self.clips_top = rows::top_of(Kind::Clips, &rows::rows(&document));
             let document = document.clone();
             self.lanes.update(cx, |lanes, cx| lanes.show(document, cx));
         }
@@ -242,7 +260,9 @@ impl Timeline {
 
     fn rows(&self, cx: &gpui::App) -> Vec<Row> {
         let document = self.session.read(cx).document();
-        document.map_or_else(Vec::new, |doc| rows::rows(doc))
+        let mut rows = document.map_or_else(Vec::new, |doc| rows::rows(doc));
+        rows::fit(&mut rows, f64::from(self.room.size.height) - RULER);
+        rows
     }
 
     fn down(&self, rows: &[Row]) -> f64 {

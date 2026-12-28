@@ -2,6 +2,7 @@ use super::layout::{self, Bar, Cut};
 use super::media::Picture;
 use super::rows::Row;
 use super::scale::Scale;
+use super::trim::Edge;
 use crate::strings::fl;
 use crate::window::clock;
 use es_model::studio::{Clip, Speed};
@@ -13,7 +14,7 @@ use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
     AnyElement, Bounds, Corners, CursorStyle, Div, Hsla, InteractiveElement, IntoElement,
     ParentElement, Pixels, Styled, canvas, div, fill, pattern_slash, point, prelude::FluentBuilder,
-    px, size,
+    px, relative, size,
 };
 use gpui_component::Icon;
 
@@ -50,20 +51,19 @@ pub fn speed_label(speed: Speed) -> String {
     fl!("studio-speed", times = times.to_string())
 }
 
-pub fn radius(shown: &Shown) -> Pixels {
-    RADIUS.min(px((shown.right - shown.left) as f32 / 3.))
+pub fn radius(width: f64) -> Pixels {
+    RADIUS.min(px(width as f32 / 3.))
 }
 
-pub fn over(shown: &Shown, t: &Tokens, is_focused: bool) -> Div {
+pub fn over(width: f64, is_selected: bool, is_focused: bool, t: &Tokens) -> Div {
     let hover = t.hover_fill;
-    let wide = shown.right - shown.left > 6.;
-    let edge = if wide { px(2.) } else { px(1.) };
+    let edge = if width > 6. { px(2.) } else { px(1.) };
     div()
         .absolute()
         .inset_0()
-        .rounded(radius(shown))
+        .rounded(radius(width))
         .group_hover("clip", move |s| s.bg(hover))
-        .when(shown.is_selected, |d| {
+        .when(is_selected, |d| {
             d.border(edge)
                 .border_color(t.accent)
                 .bg(t.accent.opacity(0.22))
@@ -72,7 +72,7 @@ pub fn over(shown: &Shown, t: &Tokens, is_focused: bool) -> Div {
             d.child(
                 div()
                     .absolute()
-                    .inset(if shown.is_selected { px(2.) } else { px(0.) })
+                    .inset(if is_selected { px(2.) } else { px(0.) })
                     .rounded(RADIUS - px(2.))
                     .border(t.metrics.focus_ring)
                     .border_color(t.text),
@@ -108,17 +108,17 @@ pub fn strip(shown: &Shown, placed: Vec<Placed>) -> impl IntoElement {
     .size_full()
 }
 
-pub fn gone(shown: &Shown, t: &Tokens) -> impl IntoElement {
+pub fn gone(width: f64, t: &Tokens) -> impl IntoElement {
     div()
         .absolute()
         .inset_0()
-        .rounded(radius(shown))
+        .rounded(radius(width))
         .bg(t.window.opacity(0.6))
         .child(
             div()
                 .absolute()
                 .inset_0()
-                .rounded(radius(shown))
+                .rounded(radius(width))
                 .bg(pattern_slash(t.destructive.opacity(0.45), 2., 7.)),
         )
 }
@@ -187,20 +187,27 @@ pub fn badges(shown: &Shown, t: &Tokens) -> impl IntoElement {
         })
 }
 
-pub fn handles(shown: &Shown, t: &Tokens) -> Vec<impl IntoElement + use<>> {
-    let (left, right) = layout::edges(shown.scale, shown.mapped);
-    let wide = layout::handle(right - left);
+pub fn handles(
+    width: f64,
+    is_selected: bool,
+    edges: &[Edge],
+    at_rest: Hsla,
+    t: &Tokens,
+) -> Vec<impl IntoElement + use<>> {
+    let wide = layout::handle(width);
     if wide == 0. {
         return Vec::new();
     }
-    let (fill, mark) = if shown.is_selected {
+    let (fill, mark) = if is_selected {
         (t.accent, t.on_accent)
     } else {
-        (t.window.opacity(0.85), t.text)
+        (at_rest, t.text)
     };
-    let is_selected = shown.is_selected;
-    [true, false]
-        .map(|is_start| {
+    let radius = radius(width);
+    edges
+        .iter()
+        .map(|edge| {
+            let is_start = *edge == Edge::Start;
             div()
                 .absolute()
                 .top_0()
@@ -217,14 +224,21 @@ pub fn handles(shown: &Shown, t: &Tokens) -> Vec<impl IntoElement + use<>> {
                 .bg(fill)
                 .map(|d| {
                     if is_start {
-                        d.rounded_l(radius(shown))
+                        d.rounded_l(radius)
                     } else {
-                        d.rounded_r(radius(shown))
+                        d.rounded_r(radius)
                     }
                 })
-                .child(div().w(px(2.)).h(px(16.)).rounded_full().bg(mark))
+                .child(
+                    div()
+                        .w(px(2.))
+                        .h(px(16.))
+                        .max_h(relative(0.5))
+                        .rounded_full()
+                        .bg(mark),
+                )
         })
-        .into()
+        .collect()
 }
 
 pub fn wave(bars: Vec<Bar>, left: f64, colour: Hsla) -> impl IntoElement {

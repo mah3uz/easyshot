@@ -4,7 +4,7 @@ use crate::Item;
 use crate::strings::fl;
 use es_model::studio::ClipId;
 use es_studio::ops::{ClipMove, Op};
-use gpui::{Context, Pixels};
+use gpui::{Context, Pixels, Window};
 
 pub fn landing(middles: impl IntoIterator<Item = f64>, x: f64) -> usize {
     middles.into_iter().take_while(|middle| *middle < x).count()
@@ -85,7 +85,15 @@ impl Timeline {
         Some(clip.map_or(self.map.frames(), |c| c.first_frame))
     }
 
-    pub(crate) fn move_clip(&mut self, by: isize, cx: &mut Context<Self>) {
+    pub(crate) fn move_focused(&mut self, by: isize, window: &Window, cx: &mut Context<Self>) {
+        if self.focused_zoom(window).is_some() {
+            self.nudge_zoom(by, cx);
+        } else {
+            self.move_clip(by, cx);
+        }
+    }
+
+    fn move_clip(&mut self, by: isize, cx: &mut Context<Self>) {
         if !self.can_edit(cx) {
             return;
         }

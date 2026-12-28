@@ -9,9 +9,12 @@ const TOP: f64 = 8.;
 const GAP: f64 = 6.;
 const CLIPS: f64 = 64.;
 const SOUND: f64 = 44.;
+const LEAST_SOUND: f64 = 28.;
+const ZOOMS: f64 = 26.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    Zooms,
     Clips,
     Sound(usize),
 }
@@ -46,14 +49,25 @@ fn sound_name(doc: &EditDocument, track: &SoundTrack) -> String {
 }
 
 pub fn rows(doc: &EditDocument) -> Vec<Row> {
-    let mut rows = vec![Row {
+    let mut rows = Vec::new();
+    if !doc.zoom.cues.is_empty() {
+        rows.push(Row {
+            kind: Kind::Zooms,
+            name: fl!("studio-lane-zoom"),
+            icon: IconName::ZoomIn,
+            is_off: !doc.zoom.enabled,
+            top: TOP,
+            height: ZOOMS,
+        });
+    }
+    rows.push(Row {
         kind: Kind::Clips,
         name: fl!("studio-lane-video"),
         icon: IconName::Film,
         is_off: false,
-        top: TOP,
+        top: next(&rows),
         height: CLIPS,
-    }];
+    });
     let tracks = doc.audio.tracks.iter().enumerate();
     for (index, track) in tracks.filter(|(_, t)| plays(doc, t)) {
         let is_off = track.mute || track.volume <= 0.;
@@ -75,11 +89,40 @@ pub fn rows(doc: &EditDocument) -> Vec<Row> {
             },
             icon,
             is_off,
-            top: bottom(&rows) + GAP,
+            top: next(&rows),
             height: SOUND,
         });
     }
     rows
+}
+
+fn next(rows: &[Row]) -> f64 {
+    rows.last().map_or(TOP, |row| row.top + row.height + GAP)
+}
+
+pub fn top_of(kind: Kind, rows: &[Row]) -> f64 {
+    let mut rows = rows.iter();
+    rows.find(|row| row.kind == kind).map_or(TOP, |row| row.top)
+}
+
+/// The zooms take their room from the sound, so that no lane is pushed out of view.
+pub fn fit(rows: &mut [Row], room: f64) {
+    let has_zooms = rows.iter().any(|row| row.kind == Kind::Zooms);
+    let sounds = rows.iter().filter(|r| matches!(r.kind, Kind::Sound(_)));
+    let count = sounds.count() as f64;
+    let over = (bottom(rows) - room).clamp(0., ZOOMS + GAP);
+    if !has_zooms || count == 0. {
+        return;
+    }
+    let less = (over / count).min(SOUND - LEAST_SOUND);
+    let mut up = 0.;
+    for row in rows {
+        row.top -= up;
+        if let Kind::Sound(_) = row.kind {
+            row.height -= less;
+            up += less;
+        }
+    }
 }
 
 pub fn bottom(rows: &[Row]) -> f64 {
@@ -93,7 +136,9 @@ pub fn whole_height(rows: &[Row]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use es_model::studio::{Clip, FrameRate, Source, SourceId, SourceSpan, Ticks};
+    use es_model::studio::{
+        Clip, CueOrigin, FrameRate, Source, SourceId, SourceSpan, Ticks, ZoomCue,
+    };
 
     fn add(doc: &mut EditDocument, kind: SourceKind, path: &str, is_played: bool) -> SourceId {
         let id = doc.next_id.mint();
@@ -151,5 +196,28 @@ mod tests {
         assert_eq!(off, [false, false, true, false, false]);
         let apart = |r: &[Row]| r[0].top + r[0].height < r[1].top;
         assert!(rows.windows(2).all(apart));
+    }
+
+    #[test]
+    fn the_lane_of_the_zooms_pushes_no_sound_out_of_view() {
+        let mut doc = EditDocument::default();
+        let own = add(&mut doc, SourceKind::Recorded, "screen.mkv", true);
+        let mic = SoundTrack::new(own, 0, Some(AudioTrack::Mic));
+        doc.audio.tracks = vec![mic, SoundTrack::new(own, 1, Some(AudioTrack::System))];
+        let plain = rows(&doc);
+        let room = bottom(&plain);
+        let mut fitted = plain.clone();
+        fit(&mut fitted, room - 50.);
+        assert_eq!(fitted, plain, "without zooms all is as it was");
+        let span = doc.clips[0].span;
+        let cue = ZoomCue::new(doc.next_id.mint(), span, CueOrigin::Manual);
+        doc.zoom.cues.push(cue);
+        let mut with_zooms = rows(&doc);
+        assert_eq!(with_zooms[0].kind, Kind::Zooms);
+        fit(&mut with_zooms, room);
+        assert_eq!(bottom(&with_zooms), room);
+        let mut roomy = rows(&doc);
+        fit(&mut roomy, 999.);
+        assert_eq!(roomy, rows(&doc));
     }
 }

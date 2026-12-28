@@ -138,17 +138,25 @@ impl Timeline {
 
     pub(crate) fn delete_selected(&mut self, cx: &mut Context<Self>) {
         let clips = self.selected_clips(cx);
+        let zooms = self.selected_zooms(cx);
         let ops = clips
             .iter()
-            .map(|id| Op::from(DeleteClip { id: (*id).into() }));
+            .map(|id| Op::from(DeleteClip { id: (*id).into() }))
+            .chain(Self::removals(&zooms));
         let before = self.map.clone();
-        let label = fl!("studio-step-delete", clips = clips.len());
+        let label = match (clips.len(), zooms.len()) {
+            (_, 0) => fl!("studio-step-delete", clips = clips.len()),
+            (0, _) => fl!("studio-step-zoom-remove", zooms = zooms.len()),
+            _ => fl!("studio-step-delete-selection"),
+        };
+        let next_zoom = self.zoom_after(&zooms);
         if let Err(error) = self.edit(label, ops.collect(), cx) {
             self.refuse(error.to_string().into(), cx);
             return;
         }
         let after = self.document_map(cx);
         self.current = self.current.map(|id| next_kept(&before, &after, id));
+        self.current_zoom = next_zoom;
     }
 
     pub(super) fn document_map(&self, cx: &gpui::App) -> TimeMap {
@@ -206,15 +214,25 @@ impl Timeline {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(at) = event.mouse_position()
-            && self.tool(cx) == Tool::Split
-        {
-            self.split(self.split_place(at.x, event.modifiers()), cx);
+        if self.split_with(event, cx) {
             return;
         }
         self.current = Some(id);
         window.focus(&self.focus, cx);
-        let item = Item::Clip(id);
+        self.choose(Item::Clip(id), event, cx);
+        self.redraw(cx);
+    }
+
+    pub(super) fn split_with(&mut self, event: &ClickEvent, cx: &mut Context<Self>) -> bool {
+        let at = event.mouse_position();
+        let at = at.filter(|_| self.tool(cx) == Tool::Split);
+        if let Some(at) = at {
+            self.split(self.split_place(at.x, event.modifiers()), cx);
+        }
+        at.is_some()
+    }
+
+    pub(super) fn choose(&mut self, item: Item, event: &ClickEvent, cx: &mut Context<Self>) {
         let chosen: BTreeSet<Item> = if event.modifiers().control {
             let mut chosen = self.session.read(cx).selection().clone();
             if !chosen.remove(&item) {
@@ -225,7 +243,6 @@ impl Timeline {
             [item].into()
         };
         self.session.update(cx, |s, cx| s.select(chosen, cx));
-        self.redraw(cx);
     }
 
     pub(super) fn click_nothing(&mut self, cx: &mut Context<Self>) {
@@ -242,6 +259,10 @@ impl Timeline {
     pub(crate) fn go_to_clip(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         if self.focused_flag(window).is_some() {
             self.go_to_flag(by, window, cx);
+            return;
+        }
+        if self.focused_zoom(window).is_some() {
+            self.focus_next_zoom(by, window, cx);
             return;
         }
         let clips = self.map.clips();

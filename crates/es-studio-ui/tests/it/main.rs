@@ -21,4 +21,6 @@ mod timeline_edits;
 mod timeline_looks;
 mod timeline_marks;
 mod timeline_range;
+mod timeline_zoom_looks;
+mod timeline_zooms;
 mod window;

@@ -5,13 +5,13 @@ use super::rows::RULER;
 use crate::Item;
 use crate::keys::{Command, Run};
 use crate::strings::fl;
-use es_model::studio::{Clip, ClipId, SpedAudio, Speed};
+use es_model::studio::{Clip, ClipId, SpedAudio, Speed, ZoomId};
 use es_studio::ClipEditError;
 use es_studio::ops::{ClipSet, Op};
 use es_ui::icons::IconName;
 use gpui::{
-    AnyElement, Context, DismissEvent, Entity, Focusable, IntoElement, Modifiers, ParentElement,
-    Pixels, Point, Subscription, Window, anchored, deferred, point, px,
+    AnyElement, Context, DismissEvent, Entity, Focusable, IntoElement, Modifiers, MouseDownEvent,
+    ParentElement, Pixels, Point, Subscription, Window, anchored, deferred, point, px,
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use gpui_component::{Icon, Side};
@@ -162,9 +162,76 @@ impl Timeline {
         self.show_menu(menu, pointer.unwrap_or(below), true, window, cx);
     }
 
+    pub(super) fn open_zoom_lane_menu(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_dragging() {
+            return;
+        }
+        let frame = self.split_place(event.position.x, event.modifiers);
+        let add = add_zoom_item(&cx.entity(), frame).disabled(!self.can_edit(cx));
+        let menu = PopupMenu::build(window, cx, |menu, _, _| menu.item(add));
+        self.show_menu(menu, event.position, false, window, cx);
+    }
+
+    pub(super) fn open_zoom_menu(
+        &mut self,
+        id: ZoomId,
+        bar: usize,
+        pointer: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_dragging() {
+            return;
+        }
+        self.current_zoom = Some(id);
+        window.focus(&self.zoom_focus, cx);
+        if !self.selected_zooms(cx).contains(&id) {
+            let item = Item::Zoom(id);
+            self.session.update(cx, |s, cx| s.select([item], cx));
+        }
+        let zooms = self.zooms().iter();
+        let mut chosen = zooms.filter(|z| self.selected_zooms(cx).contains(&z.cue.id));
+        let is_locked = chosen.all(|z| z.cue.locked);
+        let count = self.selected_zooms(cx).len();
+        let first = self.zooms().iter().find(|z| z.cue.id == id);
+        let first = first.map_or(0, |z| z.stretches[0].frames.start);
+        let below = self.zoom_place(first) + point(px(8.), px(20.));
+        let (can_edit, focus) = (self.can_edit(cx), self.zoom_focus.clone());
+        let [go, lock, remove] = [(); 3].map(|()| cx.entity());
+        let lock_words = if is_locked {
+            fl!("studio-step-zoom-unlock", zooms = count)
+        } else {
+            fl!("studio-step-zoom-lock", zooms = count)
+        };
+        let menu = PopupMenu::build(window, cx, |menu, _, _| {
+            let go = PopupMenuItem::new(fl!("studio-menu-zoom-go"))
+                .icon(Icon::new(IconName::SkipForward))
+                .on_click(move |_, _, cx| go.update(cx, |t, cx| t.go_to_zoom(id, bar, cx)));
+            let lock = PopupMenuItem::new(lock_words)
+                .icon(Icon::new(IconName::Lock))
+                .disabled(!can_edit)
+                .on_click(move |_, _, cx| lock.update(cx, |t, cx| t.lock_zooms(!is_locked, cx)));
+            let remove = PopupMenuItem::new(fl!("studio-step-zoom-remove", zooms = count))
+                .icon(Icon::new(IconName::Trash))
+                .action(Box::new(Run(Command::DeleteClips)))
+                .disabled(!can_edit)
+                .on_click(move |_, _, cx| remove.update(cx, |t, cx| t.delete_selected(cx)));
+            let menu = menu.action_context(focus).item(go).item(lock);
+            menu.separator().item(remove)
+        });
+        self.show_menu(menu, pointer.unwrap_or(below), false, window, cx);
+    }
+
     pub(crate) fn open_menu_with_a_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(flag) = self.focused_flag(window).cloned() {
             self.open_flag_menu(&flag, None, window, cx);
+        } else if let Some(id) = self.focused_zoom(window) {
+            self.open_zoom_menu(id, 0, None, window, cx);
         } else if let Some(id) = self.tab_stop() {
             self.open_menu(id, None, window, cx);
         }
@@ -174,7 +241,8 @@ impl Timeline {
         let clip = self.map.clips().iter().find(|c| c.id == id);
         let left = clip.map_or(0., |c| self.scale.x(c.first_frame as f64));
         let left = left.clamp(0., self.scale.width());
-        self.room.origin + point(px(left as f32 + 16.), px(RULER as f32 + 40.))
+        let down = RULER + self.clips_top + 32.;
+        self.room.origin + point(px(left as f32 + 16.), px(down as f32))
     }
 
     pub(super) fn menu(&self) -> Option<AnyElement> {
@@ -261,6 +329,15 @@ impl Timeline {
     }
 }
 
+fn add_zoom_item(timeline: &Entity<Timeline>, frame: i64) -> PopupMenuItem {
+    let timeline = timeline.clone();
+    PopupMenuItem::new(fl!("studio-menu-add-zoom"))
+        .icon(Icon::new(IconName::ZoomIn))
+        .on_click(move |_, window, cx| {
+            timeline.update(cx, |timeline, cx| timeline.add_zoom(frame, window, cx));
+        })
+}
+
 fn rows(
     menu: PopupMenu,
     timeline: &Entity<Timeline>,
@@ -277,7 +354,8 @@ fn rows(
     let split = act(split, Box::new(move |t, cx| t.split(split_at, cx)))
         .icon(Icon::new(IconName::Scissors))
         .disabled(!about.can_edit);
-    let menu = menu.item(split).separator();
+    let zoom = add_zoom_item(timeline, split_at).disabled(!about.can_edit);
+    let menu = menu.item(split).item(zoom).separator();
     let chosen = about.speed;
     let timer = Icon::new(IconName::Timer);
     let menu = if about.can_edit {

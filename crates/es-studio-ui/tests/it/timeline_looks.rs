@@ -6,7 +6,7 @@ use es_ui::tokens::ThemeMode;
 use gpui::{Modifiers, point, px};
 use std::process::Command;
 
-const MODES: [(&str, ThemeMode); 2] = [("dark", ThemeMode::Dark), ("light", ThemeMode::Light)];
+pub const MODES: [(&str, ThemeMode); 2] = [("dark", ThemeMode::Dark), ("light", ThemeMode::Light)];
 const SPEECH: &str =
     "aevalsrc='0.7*sin(2*PI*190*t)*pow(abs(sin(2*PI*0.21*t)*sin(2*PI*1.7*t+sin(t))),1.5)':d=60";
 const MUSIC: &str = "aevalsrc='0.35*sin(2*PI*330*t)*(0.6+0.4*sin(2*PI*2*t))*min(1,t/20)':d=60";
@@ -15,7 +15,7 @@ fn seconds(s: f64) -> Ticks {
     Ticks::from_seconds(s).unwrap()
 }
 
-fn recording() -> Recording {
+pub fn recording() -> Recording {
     let video = "gradients=s=1280x720:r=30:d=60:speed=0.02:nb_colors=5:seed=3,\
                  drawtext=text='%{eif\\:t\\:d}':fontsize=300:x=(w-tw)/2:y=(h-th)/2:fontcolor=white";
     let inputs = ["-f", "lavfi", "-i", video, "-f", "lavfi", "-i", SPEECH];
@@ -29,7 +29,7 @@ fn recording() -> Recording {
     recording
 }
 
-fn add_second_source(recording: &Recording, studio: &mut Studio) {
+pub fn add_second_source(recording: &Recording, studio: &mut Studio) {
     let status = Command::new("ffmpeg")
         .args(["-v", "error", "-nostdin", "-f", "lavfi", "-i"])
         .arg("testsrc=s=1280x720:r=30:d=20")
@@ -86,7 +86,7 @@ fn cut(start: f64, end: f64) -> Op {
     .into()
 }
 
-fn cut_up(studio: &mut Studio) {
+pub fn cut_up(studio: &mut Studio) {
     studio.apply([
         cut(50., 55.),
         cut(12., 16.),
@@ -109,7 +109,7 @@ fn cut_up(studio: &mut Studio) {
     ]);
 }
 
-fn keys(control: bool) -> Modifiers {
+pub fn keys(control: bool) -> Modifiers {
     Modifiers {
         control,
         ..Modifiers::default()
@@ -280,7 +280,7 @@ fn timeline_edits() {
 
         let at = on_clip(&mut studio, 15.);
         studio.right_click(at);
-        for key in ["down", "down", "right"] {
+        for key in ["down", "down", "down", "right"] {
             studio.key(key);
         }
         studio.app.screenshot(&format!("5-menu-with-speeds-{name}"));

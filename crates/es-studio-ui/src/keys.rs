@@ -9,8 +9,10 @@ pub const CONTEXT: &str = "StudioWindow";
 pub(crate) const CHOICE: &str = "StudioChoice";
 pub(crate) const CLIPS: &str = "StudioClips";
 pub(crate) const MARKERS: &str = "StudioMarkers";
+pub(crate) const ZOOMS: &str = "StudioZooms";
 pub(crate) const PANEL: &str = "StudioPanel";
-const CLIPS_OR_MARKERS: &str = "StudioClips || StudioMarkers";
+const CLIPS_OR_ZOOMS: &str = "StudioClips || StudioZooms";
+const ANY_LANE: &str = "StudioClips || StudioZooms || StudioMarkers";
 const NOT_IN_A_PANEL: &str = "StudioWindow && !StudioPanel && !Input";
 const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice && !StudioPanel && !Input";
 
@@ -48,6 +50,7 @@ pub enum Command {
     RangeEnd,
     ClearRange,
     Marker,
+    AddZoom,
     PreviousEdit,
     NextEdit,
     Export,
@@ -82,8 +85,8 @@ impl Command {
             Self::PreviousFrame | Self::NextFrame | Self::PreviousEdit | Self::NextEdit => {
                 NOT_ON_A_CHOICE
             }
-            Self::MoveClipEarlier | Self::MoveClipLater => CLIPS,
-            Self::NextClip | Self::PreviousClip | Self::ClipMenu => CLIPS_OR_MARKERS,
+            Self::MoveClipEarlier | Self::MoveClipLater => CLIPS_OR_ZOOMS,
+            Self::NextClip | Self::PreviousClip | Self::ClipMenu => ANY_LANE,
             Self::StartExport => PANEL,
             Self::Export
             | Self::Undo
@@ -130,6 +133,7 @@ pub fn command_for(id: &str) -> Option<Command> {
         "video-out" => Command::RangeEnd,
         "video-clear-range" => Command::ClearRange,
         "video-marker" => Command::Marker,
+        "video-add-zoom" => Command::AddZoom,
         "video-previous-edit" => Command::PreviousEdit,
         "video-next-edit" => Command::NextEdit,
         "video-export" => Command::Export,

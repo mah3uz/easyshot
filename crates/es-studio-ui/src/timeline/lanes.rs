@@ -6,9 +6,11 @@ use super::media::{Media, later};
 use super::pieces::{
     Placed, RADIUS, Shown, badges, gone, handles, marks, over, radius, speed_label, strip, wave,
 };
-use super::rows::{self, Kind, Row};
+use super::rows::{Kind, Row};
 use super::ruler;
 use super::scale::{self, Scale};
+use super::trim::Edge;
+use super::zoom_lane;
 use crate::Item;
 use crate::keys::CLIPS;
 use crate::strings::fl;
@@ -67,6 +69,10 @@ fn clip_label(map: &TimeMap, shown: &Shown) -> String {
     } else {
         label
     }
+}
+
+fn width(shown: &Shown) -> f64 {
+    shown.right - shown.left
 }
 
 fn colours(doc: &EditDocument) -> HashMap<SourceId, Hsla> {
@@ -195,7 +201,7 @@ impl Lanes {
     }
 
     fn piece(&self, id: (&'static str, u64), row: &Row, shown: &Shown) -> Stateful<Div> {
-        let width = shown.right - shown.left;
+        let width = width(shown);
         let [press, menu, timeline] = [(); 3].map(|()| self.timeline.clone());
         let clip = shown.clip.id;
         let has_edges = row.kind == Kind::Clips;
@@ -206,7 +212,7 @@ impl Lanes {
             .left(px(shown.left as f32))
             .w(px(width as f32))
             .h(px(row.height as f32))
-            .rounded(radius(shown))
+            .rounded(radius(width))
             .overflow_hidden()
             .when(shown.is_lifted, |d| {
                 d.top(px(-4.)).opacity(0.95).shadow_lg()
@@ -250,7 +256,7 @@ impl Render for Lanes {
         }
         let document = self.document.clone();
         let map = self.map.clone();
-        let rows = rows::rows(&document);
+        let rows = timeline.rows(cx);
         let down = timeline.down(&rows);
         let head = scale.x(timeline.frame as f64);
         let tab_stop = timeline.tab_stop();
@@ -278,6 +284,20 @@ impl Render for Lanes {
             is_focused: flag_focus.is_focused(window) || timeline.is_about_a_flag(),
             has_ring: flag_focus.is_focused(window) && window.last_input_was_keyboard(),
             can_edit: timeline.can_edit(cx),
+        };
+
+        let zooms = timeline.zooms_now();
+        let zoom_focus = timeline.zoom_focus.clone();
+        let zoomed = zoom_lane::Shown {
+            timeline: &self.timeline.clone(),
+            zooms: &zooms,
+            selection: &selection,
+            scale: &scale,
+            fps: map.fps(),
+            stop: timeline.zoom_stop(),
+            has_ring: zoom_focus.is_focused(window) && window.last_input_was_keyboard(),
+            focus: &zoom_focus,
+            has_handles: can_edit,
         };
 
         let numbered = |scale: &Scale| {
@@ -323,6 +343,7 @@ impl Render for Lanes {
                 .top(px((row.top - down) as f32))
                 .h(px(row.height as f32));
             let lane = match row.kind {
+                Kind::Zooms => zoom_lane::lane(lane, row, &zoomed, &t),
                 Kind::Clips => {
                     let density = window.scale_factor();
                     let mut placed = self.placed(&clips, row, head, density, cx);
@@ -338,18 +359,29 @@ impl Render for Lanes {
                             .when(is_stop, |d| d.key_context(CLIPS).track_focus(&focus))
                             .bg(t.fill)
                             .child(strip(shown, pictures))
-                            .when(shown.is_missing, |d| d.child(gone(shown, &t)))
+                            .when(shown.is_missing, |d| d.child(gone(width(shown), &t)))
                             .children(shown.colour.map(|colour| {
                                 div()
                                     .absolute()
                                     .inset_0()
-                                    .rounded(radius(shown))
+                                    .rounded(radius(width(shown)))
                                     .border_b(px(4.))
                                     .border_color(colour)
                             }))
-                            .child(over(shown, &t, is_stop && is_focused))
+                            .child(over(
+                                width(shown),
+                                shown.is_selected,
+                                is_stop && is_focused,
+                                &t,
+                            ))
                             .child(badges(shown, &t))
-                            .when(has_handles, |d| d.children(handles(shown, &t)))
+                            .when(has_handles, |d| {
+                                let (left, right) = layout::edges(shown.scale, shown.mapped);
+                                let edges = [Edge::Start, Edge::End];
+                                let (wide, over_pictures) = (right - left, t.window.opacity(0.85));
+                                let is_selected = shown.is_selected;
+                                d.children(handles(wide, is_selected, &edges, over_pictures, &t))
+                            })
                     });
                     lane.id("clips")
                         .accessible(Role::ListBox, fl!("studio-clips-a11y"))
@@ -392,7 +424,7 @@ impl Render for Lanes {
                                         .child(Icon::new(IconName::VolumeOff).size(px(12.))),
                                 )
                             })
-                            .child(over(shown, &t, false))
+                            .child(over(width(shown), shown.is_selected, false, &t))
                     });
                     let pieces: Vec<_> = pieces.collect();
                     lane.id(("sound-lane", track))
@@ -403,7 +435,7 @@ impl Render for Lanes {
             };
             lanes.push(lane);
         }
-        let marks = rows.first().map(|row| {
+        let marks = rows.iter().find(|row| row.kind == Kind::Clips).map(|row| {
             let row = Row {
                 top: row.top - down,
                 ..row.clone()

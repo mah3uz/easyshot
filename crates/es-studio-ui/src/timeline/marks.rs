@@ -96,7 +96,7 @@ impl Timeline {
         }
     }
 
-    fn change(&mut self, label: String, op: Op, cx: &mut Context<Self>) {
+    pub(super) fn change(&mut self, label: String, op: Op, cx: &mut Context<Self>) {
         if let Err(error) = self.edit(label, vec![op], cx) {
             self.refuse(error.to_string().into(), cx);
         }

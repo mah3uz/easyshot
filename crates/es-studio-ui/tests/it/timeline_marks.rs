@@ -67,7 +67,7 @@ fn focused(studio: &mut Studio) -> Option<i64> {
     })
 }
 
-fn double_click(studio: &mut Studio, position: Point<Pixels>) {
+pub fn double_click(studio: &mut Studio, position: Point<Pixels>) {
     let (button, modifiers) = (MouseButton::Left, NONE);
     for click_count in [1, 2] {
         studio.send(PlatformInput::MouseDown(MouseDownEvent {
