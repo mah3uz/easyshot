@@ -30,6 +30,7 @@ bitflags.workspace = true
 futures.workspace = true
 thiserror.workspace = true
 time.workspace = true
+uuid.workspace = true
 tracing.workspace = true
 i18n-embed.workspace = true
 i18n-embed-fl.workspace = true

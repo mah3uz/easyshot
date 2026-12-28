@@ -3,7 +3,7 @@ use super::thumbs::{Source, Thumb};
 use super::{Inspector, Knob, Wanted, What};
 use crate::strings::fl;
 use es_geom::Rgba;
-use es_model::studio::{VideoAspect, VideoFit, VideoStyle};
+use es_model::studio::{EditDocument, VideoAspect, VideoFit, VideoStyle};
 use es_model::{BackgroundColor, BackgroundGradient, BackgroundStyle};
 use es_render::beautify::gradients::{PRESETS, render_gradient};
 use es_store::Paths;
@@ -523,11 +523,12 @@ impl Inspector {
 
     pub(super) fn background_rows(
         &mut self,
-        style: &VideoStyle,
+        document: &EditDocument,
         t: &Tokens,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        let style = &document.style;
         let is_none = style.background == BackgroundStyle::None;
         let none = EditorButton::new("no-background")
             .kind(ButtonKind::Bordered)
@@ -549,6 +550,7 @@ impl Inspector {
         let layout = layout.map(|knob| self.slider_row(knob));
         let layout = column(t.metrics.row_spacing).children(layout);
         let mut rows = vec![
+            self.look_row(document, t, cx),
             div().flex().child(none).into_any_element(),
             self.fill(&style.background, t, window, cx),
             column(t.metrics.group_label_spacing)

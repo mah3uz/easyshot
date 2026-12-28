@@ -3,6 +3,7 @@ mod background;
 mod cursor;
 mod files;
 mod knobs;
+mod looks;
 mod rows;
 mod thumbs;
 mod watermark;
@@ -35,6 +36,7 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use gpui_component::Icon;
+use looks::Looks;
 use std::array::from_fn;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -46,6 +48,7 @@ const SHOWN: Changes = Changes::STYLE
     .union(Changes::ZOOM)
     .union(Changes::AUDIO)
     .union(Changes::SOURCES)
+    .union(Changes::CAMERA)
     .union(Changes::CLIPS);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +123,7 @@ pub struct Inspector {
     zooms: Zooms,
     run: Option<Run>,
     fills: Fills,
+    looks: Looks,
     thumbs: Thumbs,
     chooser: Chooser,
     refused: Option<(Wanted, SharedString)>,
@@ -179,6 +183,7 @@ impl Inspector {
         let (fills, picker) = Fills::new(&paths, window, cx);
         subscriptions.push(picker);
         let mut this = Inspector {
+            looks: Looks::new(&paths, cx),
             session,
             playback,
             paths,
@@ -209,6 +214,7 @@ impl Inspector {
     pub fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
         if self.tab != tab {
             self.tab = tab;
+            self.looks.stop_naming();
             self.row_in_view = None;
             self.scroll.set_offset(point(px(0.), px(0.)));
             cx.notify();
@@ -471,7 +477,7 @@ impl Render for Inspector {
             let why = self.why_not(cx).map(|why| rows::reason(why, &t));
             let style = &document.style;
             let rows = match self.tab {
-                Tab::Background => self.background_rows(style, &t, window, cx),
+                Tab::Background => self.background_rows(&document, &t, window, cx),
                 Tab::Cursor => self.cursor_rows(style, &t, cx),
                 Tab::Zoom => self.zoom_rows(&document, &t, cx),
                 Tab::Audio => self.audio_rows(&document, &t, cx),

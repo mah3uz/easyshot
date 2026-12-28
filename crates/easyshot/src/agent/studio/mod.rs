@@ -421,7 +421,7 @@ fn perform(host: &Host, call: &StudioCall, err: &mut dyn Write) -> Result<Output
             words,
             dry_run,
             base_rev,
-        } => cut_words::cut(&absolute(project)?, words, *dry_run, *base_rev),
+        } => cut_words::cut(host, &absolute(project)?, words, *dry_run, *base_rev),
         StudioVerb::RemoveFillers {
             project,
             list,
@@ -449,7 +449,7 @@ fn perform(host: &Host, call: &StudioCall, err: &mut dyn Write) -> Result<Output
             };
             trim::silence(host, &absolute(project)?, &ask, *dry_run, *base_rev)
         }
-        StudioVerb::Chapters { project } => export::chapters(&absolute(project)?),
+        StudioVerb::Chapters { project } => export::chapters(host, &absolute(project)?),
         StudioVerb::Export {
             project,
             out,
@@ -466,11 +466,11 @@ fn perform(host: &Host, call: &StudioCall, err: &mut dyn Write) -> Result<Output
             };
             export::export(host, &absolute(project)?, out, &options, err)
         }
-        StudioVerb::Open { project } => facts::open(&absolute(project)?),
-        StudioVerb::Check { project } => facts::check(&absolute(project)?),
+        StudioVerb::Open { project } => facts::open(host, &absolute(project)?),
+        StudioVerb::Check { project } => facts::check(host, &absolute(project)?),
         StudioVerb::Describe { project, detail } => {
             let dir = absolute(project)?;
-            let opened = open(&dir)?;
+            let opened = open(host, &dir)?;
             let outline = describe::outline(&dir, &opened, *detail);
             let rev = opened.editor.document().rev;
             Ok(Output {
@@ -488,19 +488,31 @@ fn perform(host: &Host, call: &StudioCall, err: &mut dyn Write) -> Result<Output
             let mut batch =
                 Batch::from_json(&read_ops(ops)?).map_err(|e| invalid(e.to_string()))?;
             batch.base_rev = base_rev.or(batch.base_rev);
-            apply::apply(&dir, &batch, *dry_run, || {})
+            apply::apply(host, &dir, &batch, *dry_run, || {})
         }
         StudioVerb::Undo {
             project,
             steps,
             base_rev,
-        } => history::step(&absolute(project)?, history::Way::Undo, *steps, *base_rev),
+        } => history::step(
+            host,
+            &absolute(project)?,
+            history::Way::Undo,
+            *steps,
+            *base_rev,
+        ),
         StudioVerb::Redo {
             project,
             steps,
             base_rev,
-        } => history::step(&absolute(project)?, history::Way::Redo, *steps, *base_rev),
-        StudioVerb::History { project } => history::list(&absolute(project)?),
+        } => history::step(
+            host,
+            &absolute(project)?,
+            history::Way::Redo,
+            *steps,
+            *base_rev,
+        ),
+        StudioVerb::History { project } => history::list(host, &absolute(project)?),
         StudioVerb::Schema { what } => {
             let schema = match what {
                 SchemaOf::Edit => EditDocument::json_schema(),
@@ -519,8 +531,15 @@ fn absolute(path: &Path) -> Result<PathBuf, Failure> {
     std::path::absolute(path).map_err(|e| invalid(format!("{}: {e}", path.display())))
 }
 
-fn open(dir: &Path) -> Result<Project, Failure> {
-    es_project::open(dir).map_err(project_failure)
+fn open(host: &Host, dir: &Path) -> Result<Project, Failure> {
+    project(host, dir).map_err(project_failure)
+}
+
+fn project(host: &Host, dir: &Path) -> es_project::Result<Project> {
+    match &host.paths {
+        Some(paths) => es_project::open_with_default_look(dir, paths),
+        None => es_project::open(dir),
+    }
 }
 
 fn project_failure(e: Error) -> Failure {
@@ -559,6 +578,10 @@ fn warnings(project: &Project) -> Vec<String> {
         Warning::PointerData(why) => format!("the pointer data cannot be read: {why}"),
         Warning::PresetFile(path) => {
             format!("the preset's file {} is missing", path.display())
+        }
+        Warning::DefaultLook => {
+            "the look for new videos cannot be used, so this video starts with the built-in one"
+                .to_owned()
         }
     };
     project.warnings.iter().map(text).collect()

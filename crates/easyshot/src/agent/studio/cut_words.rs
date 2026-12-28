@@ -1,3 +1,4 @@
+use super::host::Host;
 use super::{Failure, Output, apply, invalid, open, transcript};
 use es_model::studio::{EditDocument, WordId};
 use es_studio::ops::{ApplyError, Batch, Cut, Op, OutputSpan};
@@ -7,12 +8,13 @@ use std::ops::Range;
 use std::path::Path;
 
 pub(super) fn cut(
+    host: &Host,
     dir: &Path,
     words: &str,
     dry_run: bool,
     base_rev: Option<u64>,
 ) -> Result<Output, Failure> {
-    let project = open(dir)?;
+    let project = open(host, dir)?;
     let doc = project.editor.document();
     let transcript = transcript::saved(dir)?;
     let chosen = transcript::named(&transcript, words)?;
@@ -21,7 +23,7 @@ pub(super) fn cut(
         ids.sort();
         ids
     };
-    let mut done = apply_cuts(dir, doc, &plan.cuts, "cut words", dry_run, base_rev)?;
+    let mut done = apply_cuts(host, dir, doc, &plan.cuts, "cut words", dry_run, base_rev)?;
     done.value["cut"] = json!(sorted(plan.cut));
     done.value["already_cut"] = json!(sorted(plan.already));
     done.value["also_cut"] = json!(sorted(plan.lost));
@@ -30,6 +32,7 @@ pub(super) fn cut(
 
 /// `cuts` run from the last to the first, so that none moves another.
 pub(super) fn apply_cuts(
+    host: &Host,
     dir: &Path,
     doc: &EditDocument,
     cuts: &[Range<i64>],
@@ -61,5 +64,5 @@ pub(super) fn apply_cuts(
     // The frames were counted in this document.
     batch.base_rev = base_rev.or(Some(doc.rev));
     batch.label = Some(label.to_owned());
-    apply::apply(dir, &batch, dry_run, || {})
+    apply::apply(host, dir, &batch, dry_run, || {})
 }

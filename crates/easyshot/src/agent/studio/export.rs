@@ -21,8 +21,8 @@ fn chapter(c: &Chapter) -> Value {
     json!({"name": c.name, "at": c.at.to_seconds()})
 }
 
-pub(super) fn chapters(dir: &Path) -> Result<Output, Failure> {
-    let film = Film::open(dir)?;
+pub(super) fn chapters(host: &Host, dir: &Path) -> Result<Output, Failure> {
+    let film = Film::open(host, dir)?;
     let made = export::chapters(film.doc(), &start_name()).map_err(|e| export_failure(&e))?;
     let too_close: Vec<_> = made.too_close.iter().map(chapter).collect();
     Ok(Output {
@@ -107,7 +107,7 @@ pub(super) fn export(
 ) -> Result<Output, Failure> {
     host.stop_on_signals()?;
     let out = absolute(out)?;
-    let film = Film::open(dir)?;
+    let film = Film::open(host, dir)?;
     let doc = with_options(film.doc().clone(), &out, options)?;
     source_there(dir, &doc, &film.map)?;
     let records = es_project::records(dir, &doc);

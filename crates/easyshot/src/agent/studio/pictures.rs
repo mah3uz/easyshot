@@ -170,7 +170,7 @@ pub(super) fn frame(
 ) -> Result<Output, Failure> {
     host.stop_on_signals()?;
     let out = png_out(out)?;
-    let film = Film::open(dir)?;
+    let film = Film::open(host, dir)?;
     if at >= film.length() {
         return Err(past_end(at, film.length()));
     }
@@ -212,7 +212,7 @@ pub(super) fn sheet(
 ) -> Result<Output, Failure> {
     host.stop_on_signals()?;
     let out = png_out(out)?;
-    let film = Film::open(dir)?;
+    let film = Film::open(host, dir)?;
     let (fps, length) = (film.doc().fps, film.length());
     let (from, to) = (from.unwrap_or(Ticks::ZERO), to.unwrap_or(length));
     if let Some(late) = [from, to].into_iter().find(|t| *t > length) {

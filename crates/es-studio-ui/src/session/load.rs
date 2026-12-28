@@ -3,9 +3,9 @@ use crate::strings::fl;
 use es_model::studio::EditDocument;
 use es_model::{ClickRecord, KeyRecord, PointerLevel};
 use es_project::{Error, HeldBy, Project, ProjectFile, Result, Warning};
+use es_store::Paths;
 use es_store::edit::{self, EDIT};
 use es_store::streams::StreamReader;
-use es_store::{Paths, studio_presets};
 use es_studio::ops::Editor;
 use gpui::SharedString;
 use std::io::ErrorKind;
@@ -43,8 +43,7 @@ pub(super) enum Loaded {
 }
 
 pub(super) fn load(dir: &Path, paths: &Paths) -> Result<Loaded> {
-    let look = studio_presets::default_look(paths).0;
-    let (contents, mut file) = match es_project::open_with_look(dir, &look) {
+    let (contents, mut file) = match es_project::open_with_default_look(dir, paths) {
         Ok(project) => split(project),
         Err(Error::Newer { file, version }) => {
             let document = newer_document(dir).filter(|_| file == EDIT);

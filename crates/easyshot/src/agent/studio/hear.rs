@@ -114,7 +114,7 @@ pub(super) fn build(
     err: &mut dyn Write,
 ) -> Result<(), Failure> {
     host.stop_on_signals()?;
-    let mut project = open(dir)?;
+    let mut project = open(host, dir)?;
     let doc = project.editor.document();
     let mut sources: Vec<SourceId> = doc
         .sources

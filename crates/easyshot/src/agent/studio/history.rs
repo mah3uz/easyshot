@@ -1,4 +1,5 @@
 use super::apply::{history_unsaved, locked, usable};
+use super::host::Host;
 use super::{Failure, Output, failed, invalid, open, project_failure};
 use es_model::BackgroundStyle;
 use es_model::studio::{EditDocument, HistoryStep};
@@ -14,12 +15,13 @@ pub(super) enum Way {
 }
 
 pub(super) fn step(
+    host: &Host,
     dir: &Path,
     way: Way,
     steps: u32,
     base_rev: Option<u64>,
 ) -> Result<Output, Failure> {
-    let (mut editor, mut file) = locked(dir, || {})?;
+    let (mut editor, mut file) = locked(host, dir, || {})?;
     let before = editor.document().clone();
     if let Some(given) = base_rev.filter(|rev| *rev != before.rev) {
         let current = before.rev;
@@ -78,8 +80,8 @@ pub(super) fn step(
     Ok(done)
 }
 
-pub(super) fn list(dir: &Path) -> Result<Output, Failure> {
-    let project = open(dir)?;
+pub(super) fn list(host: &Host, dir: &Path) -> Result<Output, Failure> {
+    let project = open(host, dir)?;
     let kept = es_project::history(dir).map_err(project_failure)?;
     let kept = kept.filter(|k| k.current == *project.editor.document());
     let (undo, redo) = kept.map(|k| (k.undo, k.redo)).unwrap_or_default();

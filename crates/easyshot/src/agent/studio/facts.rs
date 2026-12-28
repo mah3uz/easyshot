@@ -1,3 +1,4 @@
+use super::host::Host;
 use super::{Failure, Output, open as open_project, project_failure, reply, warnings};
 use es_model::studio::{EditDocument, Ticks};
 use es_store::edit::{self, EDIT};
@@ -9,8 +10,8 @@ pub(super) fn length(doc: &EditDocument) -> Ticks {
     doc.fps.frame_start(TimeMap::new(doc).frames())
 }
 
-pub(super) fn open(dir: &Path) -> Result<Output, Failure> {
-    let project = open_project(dir)?;
+pub(super) fn open(host: &Host, dir: &Path) -> Result<Output, Failure> {
+    let project = open_project(host, dir)?;
     let doc = project.editor.document();
     let tracks: Vec<_> = doc
         .audio
@@ -39,8 +40,8 @@ pub(super) fn open(dir: &Path) -> Result<Output, Failure> {
     })))
 }
 
-pub(super) fn check(dir: &Path) -> Result<Output, Failure> {
-    let error = match es_project::open(dir) {
+pub(super) fn check(host: &Host, dir: &Path) -> Result<Output, Failure> {
+    let error = match super::project(host, dir) {
         Ok(project) => {
             return Ok(Output::ok(json!({
                 "valid": true, "errors": [], "warnings": warnings(&project)

@@ -23,7 +23,7 @@ pub(super) fn fillers(
     dry_run: bool,
     base_rev: Option<u64>,
 ) -> Result<Output, Failure> {
-    let project = open(dir)?;
+    let project = open(host, dir)?;
     let doc = project.editor.document();
     let transcript = transcript::saved(dir)?;
     let found = es_studio::fillers(&transcript, list);
@@ -58,7 +58,7 @@ pub(super) fn silence(
     dry_run: bool,
     base_rev: Option<u64>,
 ) -> Result<Output, Failure> {
-    let project = open(dir)?;
+    let project = open(host, dir)?;
     let doc = project.editor.document();
     let transcript = es_project::transcript(dir).map_err(project_failure)?;
     let words = transcript.as_ref().map(|t| spoken(doc, t));
@@ -106,7 +106,7 @@ fn told(
         None => (HashMap::<WordId, String>::new(), None),
     };
     let before = length(doc).to_seconds();
-    let mut done = apply_cuts(dir, doc, cuts, label, dry_run, base_rev)?;
+    let mut done = apply_cuts(host, dir, doc, cuts, label, dry_run, base_rev)?;
     // One op for each cut would double the answer, which `cuts` already tells.
     if let Some(fields) = done.value.as_object_mut() {
         fields.remove("ops");

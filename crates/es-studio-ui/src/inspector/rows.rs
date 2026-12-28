@@ -64,6 +64,17 @@ pub(super) fn reason(why: impl Into<SharedString>, t: &Tokens) -> AnyElement {
         .into_any_element()
 }
 
+pub(super) fn refused(why: SharedString, t: &Tokens) -> AnyElement {
+    div()
+        .id("inspector-refusal")
+        .accessible(Role::Alert, why.clone())
+        .typeset(t.type_scale.footer)
+        .line_height(LEADING)
+        .text_color(t.destructive)
+        .child(why)
+        .into_any_element()
+}
+
 impl Inspector {
     pub(super) fn slider_row(&self, knob: Knob) -> AnyElement {
         self.slider(knob).clone().into_any_element()
@@ -171,16 +182,6 @@ impl Inspector {
     }
 
     pub(super) fn refusal(&self, wanted: Wanted, t: &Tokens) -> Option<AnyElement> {
-        let why = self.refused(wanted)?.clone();
-        Some(
-            div()
-                .id("inspector-refusal")
-                .accessible(Role::Alert, why.clone())
-                .typeset(t.type_scale.footer)
-                .line_height(LEADING)
-                .text_color(t.destructive)
-                .child(why)
-                .into_any_element(),
-        )
+        Some(refused(self.refused(wanted)?.clone(), t))
     }
 }

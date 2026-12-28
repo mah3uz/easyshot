@@ -15,7 +15,7 @@ pub use es_store::edit::{HeldBy, Holder};
 pub use find::{Found, project_for};
 pub use history::history;
 pub use import::{Keep, import};
-pub use open::{Project, Warning, open, open_with_look};
+pub use open::{Project, Warning, open, open_with_default_look, open_with_look};
 pub use records::records;
 pub use save::ProjectFile;
 pub use sources::{Appended, At, append, relink, sources_of};

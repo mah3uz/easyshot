@@ -1,3 +1,4 @@
+use super::host::Host;
 use super::{Failure, failed, invalid, open};
 use crate::hints;
 use es_compose::ComposeError;
@@ -15,8 +16,8 @@ pub(super) struct Film {
 }
 
 impl Film {
-    pub fn open(dir: &Path) -> Result<Film, Failure> {
-        let project = open(dir)?;
+    pub fn open(host: &Host, dir: &Path) -> Result<Film, Failure> {
+        let project = open(host, dir)?;
         let doc = project.editor.document();
         let map = TimeMap::new(doc);
         let frames = match doc.range {

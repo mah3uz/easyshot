@@ -1,9 +1,11 @@
 use crate::recording::{Recording, fixture, movie};
-use es_model::studio::{FrameRate, Look, Ticks, Watermark, ZoomSpeed};
+use es_model::studio::{FrameRate, Look, PresetContent, StudioPreset, Ticks, Watermark, ZoomSpeed};
 use es_model::{AudioTrack, BackgroundStyle, PointerLevel};
-use es_project::{Error, HeldBy, Warning, open, open_with_look};
+use es_project::{Error, HeldBy, Warning, open, open_with_default_look, open_with_look};
+use es_store::{Paths, studio_presets};
 use std::fs;
 use std::path::PathBuf;
+use uuid::Uuid;
 
 #[test]
 fn an_old_recording_opens_as_one_clip_over_all_of_it() {
@@ -179,4 +181,64 @@ fn a_look_is_used_without_a_picture_that_is_gone() {
     assert_eq!((&style.watermark, style.padding), (&None, 0.2));
     let warned = [Warning::PresetFile(gone), Warning::PresetFile(relative)];
     assert_eq!(project.warnings, warned);
+}
+
+fn chosen_look(paths: &Paths, look: Look) -> StudioPreset {
+    let preset = StudioPreset {
+        id: Uuid::from_u128(7),
+        name: "Talks".into(),
+        content: PresetContent::Look(Box::new(look)),
+    };
+    let saved = studio_presets::save(paths, &preset).unwrap();
+    studio_presets::set_default(paths, Some(saved.id)).unwrap();
+    saved
+}
+
+#[test]
+fn only_a_new_recording_takes_the_look_for_new_videos() {
+    let recording = Recording::new("capture/v3.json", 1);
+    let paths = Paths::rooted(&recording.root.join("home"));
+    let mut look = Look::default();
+    look.style.padding = 0.2;
+    chosen_look(&paths, look);
+
+    let mut project = open_with_default_look(&recording.dir, &paths).unwrap();
+    assert_eq!(project.editor.document().style.padding, 0.2);
+    assert_eq!(project.warnings, []);
+    project.file.lock(HeldBy::Agent).unwrap();
+    project.file.save(project.editor.document()).unwrap();
+
+    let mut other = Look::default();
+    other.style.padding = 0.4;
+    let saved = chosen_look(&paths, other);
+    let again = open_with_default_look(&recording.dir, &paths).unwrap();
+    assert_eq!(again.editor.document().style.padding, 0.2);
+    studio_presets::delete(&paths, saved.id).unwrap();
+    let again = open_with_default_look(&recording.dir, &paths).unwrap();
+    assert_eq!(again.warnings, [], "it never had that look");
+}
+
+#[test]
+fn a_look_for_new_videos_that_is_gone_gives_the_built_in_one_and_a_warning() {
+    let recording = Recording::new("capture/v3.json", 1);
+    let paths = Paths::rooted(&recording.root.join("home"));
+    let gone = recording.dir.join("gone.png");
+    let mut look = Look::default();
+    look.style.padding = 0.2;
+    look.style.background = BackgroundStyle::Wallpaper { path: gone };
+    let saved = chosen_look(&paths, look);
+    let file = paths
+        .studio_presets_dir()
+        .join(format!("{}.json", saved.id));
+    let open = || {
+        let project = open_with_default_look(&recording.dir, &paths).unwrap();
+        let style = project.editor.document().style.clone();
+        assert_eq!(style, Look::default().style);
+        project.warnings
+    };
+    assert_eq!(open(), [Warning::DefaultLook], "its picture is gone");
+    fs::write(&file, "{").unwrap();
+    assert_eq!(open(), [Warning::DefaultLook], "damaged");
+    fs::remove_file(&file).unwrap();
+    assert_eq!(open(), [Warning::DefaultLook], "deleted");
 }

@@ -6,6 +6,8 @@ mod frame;
 mod inspector;
 mod inspector_audio;
 mod inspector_looks;
+mod inspector_saved;
+mod inspector_saved_looks;
 mod inspector_sound_looks;
 mod inspector_zoom;
 mod looks;

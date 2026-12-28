@@ -7,6 +7,7 @@ use es_store::edit::{self, EDIT};
 use es_store::media::FOLDER_SUFFIX;
 use es_store::recording::{self, CAPTURE};
 use es_store::streams::migrate_input;
+use es_store::{Paths, studio_presets};
 use es_studio::ops::Editor;
 use std::path::{Path, PathBuf};
 
@@ -28,10 +29,24 @@ pub enum Warning {
     PointerData(String),
     /// A picture the preset names is gone, so the look is used without it.
     PresetFile(PathBuf),
+    /// The look for new videos, or a picture in it, is gone.
+    DefaultLook,
 }
 
 pub fn open(dir: &Path) -> Result<Project> {
     open_with_look(dir, &Look::default())
+}
+
+/// Any part of the user's look for new videos that is gone leaves a new recording the built-in one.
+pub fn open_with_default_look(dir: &Path, paths: &Paths) -> Result<Project> {
+    let (look, unusable) = studio_presets::default_look(paths);
+    let is_gone = unusable.is_some() || !without_missing(&look).1.is_empty();
+    let look = if is_gone { Look::default() } else { look };
+    let mut project = open_with_look(dir, &look)?;
+    if is_gone && project.file.is_new() {
+        project.warnings.push(Warning::DefaultLook);
+    }
+    Ok(project)
 }
 
 /// A recording with no edit yet starts with `look`; an edited one keeps its own.

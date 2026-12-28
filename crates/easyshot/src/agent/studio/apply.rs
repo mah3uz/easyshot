@@ -1,3 +1,4 @@
+use super::host::Host;
 use super::{Failure, Output, failed, invalid, open, project_failure};
 use es_model::BackgroundStyle;
 use es_model::studio::PresetContent;
@@ -7,12 +8,13 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 pub(super) fn apply(
+    host: &Host,
     dir: &Path,
     batch: &Batch,
     dry_run: bool,
     mut before_lock: impl FnMut(),
 ) -> Result<Output, Failure> {
-    let project = open(dir)?;
+    let project = open(host, dir)?;
     check_ops(dir, batch)?;
     if dry_run {
         let answer = project
@@ -21,7 +23,7 @@ pub(super) fn apply(
             .map_err(|e| invalid(e.to_string()))?;
         return answered(&answer, true);
     }
-    let (mut editor, mut file) = locked(dir, &mut before_lock)?;
+    let (mut editor, mut file) = locked(host, dir, &mut before_lock)?;
     if let Ok(Some(kept)) = es_project::history(dir) {
         editor.keep(kept);
     }
@@ -36,14 +38,15 @@ pub(super) fn apply(
 
 /// The document as it is once the lock is held, so nothing saved before that is overwritten.
 pub(super) fn locked(
+    host: &Host,
     dir: &Path,
     mut before_lock: impl FnMut(),
 ) -> Result<(Editor, ProjectFile), Failure> {
     for _ in 0..3 {
-        let mut held = open(dir)?;
+        let mut held = open(host, dir)?;
         before_lock();
         held.file.lock(HeldBy::Agent).map_err(project_failure)?;
-        let fresh = open(dir)?;
+        let fresh = open(host, dir)?;
         if fresh.editor.document() == held.editor.document() {
             return Ok((fresh.editor, held.file));
         }

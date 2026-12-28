@@ -17,8 +17,6 @@ studio-other-problem = easyshot can't use this video's files: { $reason }.
 studio-save-failed = Your changes are not saved. { $reason }
 studio-conflict = This video's edits were changed outside this window. Use those edits, or keep yours.
 
-## Presets
-studio-preset-default = Default
 
 ## The window
 studio-window-a11y = Video editor
@@ -314,6 +312,27 @@ studio-look-blur = Motion blur
 studio-look-delay = Hide after
 studio-look-shrink = Shrink on click
 
+## Inspector: looks
+studio-preset-default = Default
+studio-look = Look
+studio-looks = Looks
+studio-look-custom = Custom
+studio-look-help = The background, frame, cursor, zoom and camera style, saved under a name
+studio-look-save = Save Look…
+studio-look-update = Update
+studio-look-delete = Delete
+studio-look-for-new = Use for New Videos
+studio-look-new = New Look
+studio-look-rename = Rename “{ $name }”
+studio-look-name = Look name
+studio-look-taken = There is already a look called “{ $name }”.
+studio-look-not-saved = The look was not saved: { $reason }.
+studio-look-not-deleted = The look was not deleted: { $reason }.
+studio-look-default-gone = The look for new videos can't be used.
+studio-look-delete-title = Delete Look?
+studio-look-delete-message = “{ $name }” will be removed from your looks. Videos that use it don't change.
+studio-look-delete-default = “{ $name }” will be removed from your looks, and new videos will start with the Default look. Videos that use it don't change.
+
 ## Inspector: background
 studio-no-background = No Background
 studio-fill = Fill
@@ -419,6 +438,7 @@ studio-music-quieter = Quieter under speech
 studio-music-how-much = How much quieter
 
 ## Inspector: the names of its undo steps
+studio-step-look = Use Look “{ $name }”
 studio-step-padding = Change Padding
 studio-step-corners = Change Corners
 studio-step-shadow = Change Shadow

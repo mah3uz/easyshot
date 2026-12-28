@@ -42,10 +42,22 @@ impl Fixture {
         Fixture { root, dir }
     }
 
+    fn paths(&self) -> es_store::Paths {
+        es_store::Paths::rooted(&self.root.path().join("home"))
+    }
+
+    fn own_host(&self) -> Host {
+        Host {
+            config: Some(self.paths().config_file()),
+            paths: Some(self.paths()),
+            ..Host::user()
+        }
+    }
+
     fn run(&self, verb: StudioVerb) -> (i32, Value) {
         let call = StudioCall { verb, json: true };
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = run_studio(&call, &mut out, &mut err);
+        let code = run_on(&self.own_host(), &call, &mut out, &mut err);
         let out = String::from_utf8(out).unwrap();
         assert_eq!((out.lines().count(), err.len()), (1, 0), "{out}");
         (code, serde_json::from_str(&out).unwrap())
@@ -188,9 +200,9 @@ fn what_is_saved_before_the_lock_is_kept() {
     let f = Fixture::new();
     let batch = |name| Batch::from_json(&json!({"ops": [marker(name)]}).to_string()).unwrap();
     let mut other = Some(batch("theirs"));
-    let done = apply::apply(&f.dir, &batch("ours"), false, || {
+    let done = apply::apply(&f.own_host(), &f.dir, &batch("ours"), false, || {
         if let Some(other) = other.take() {
-            apply::apply(&f.dir, &other, false, || {}).unwrap();
+            apply::apply(&f.own_host(), &f.dir, &other, false, || {}).unwrap();
         }
     });
     assert_eq!(done.unwrap().value["rev"], 2);
@@ -344,4 +356,34 @@ fn help_does_not_name_the_command() {
     let help = agent.render_long_help().to_string();
     assert!(help.contains("annotate"), "{help}");
     assert!(!help.contains("studio"), "{help}");
+}
+
+#[test]
+fn a_project_an_agent_makes_starts_with_the_look_for_new_videos() {
+    use es_model::studio::{Look, PresetContent, StudioPreset};
+    use es_store::studio_presets;
+    let f = Fixture::new();
+    let mut look = Look::default();
+    look.style.padding = 0.31;
+    let preset = StudioPreset {
+        id: serde_json::from_value(json!("00000000-0000-0000-0000-000000000007")).unwrap(),
+        name: "Talks".into(),
+        content: PresetContent::Look(Box::new(look)),
+    };
+    let saved = studio_presets::save(&f.paths(), &preset).unwrap();
+    studio_presets::set_default(&f.paths(), Some(saved.id)).unwrap();
+    assert_eq!(f.open().1["warnings"], json!([]));
+
+    studio_presets::delete(&f.paths(), saved.id).unwrap();
+    let told = f.open().1["warnings"].to_string();
+    assert!(told.contains("look for new videos"), "{told}");
+
+    studio_presets::save(&f.paths(), &preset).unwrap();
+    let (code, reply) = f.apply(json!([marker("a")]), false, None);
+    assert_eq!(code, 0, "{reply}");
+    studio_presets::set_default(&f.paths(), None).unwrap();
+    let project = es_project::open(&f.dir).unwrap();
+    assert_eq!(project.editor.document().style.padding, 0.31);
+    studio_presets::delete(&f.paths(), saved.id).unwrap();
+    assert_eq!(f.open().1["warnings"], json!([]), "it is edited now");
 }

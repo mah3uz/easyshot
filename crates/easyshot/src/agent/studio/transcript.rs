@@ -35,7 +35,7 @@ pub(super) fn saved(dir: &Path) -> Result<Transcript, Failure> {
 }
 
 pub(super) fn read(host: &Host, dir: &Path, asked: &Asked) -> Result<Output, Failure> {
-    let project = open(dir)?;
+    let project = open(host, dir)?;
     let doc = project.editor.document();
     let transcript = saved(dir)?;
     let words = spoken(doc, &transcript);

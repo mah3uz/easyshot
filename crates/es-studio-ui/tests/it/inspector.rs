@@ -310,6 +310,8 @@ fn every_choice_can_be_made_with_the_keyboard_and_is_one_step() {
     studio.key("enter");
     assert_eq!(style(&mut studio).background, BackgroundStyle::None);
     studio.key("shift-tab");
+    assert!(studio.inspector(|i, window, _| i.looks_button().is_focused(window)));
+    studio.key("shift-tab");
     studio.key("left");
     studio.key("right");
     assert_eq!(studio.inspector(|i, _, _| i.tab()), Tab::Cursor);

@@ -20,6 +20,10 @@ impl ProjectFile {
         }
     }
 
+    pub(crate) fn is_new(&self) -> bool {
+        self.rev.is_none()
+    }
+
     pub fn dir(&self) -> &Path {
         &self.dir
     }
