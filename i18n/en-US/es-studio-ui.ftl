@@ -168,6 +168,30 @@ studio-zoom-outside = There is no clip here to zoom in on.
 studio-zoom-near-zoom = Too close to the next zoom. A zoom is at least { $seconds } seconds long.
 studio-zoom-near-end = Too close to the end of the clip. A zoom is at least { $seconds } seconds long.
 
+## Sounds on the timeline
+studio-sound-a11y = { $name }, starts at { $start }, { $length } long
+studio-sound-free-a11y = apart from its clip
+studio-sound-muted-a11y = muted
+studio-sound-past-a11y = not heard past the end of the video
+studio-sound-silenced = This sound is muted because its clip is sped up. Unmute it first.
+studio-sound-split-outside = The selected sound doesn't play here.
+studio-sound-split-too-short = Too close to the end of the sound. A sound is at least { $seconds } seconds long.
+studio-step-sound-trim = Trim Sound
+studio-step-sound-split = Split Sound
+studio-step-sound-restore = Restore Sound
+studio-step-sound-mute = { $sounds ->
+    [one] Mute
+   *[other] Mute { $sounds } Sounds
+}
+studio-step-sound-unmute = { $sounds ->
+    [one] Unmute
+   *[other] Unmute { $sounds } Sounds
+}
+studio-step-sound-remove = { $sounds ->
+    [one] Remove Sound
+   *[other] Remove { $sounds } Sounds
+}
+
 ## Adding videos
 studio-add-video = Add Video
 studio-add-video-help = Add video files to this video

@@ -10,9 +10,10 @@ pub(crate) const CHOICE: &str = "StudioChoice";
 pub(crate) const CLIPS: &str = "StudioClips";
 pub(crate) const MARKERS: &str = "StudioMarkers";
 pub(crate) const ZOOMS: &str = "StudioZooms";
+pub(crate) const SOUNDS: &str = "StudioSounds";
 pub(crate) const PANEL: &str = "StudioPanel";
-const CLIPS_OR_ZOOMS: &str = "StudioClips || StudioZooms";
-const ANY_LANE: &str = "StudioClips || StudioZooms || StudioMarkers";
+const MOVED_WITH_KEYS: &str = "StudioClips || StudioZooms || StudioSounds";
+const ANY_LANE: &str = "StudioClips || StudioZooms || StudioSounds || StudioMarkers";
 const NOT_IN_A_PANEL: &str = "StudioWindow && !StudioPanel && !Input";
 const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice && !StudioPanel && !Input";
 
@@ -85,7 +86,7 @@ impl Command {
             Self::PreviousFrame | Self::NextFrame | Self::PreviousEdit | Self::NextEdit => {
                 NOT_ON_A_CHOICE
             }
-            Self::MoveClipEarlier | Self::MoveClipLater => CLIPS_OR_ZOOMS,
+            Self::MoveClipEarlier | Self::MoveClipLater => MOVED_WITH_KEYS,
             Self::NextClip | Self::PreviousClip | Self::ClipMenu => ANY_LANE,
             Self::StartExport => PANEL,
             Self::Export

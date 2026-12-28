@@ -88,6 +88,8 @@ impl Timeline {
     pub(crate) fn move_focused(&mut self, by: isize, window: &Window, cx: &mut Context<Self>) {
         if self.focused_zoom(window).is_some() {
             self.nudge_zoom(by, cx);
+        } else if self.focused_sound(window).is_some() {
+            self.nudge_sound(by, cx);
         } else {
             self.move_clip(by, cx);
         }

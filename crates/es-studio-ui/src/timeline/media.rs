@@ -2,7 +2,7 @@ use super::lanes::Lanes;
 use crate::playback::CACHE;
 use es_media::{LaneError, Peaks, Thumb, Thumbs};
 use es_model::AudioTrack;
-use es_model::studio::{EditDocument, SoundTrack, SourceId, Ticks};
+use es_model::studio::{EditDocument, SoundMedia, SoundTrack, SourceId, Ticks};
 use gpui::{AppContext, Context, ImageId, RenderImage, Task};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -55,9 +55,14 @@ fn movie(doc: &EditDocument, source: SourceId) -> Option<Movie> {
     })
 }
 
-fn sound(doc: &EditDocument, track: &SoundTrack) -> Option<Track> {
-    let source = doc.source(track.source)?;
-    Some((source.path.clone(), track.audio_index as usize))
+fn sound(doc: &EditDocument, media: SoundMedia) -> Option<Track> {
+    Some(match media {
+        SoundMedia::Track {
+            source,
+            audio_index,
+        } => (doc.source(source)?.path.clone(), audio_index as usize),
+        SoundMedia::File { file } => (doc.audio.file(file)?.path.clone(), 0),
+    })
 }
 
 fn image(thumb: &Thumb) -> Option<Arc<RenderImage>> {
@@ -103,7 +108,12 @@ impl Media {
         }
         let heard = doc.audio.tracks.iter();
         let heard = heard.filter(|t| played.contains(&t.source));
-        for track in heard.filter_map(|t| sound(doc, t)) {
+        let heard = heard.map(|t| SoundMedia::Track {
+            source: t.source,
+            audio_index: t.audio_index,
+        });
+        let heard = heard.chain(doc.audio.pieces.iter().map(|p| p.media));
+        for track in heard.filter_map(|media| sound(doc, media)) {
             if self.peaks.contains_key(&track) {
                 continue;
             }
@@ -180,8 +190,8 @@ impl Media {
         }
     }
 
-    pub fn peaks(&self, doc: &EditDocument, track: &SoundTrack) -> Option<&Peaks> {
-        match self.peaks.get(&sound(doc, track)?)? {
+    pub fn peaks(&self, doc: &EditDocument, media: SoundMedia) -> Option<&Peaks> {
+        match self.peaks.get(&sound(doc, media)?)? {
             Lane::Open(peaks) if !peaks.is_empty() => Some(peaks),
             _ => None,
         }

@@ -334,7 +334,7 @@ fn up_and_down_go_to_every_edit_point_in_order() {
         studio.key("tab");
         studio.key("down");
         presses += 1;
-        assert!(presses < 40, "Tab never reaches the speeds");
+        assert!(presses < 50, "Tab never reaches the speeds");
         if studio.playback(|p, _| p.speed()) == 1 {
             studio.key("home");
         }

@@ -1,32 +1,30 @@
 use super::Timeline;
 use super::edit::Tool;
 use super::flags;
-use super::layout::{self, Bar};
-use super::media::{Media, later};
+use super::layout;
+use super::media::Media;
 use super::pieces::{
-    Placed, RADIUS, Shown, badges, gone, handles, marks, over, radius, speed_label, strip, wave,
+    Placed, RADIUS, Shown, badges, gone, handles, marks, over, radius, speed_label, strip,
 };
 use super::rows::{Kind, Row};
 use super::ruler;
 use super::scale::{self, Scale};
 use super::trim::Edge;
-use super::zoom_lane;
+use super::{sound_lane, zoom_lane};
 use crate::Item;
 use crate::keys::CLIPS;
 use crate::strings::fl;
 use crate::window::clock;
 use es_model::Swatch;
-use es_model::studio::{ClipId, EditDocument, ItemId, SourceId, SpedAudio, Ticks};
+use es_model::studio::{ClipId, EditDocument, ItemId, SourceId, Ticks};
 use es_studio::TimeMap;
 use es_ui::a11y::{Accessible, Role};
-use es_ui::icons::IconName;
 use es_ui::theme::tokens;
 use gpui::{
     AppContext, Context, Div, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
     Render, Stateful, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_component::Icon;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -185,26 +183,10 @@ impl Lanes {
         placed
     }
 
-    fn bars(&mut self, track: usize, shown: &Shown) -> Vec<Bar> {
-        let doc = &self.document;
-        let Some(track) = doc.audio.tracks.get(track) else {
-            return Vec::new();
-        };
-        let Some(peaks) = self.media.peaks(doc, track) else {
-            return Vec::new();
-        };
-        let later = later(doc, track);
-        let read = |level, range| peaks.read(level, range);
-        let bars = layout::bars(shown.scale, self.map.fps(), shown.mapped, later, read);
-        self.drawn.bars += bars.len();
-        bars
-    }
-
     fn piece(&self, id: (&'static str, u64), row: &Row, shown: &Shown) -> Stateful<Div> {
         let width = width(shown);
         let [press, menu, timeline] = [(); 3].map(|()| self.timeline.clone());
         let clip = shown.clip.id;
-        let has_edges = row.kind == Kind::Clips;
         div()
             .id(id)
             .group("clip")
@@ -219,7 +201,7 @@ impl Lanes {
             })
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                 let _ = press.update(cx, |timeline, cx| {
-                    timeline.press(clip, has_edges, event.position.x, window, cx);
+                    timeline.press(clip, event.position.x, window, cx);
                 });
             })
             .on_mouse_down(MouseButton::Right, move |event, window, cx| {
@@ -298,6 +280,22 @@ impl Render for Lanes {
             has_ring: zoom_focus.is_focused(window) && window.last_input_was_keyboard(),
             focus: &zoom_focus,
             has_handles: can_edit,
+        };
+
+        let sounds = timeline.sounds_now();
+        let sound_focus = timeline.sound_focus.clone();
+        let dragged = timeline.dragging().map(|d| (d.item, d.held.grip));
+        let heard = sound_lane::Shown {
+            timeline: &self.timeline.clone(),
+            selection: &selection,
+            colours: &colours,
+            fps: map.fps(),
+            video_end: map.frames(),
+            stop: timeline.sound_stop(),
+            has_ring: sound_focus.is_focused(window) && window.last_input_was_keyboard(),
+            focus: &sound_focus,
+            has_handles,
+            dragged,
         };
 
         let numbered = |scale: &Scale| {
@@ -396,41 +394,21 @@ impl Render for Lanes {
                             )
                         })
                 }
-                Kind::Sound(track) => {
-                    let source = document.audio.tracks[track].source;
-                    let heard = clips.iter().filter(|c| c.clip.span.source == source);
-                    let pieces = heard.map(|shown| {
-                        let is_off = shown.clip.sped_audio == SpedAudio::Mute;
-                        let bars = if is_off {
-                            Vec::new()
-                        } else {
-                            self.bars(track, shown)
+                Kind::Sound(_) | Kind::More(..) | Kind::Files(_) => {
+                    let mine = sounds.iter().filter(|sound| sound.row == row.kind);
+                    let pieces = mine.filter_map(|sound| {
+                        let is_lifted = match sound.item {
+                            Item::TiedSound(clip, _) => lifted.contains(&clip),
+                            _ => false,
                         };
-                        let colour = shown.colour.unwrap_or(t.text_secondary);
-                        let id = ("sound", shown.clip.id.number());
-                        self.piece(id, row, shown)
-                            .bg(t.bordered_fill)
-                            .child(wave(bars, shown.left, colour))
-                            .when(is_off && shown.right - shown.left > 24., |d| {
-                                d.child(
-                                    div()
-                                        .absolute()
-                                        .left(px((-shown.left).max(0.) as f32 + 6.))
-                                        .top_0()
-                                        .bottom_0()
-                                        .flex()
-                                        .items_center()
-                                        .text_color(t.text_tertiary)
-                                        .child(Icon::new(IconName::VolumeOff).size(px(12.))),
-                                )
-                            })
-                            .child(over(width(shown), shown.is_selected, false, &t))
+                        let scale = if is_lifted { &lifted_scale } else { &scale };
+                        let mut piece = sound_lane::Piece::in_view(sound, scale, is_lifted)?;
+                        piece.bars = sound_lane::bars(&document, &self.media, &piece, map.fps());
+                        self.drawn.bars += piece.bars.len();
+                        Some(piece)
                     });
-                    let pieces: Vec<_> = pieces.collect();
-                    lane.id(("sound-lane", track))
-                        .accessible(Role::Group, row.name.clone())
-                        .when(row.is_off, |d| d.opacity(0.4))
-                        .children(pieces)
+                    let pieces = pieces.collect();
+                    sound_lane::lane(lane, row, pieces, &heard, &t)
                 }
             };
             lanes.push(lane);

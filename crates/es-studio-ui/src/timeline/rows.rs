@@ -1,6 +1,8 @@
+use super::sounds::{Sound, sounds};
 use crate::strings::fl;
 use es_model::AudioTrack;
-use es_model::studio::{EditDocument, SoundTrack, SourceKind};
+use es_model::studio::{EditDocument, SoundMedia, SoundTrack, SourceKind};
+use es_studio::TimeMap;
 use es_ui::icons::IconName;
 
 pub const TICKS: f64 = 24.;
@@ -17,6 +19,14 @@ pub enum Kind {
     Zooms,
     Clips,
     Sound(usize),
+    More(usize, usize),
+    Files(usize),
+}
+
+impl Kind {
+    fn is_sound(self) -> bool {
+        matches!(self, Kind::Sound(_) | Kind::More(..) | Kind::Files(_))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -30,7 +40,12 @@ pub struct Row {
 }
 
 fn plays(doc: &EditDocument, track: &SoundTrack) -> bool {
-    doc.clips.iter().any(|c| c.span.source == track.source)
+    let media = SoundMedia::Track {
+        source: track.source,
+        audio_index: track.audio_index,
+    };
+    let is_tied = doc.clips.iter().any(|c| c.span.source == track.source);
+    is_tied || doc.audio.pieces.iter().any(|p| p.media == media)
 }
 
 fn sound_name(doc: &EditDocument, track: &SoundTrack) -> String {
@@ -48,7 +63,24 @@ fn sound_name(doc: &EditDocument, track: &SoundTrack) -> String {
         )
 }
 
+fn files_name(sounds: &[Sound], kind: Kind) -> String {
+    let mut names: Vec<&str> = Vec::new();
+    for sound in sounds.iter().filter(|s| s.row == kind) {
+        let name = sound.file.as_deref().unwrap_or_default();
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(", ")
+}
+
 pub fn rows(doc: &EditDocument) -> Vec<Row> {
+    rows_of(doc, &sounds(doc, &TimeMap::new(doc)))
+}
+
+pub fn rows_of(doc: &EditDocument, sounds: &[Sound]) -> Vec<Row> {
+    let mut kinds: Vec<Kind> = sounds.iter().map(|s| s.row).collect();
+    kinds.dedup();
     let mut rows = Vec::new();
     if !doc.zoom.cues.is_empty() {
         rows.push(Row {
@@ -80,15 +112,31 @@ pub fn rows(doc: &EditDocument) -> Vec<Row> {
             Some(AudioTrack::Mic) => IconName::Mic,
             _ => IconName::Volume2,
         };
+        let name = if is_shared {
+            fl!("studio-lane-numbered", name = name, number = number)
+        } else {
+            name
+        };
+        let more = kinds.iter().copied();
+        let more = more.filter(|kind| matches!(kind, Kind::More(of, _) if *of == index));
+        for kind in [Kind::Sound(index)].into_iter().chain(more) {
+            rows.push(Row {
+                kind,
+                name: name.clone(),
+                icon,
+                is_off,
+                top: next(&rows),
+                height: SOUND,
+            });
+        }
+    }
+    let files = kinds.into_iter();
+    for kind in files.filter(|kind| matches!(kind, Kind::Files(_))) {
         rows.push(Row {
-            kind: Kind::Sound(index),
-            name: if is_shared {
-                fl!("studio-lane-numbered", name = name, number = number)
-            } else {
-                name
-            },
-            icon,
-            is_off,
+            kind,
+            name: files_name(sounds, kind),
+            icon: IconName::Music,
+            is_off: false,
             top: next(&rows),
             height: SOUND,
         });
@@ -105,20 +153,20 @@ pub fn top_of(kind: Kind, rows: &[Row]) -> f64 {
     rows.find(|row| row.kind == kind).map_or(TOP, |row| row.top)
 }
 
-/// The zooms take their room from the sound, so that no lane is pushed out of view.
+/// Rows that are not always there take their room from the sound, so that no lane is pushed out of view.
 pub fn fit(rows: &mut [Row], room: f64) {
-    let has_zooms = rows.iter().any(|row| row.kind == Kind::Zooms);
-    let sounds = rows.iter().filter(|r| matches!(r.kind, Kind::Sound(_)));
-    let count = sounds.count() as f64;
-    let over = (bottom(rows) - room).clamp(0., ZOOMS + GAP);
-    if !has_zooms || count == 0. {
+    let is_added = |row: &&Row| !matches!(row.kind, Kind::Clips | Kind::Sound(_));
+    let added = rows.iter().filter(is_added).map(|row| row.height + GAP);
+    let over = (bottom(rows) - room).clamp(0., added.sum());
+    let count = rows.iter().filter(|r| r.kind.is_sound()).count() as f64;
+    if count == 0. {
         return;
     }
     let less = (over / count).min(SOUND - LEAST_SOUND);
     let mut up = 0.;
     for row in rows {
         row.top -= up;
-        if let Kind::Sound(_) = row.kind {
+        if row.kind.is_sound() {
             row.height -= less;
             up += less;
         }
@@ -137,7 +185,8 @@ pub fn whole_height(rows: &[Row]) -> f64 {
 mod tests {
     use super::*;
     use es_model::studio::{
-        Clip, CueOrigin, FrameRate, Source, SourceId, SourceSpan, Ticks, ZoomCue,
+        Clip, CueOrigin, FrameRate, SoundFile, SoundPiece, Source, SourceId, SourceSpan, Ticks,
+        ZoomCue,
     };
 
     fn add(doc: &mut EditDocument, kind: SourceKind, path: &str, is_played: bool) -> SourceId {
@@ -196,6 +245,68 @@ mod tests {
         assert_eq!(off, [false, false, true, false, false]);
         let apart = |r: &[Row]| r[0].top + r[0].height < r[1].top;
         assert!(rows.windows(2).all(apart));
+    }
+
+    #[test]
+    fn sounds_that_overlap_have_rows_under_each_other_and_others_share_one() {
+        let mut doc = EditDocument::default();
+        let own = add(&mut doc, SourceKind::Recorded, "screen.mkv", true);
+        doc.audio.tracks = vec![
+            SoundTrack::new(own, 0, Some(AudioTrack::Mic)),
+            SoundTrack::new(own, 1, Some(AudioTrack::System)),
+        ];
+        let mut put = |media: SoundMedia, at: i64| {
+            let (end, at) = (Ticks::from_millis(500), Ticks::from_millis(at));
+            let id = doc.next_id.mint();
+            let piece = SoundPiece::new(id, media, Ticks::ZERO, end, at);
+            doc.audio.pieces.push(piece);
+        };
+        let mic = SoundMedia::Track {
+            source: own,
+            audio_index: 0,
+        };
+        for at in [2000, 500, 1000, 700] {
+            put(mic, at);
+        }
+        for (path, at) in [("in/Bell.wav", 0), ("Rain.mp3", 500), ("Bell.wav", 700)] {
+            let id = doc.next_id.mint();
+            doc.audio.files.push(SoundFile {
+                id,
+                path: path.into(),
+                duration: Ticks::from_millis(500),
+            });
+            let (end, at) = (Ticks::from_millis(500), Ticks::from_millis(at));
+            let media = SoundMedia::File { file: id };
+            let piece = SoundPiece::new(doc.next_id.mint(), media, Ticks::ZERO, end, at);
+            doc.audio.pieces.push(piece);
+        }
+        let rows = rows(&doc);
+        let shown: Vec<_> = rows.iter().map(|r| (r.kind, r.name.as_str())).collect();
+        assert_eq!(
+            shown,
+            [
+                (Kind::Clips, "Video"),
+                (Kind::Sound(0), "Microphone"),
+                (Kind::More(0, 1), "Microphone"),
+                (Kind::More(0, 2), "Microphone"),
+                (Kind::Sound(1), "System audio"),
+                (Kind::Files(0), "Bell, Rain"),
+                (Kind::Files(1), "Bell"),
+            ]
+        );
+        let sounds = sounds(&doc, &TimeMap::new(&doc));
+        let of_the_mic = sounds.iter().filter(|s| s.media == mic);
+        let places: Vec<_> = of_the_mic.map(|s| (s.row, s.frames.start)).collect();
+        let first = Kind::Sound(0);
+        let (second, third) = (Kind::More(0, 1), Kind::More(0, 2));
+        let expected = [
+            (first, 0),
+            (first, 30),
+            (first, 60),
+            (second, 15),
+            (third, 21),
+        ];
+        assert_eq!(places, expected);
     }
 
     #[test]

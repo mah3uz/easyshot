@@ -68,7 +68,7 @@ pub fn trimmed(doc: &EditDocument, clip: &MappedClip, edge: Edge, frame: i64) ->
         return kept;
     }
     let fps = doc.fps;
-    let wanted = was + Ticks(((frame - from) as f64 * a_frame(fps, clip)).round() as i64);
+    let wanted = was + Ticks(((frame - from) as f64 * a_frame(fps, clip.speed)).round() as i64);
     let allowed = allowed(doc, clip, edge);
     let (least, most) = (*allowed.start(), *allowed.end());
     let is_stopped = !allowed.contains(&wanted);
@@ -203,7 +203,7 @@ impl Timeline {
         };
         let (shown, moved) = match edge {
             Edge::Start => {
-                let frames = (at - was).0 as f64 / a_frame(after.fps(), clip);
+                let frames = (at - was).0 as f64 / a_frame(after.fps(), clip.speed);
                 (now.first_frame, frames * scale.per_frame())
             }
             Edge::End => (now.output().end - 1, 0.),

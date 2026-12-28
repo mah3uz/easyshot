@@ -1,7 +1,7 @@
 use super::scale::Scale;
 use super::trim::Edge;
 use es_media::{Peak, Peaks};
-use es_model::studio::{EditDocument, FrameRate, Ticks};
+use es_model::studio::{EditDocument, FrameRate, Speed, Ticks};
 use es_studio::{MappedClip, TimeMap};
 use std::ops::Range;
 
@@ -28,6 +28,23 @@ pub struct Bar {
 pub struct Cut {
     pub frame: i64,
     pub removed: Ticks,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Part {
+    pub frames: Range<i64>,
+    pub start: Ticks,
+    pub speed: Speed,
+}
+
+impl From<&MappedClip> for Part {
+    fn from(clip: &MappedClip) -> Part {
+        Part {
+            frames: clip.output(),
+            start: clip.span.start,
+            speed: clip.speed,
+        }
+    }
 }
 
 pub fn edges(scale: &Scale, clip: &MappedClip) -> (f64, f64) {
@@ -59,13 +76,13 @@ pub fn visible<'a>(map: &'a TimeMap, scale: &Scale) -> &'a [MappedClip] {
     &clips[first..last.max(first)]
 }
 
-pub fn a_frame(fps: FrameRate, clip: &MappedClip) -> f64 {
-    Ticks::PER_SECOND as f64 / fps.as_f64() * f64::from(clip.speed.percent()) / 100.
+pub fn a_frame(fps: FrameRate, speed: Speed) -> f64 {
+    Ticks::PER_SECOND as f64 / fps.as_f64() * f64::from(speed.percent()) / 100.
 }
 
-fn moment(scale: &Scale, fps: FrameRate, clip: &MappedClip, x: f64) -> f64 {
-    let frames = scale.frame(x) - clip.first_frame as f64;
-    clip.span.start.0 as f64 + frames * a_frame(fps, clip)
+fn moment(scale: &Scale, fps: FrameRate, part: &Part, x: f64) -> f64 {
+    let frames = scale.frame(x) - part.frames.start as f64;
+    part.start.0 as f64 + frames * a_frame(fps, part.speed)
 }
 
 /// Times are on a coarse grid, so that a small change of zoom asks for the same pictures again.
@@ -76,13 +93,14 @@ pub fn tiles(scale: &Scale, fps: FrameRate, clip: &MappedClip, width: f64) -> Ve
     }
     let first = (-left / width).floor().max(0.) as i64;
     let end = ((right.min(scale.width()) - left) / width).ceil() as i64;
-    let long = width / scale.per_frame() * a_frame(fps, clip);
+    let long = width / scale.per_frame() * a_frame(fps, clip.speed);
+    let part = Part::from(clip);
     let grid = 2f64.powf(long.log2().floor());
     let last_moment = (clip.span.end - Ticks(1)).max(clip.span.start);
     (first..end)
         .map(|i| {
             let x = left + i as f64 * width;
-            let near = (moment(scale, fps, clip, x) / grid).round() * grid;
+            let near = (moment(scale, fps, &part, x) / grid).round() * grid;
             Tile {
                 left: x,
                 right: (x + width).min(right),
@@ -95,12 +113,13 @@ pub fn tiles(scale: &Scale, fps: FrameRate, clip: &MappedClip, width: f64) -> Ve
 pub fn bars(
     scale: &Scale,
     fps: FrameRate,
-    clip: &MappedClip,
+    part: &Part,
     later: Ticks,
     read: impl Fn(usize, Range<usize>) -> Vec<Peak>,
 ) -> Vec<Bar> {
-    let (left, right) = edges(scale, clip);
-    let long = BAR_PITCH / scale.per_frame() * a_frame(fps, clip);
+    let left = scale.x(part.frames.start as f64);
+    let right = scale.x(part.frames.end as f64);
+    let long = BAR_PITCH / scale.per_frame() * a_frame(fps, part.speed);
     let level = (0..Peaks::LEVELS)
         .rev()
         .find(|level| Peaks::span(*level).0 as f64 <= long)
@@ -109,7 +128,7 @@ pub fn bars(
     let first = (-left / BAR_PITCH).floor().max(0.) as i64;
     let end = ((right.min(scale.width()) - left) / BAR_PITCH).floor() as i64;
     let x = |i: i64| left + i as f64 * BAR_PITCH;
-    let bucket = |x: f64| (moment(scale, fps, clip, x) - later.0 as f64) / span;
+    let bucket = |x: f64| (moment(scale, fps, part, x) - later.0 as f64) / span;
     let from = bucket(x(first)).floor().max(0.) as usize;
     let to = (bucket(x(end)).ceil() + 1.).max(0.) as usize;
     let peaks = read(level, from..to.max(from));
@@ -182,7 +201,7 @@ pub fn same_picture(before: &TimeMap, after: &TimeMap, frame: i64) -> i64 {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use es_model::studio::{Clip, Source, SourceId, SourceKind, SourceSpan, Speed};
+    use es_model::studio::{Clip, Source, SourceId, SourceKind, SourceSpan};
     use std::cell::Cell;
     use std::collections::BTreeSet;
 
@@ -297,7 +316,7 @@ pub mod tests {
             let bars = bars(
                 &scale,
                 doc.fps,
-                &map.clips()[0],
+                &Part::from(&map.clips()[0]),
                 Ticks(later * SECOND),
                 read,
             );
@@ -323,7 +342,8 @@ pub mod tests {
             let mut scale = view(&map, per_frame);
             scale.pan(5000.);
             let read = Cell::new(0);
-            let bars = bars(&scale, doc.fps, &map.clips()[0], Ticks::ZERO, |_, range| {
+            let part = Part::from(&map.clips()[0]);
+            let bars = bars(&scale, doc.fps, &part, Ticks::ZERO, |_, range| {
                 read.set(range.len());
                 Vec::new()
             });

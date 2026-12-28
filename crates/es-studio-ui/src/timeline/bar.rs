@@ -144,10 +144,10 @@ impl Timeline {
             p.end_drag(cx);
             p.seek(playhead, Seek::Exact, cx);
         });
-        if let Item::Zoom(id) = dragging.item
-            && keep
-        {
-            self.drop_zoom(id, &dragging.held, &dragging.frames, cx);
+        match dragging.item {
+            Item::Zoom(id) if keep => self.drop_zoom(id, &dragging.held, &dragging.frames, cx),
+            item if keep => self.drop_sound(item, &dragging.held, &dragging.frames, cx),
+            _ => {}
         }
         self.redraw(cx);
     }

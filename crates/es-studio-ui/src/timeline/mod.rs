@@ -16,6 +16,9 @@ mod rows;
 mod ruler;
 mod scale;
 mod slide;
+mod sound_edits;
+mod sound_lane;
+mod sounds;
 mod stretch;
 mod trim;
 mod zoom_lane;
@@ -26,11 +29,12 @@ pub use incoming::{Found, Incoming, Spot};
 pub use lanes::Drawn;
 pub(crate) use media::later;
 pub use points::{Flag, Points};
+pub use sounds::Sound;
 pub use zooms::Zoomed;
 
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
-use crate::{Changes, State, StudioEvent, StudioSession};
+use crate::{Changes, Item, State, StudioEvent, StudioSession};
 use es_model::studio::{ClipId, MarkerId, SourceId, ZoomId};
 use es_studio::TimeMap;
 use es_ui::a11y::{Accessible, Role};
@@ -52,6 +56,7 @@ use playhead::Playhead;
 pub(crate) use rows::{Kind, rows};
 use rows::{RULER, Row, TICKS};
 use scale::Scale;
+use sound_edits::NudgedSound;
 use std::collections::HashSet;
 
 const NAMES: Pixels = px(124.);
@@ -85,6 +90,11 @@ pub struct Timeline {
     zoom_focus: FocusHandle,
     current_zoom: Option<ZoomId>,
     nudged: Option<(ZoomId, u64)>,
+    sounds: Vec<Sound>,
+    sound_focus: FocusHandle,
+    current_sound: Option<Item>,
+    nudged_sound: Option<NudgedSound>,
+    all_rows: Vec<Row>,
     clips_top: f64,
     points: Points,
     is_range_lost: bool,
@@ -142,6 +152,11 @@ impl Timeline {
             zoom_focus: cx.focus_handle().tab_stop(true),
             current_zoom: None,
             nudged: None,
+            sounds: Vec::new(),
+            sound_focus: cx.focus_handle().tab_stop(true),
+            current_sound: None,
+            nudged_sound: None,
+            all_rows: Vec::new(),
             clips_top: 0.,
             points: Points::default(),
             is_range_lost: false,
@@ -218,9 +233,13 @@ impl Timeline {
         };
         if changes.intersects(shown) {
             self.map = TimeMap::new(&document);
-            self.scale.set_frames(self.map.frames());
             self.zooms = zooms::zooms(&document, &self.map);
-            self.clips_top = rows::top_of(Kind::Clips, &rows::rows(&document));
+            self.sounds = sounds::sounds(&document, &self.map);
+            let last = self.sounds.iter().map(|s| s.frames.end).max();
+            let frames = self.map.frames();
+            self.scale.set_frames(frames.max(last.unwrap_or_default()));
+            self.all_rows = rows::rows_of(&document, &self.sounds);
+            self.clips_top = rows::top_of(Kind::Clips, &self.all_rows);
             let document = document.clone();
             self.lanes.update(cx, |lanes, cx| lanes.show(document, cx));
         }
@@ -259,8 +278,10 @@ impl Timeline {
     }
 
     fn rows(&self, cx: &gpui::App) -> Vec<Row> {
-        let document = self.session.read(cx).document();
-        let mut rows = document.map_or_else(Vec::new, |doc| rows::rows(doc));
+        if self.session.read(cx).document().is_none() {
+            return Vec::new();
+        }
+        let mut rows = self.all_rows.clone();
         rows::fit(&mut rows, f64::from(self.room.size.height) - RULER);
         rows
     }
@@ -332,7 +353,8 @@ impl Timeline {
 
     fn names(&self, t: &Tokens, rows: &[Row], down: f64) -> impl IntoElement {
         let names = rows.iter().enumerate().map(|(i, row)| {
-            let colour = if row.is_off {
+            let is_more = matches!(row.kind, Kind::More(..));
+            let colour = if row.is_off || is_more {
                 t.text_tertiary
             } else {
                 t.text_secondary
@@ -351,7 +373,13 @@ impl Timeline {
                 .text_color(colour)
                 .typeset(t.type_scale.label)
                 .tip(row.name.clone())
-                .child(Icon::new(row.icon).size(px(14.)).flex_none())
+                .child(match is_more {
+                    true => div().w(px(14.)).flex_none().into_any_element(),
+                    false => Icon::new(row.icon)
+                        .size(px(14.))
+                        .flex_none()
+                        .into_any_element(),
+                })
                 .child(
                     div()
                         .id("name")

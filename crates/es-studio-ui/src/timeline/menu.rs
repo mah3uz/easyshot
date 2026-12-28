@@ -2,10 +2,11 @@ use super::Timeline;
 use super::pieces::speed_label;
 use super::points::Flag;
 use super::rows::RULER;
+use super::sounds::restorable;
 use crate::Item;
 use crate::keys::{Command, Run};
 use crate::strings::fl;
-use es_model::studio::{Clip, ClipId, SpedAudio, Speed, ZoomId};
+use es_model::studio::{Clip, ClipId, EditDocument, SpedAudio, Speed, ZoomId};
 use es_studio::ClipEditError;
 use es_studio::ops::{ClipSet, Op};
 use es_ui::icons::IconName;
@@ -36,10 +37,17 @@ struct About {
     is_muted: bool,
     is_cursor_hidden: bool,
     cursor_in_video: bool,
-    clips: usize,
+    can_restore_sound: bool,
+    delete: String,
 }
 
-fn about(clips: &[&Clip], can_edit: bool, cursor_in_video: bool) -> About {
+fn about(
+    document: &EditDocument,
+    clips: &[&Clip],
+    can_edit: bool,
+    cursor_in_video: bool,
+    delete: String,
+) -> About {
     let first = clips.first().map(|c| c.speed_percent);
     let sped = clips.iter().filter(|c| c.speed_percent != Speed::NORMAL);
     About {
@@ -50,7 +58,8 @@ fn about(clips: &[&Clip], can_edit: bool, cursor_in_video: bool) -> About {
             && sped.clone().all(|c| c.sped_audio == SpedAudio::Mute),
         is_cursor_hidden: clips.iter().all(|c| c.hide_cursor),
         cursor_in_video,
-        clips: clips.len(),
+        can_restore_sound: clips.iter().any(|c| !restorable(document, c).is_empty()),
+        delete,
     }
 }
 
@@ -85,17 +94,19 @@ impl Timeline {
             Some((at, keys)) => self.split_place(at.x, keys),
             None => self.playback.read(cx).frame(),
         };
-        let split = if pointer.is_some() {
-            fl!("studio-menu-split-here")
-        } else {
-            fl!("studio-menu-split-playhead")
-        };
+        let split = split_words(pointer.is_some());
         let session = self.session.read(cx);
         let document = session.document().cloned().unwrap_or_default();
         let chosen = self.selected_clips(cx);
         let clips = document.clips.iter().filter(|c| chosen.contains(&c.id));
         let clips: Vec<&Clip> = clips.collect();
-        let about = about(&clips, self.can_edit(cx), session.cursor_in_video());
+        let about = about(
+            &document,
+            &clips,
+            self.can_edit(cx),
+            session.cursor_in_video(),
+            self.delete_label(cx),
+        );
         let this = cx.entity();
         let focus = self.focus.clone();
         let menu = PopupMenu::build(window, cx, |menu, window, cx| {
@@ -203,6 +214,7 @@ impl Timeline {
         let below = self.zoom_place(first) + point(px(8.), px(20.));
         let (can_edit, focus) = (self.can_edit(cx), self.zoom_focus.clone());
         let [go, lock, remove] = [(); 3].map(|()| cx.entity());
+        let delete = self.delete_label(cx);
         let lock_words = if is_locked {
             fl!("studio-step-zoom-unlock", zooms = count)
         } else {
@@ -216,7 +228,7 @@ impl Timeline {
                 .icon(Icon::new(IconName::Lock))
                 .disabled(!can_edit)
                 .on_click(move |_, _, cx| lock.update(cx, |t, cx| t.lock_zooms(!is_locked, cx)));
-            let remove = PopupMenuItem::new(fl!("studio-step-zoom-remove", zooms = count))
+            let remove = PopupMenuItem::new(delete)
                 .icon(Icon::new(IconName::Trash))
                 .action(Box::new(Run(Command::DeleteClips)))
                 .disabled(!can_edit)
@@ -227,11 +239,76 @@ impl Timeline {
         self.show_menu(menu, pointer.unwrap_or(below), false, window, cx);
     }
 
+    pub(super) fn open_sound_menu(
+        &mut self,
+        item: Item,
+        pointer: Option<(Point<Pixels>, Modifiers)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_dragging() {
+            return;
+        }
+        self.current_sound = Some(item);
+        window.focus(&self.sound_focus, cx);
+        if !self.selected_sounds(cx).contains(&item) {
+            self.session.update(cx, |s, cx| s.select([item], cx));
+        }
+        let count = self.selected_sounds(cx).len();
+        let is_muted = self.are_selected_sounds_muted(cx);
+        let first = self.sound(item).map_or(0, |s| s.frames.start);
+        let first = first.max(self.scale.visible().start);
+        let beside = self.sound_place(item, first, cx).unwrap_or_default();
+        let (at, split_at) = match pointer {
+            Some((at, keys)) => (at, self.split_place(at.x, keys)),
+            None => {
+                let playhead = self.playback.read(cx).frame();
+                (beside + point(px(8.), px(8.)), playhead)
+            }
+        };
+        let split_words = split_words(pointer.is_some());
+        let (mute_words, mute_icon) = if is_muted {
+            let words = fl!("studio-step-sound-unmute", sounds = count);
+            (words, IconName::Volume2)
+        } else {
+            let words = fl!("studio-step-sound-mute", sounds = count);
+            (words, IconName::VolumeOff)
+        };
+        let remove_words = self.delete_label(cx);
+        let (can_edit, focus) = (self.can_edit(cx), self.sound_focus.clone());
+        let [go, split, mute, remove] = [(); 4].map(|()| cx.entity());
+        let menu = PopupMenu::build(window, cx, |menu, _, _| {
+            let go = PopupMenuItem::new(fl!("studio-menu-zoom-go"))
+                .icon(Icon::new(IconName::SkipForward))
+                .on_click(move |_, _, cx| go.update(cx, |t, cx| t.go_to_sound(item, cx)));
+            let split = PopupMenuItem::new(split_words)
+                .icon(Icon::new(IconName::Scissors))
+                .disabled(!can_edit)
+                .on_click(move |_, _, cx| {
+                    split.update(cx, |t, cx| t.split_sounds(&[item], split_at, cx));
+                });
+            let mute = PopupMenuItem::new(mute_words)
+                .icon(Icon::new(mute_icon))
+                .disabled(!can_edit)
+                .on_click(move |_, _, cx| mute.update(cx, |t, cx| t.mute_sounds(!is_muted, cx)));
+            let remove = PopupMenuItem::new(remove_words)
+                .icon(Icon::new(IconName::Trash))
+                .action(Box::new(Run(Command::DeleteClips)))
+                .disabled(!can_edit)
+                .on_click(move |_, _, cx| remove.update(cx, |t, cx| t.delete_selected(cx)));
+            let menu = menu.action_context(focus).item(go).item(split).item(mute);
+            menu.separator().item(remove)
+        });
+        self.show_menu(menu, at, false, window, cx);
+    }
+
     pub(crate) fn open_menu_with_a_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(flag) = self.focused_flag(window).cloned() {
             self.open_flag_menu(&flag, None, window, cx);
         } else if let Some(id) = self.focused_zoom(window) {
             self.open_zoom_menu(id, 0, None, window, cx);
+        } else if let Some(item) = self.focused_sound(window) {
+            self.open_sound_menu(item, None, window, cx);
         } else if let Some(id) = self.tab_stop() {
             self.open_menu(id, None, window, cx);
         }
@@ -329,6 +406,14 @@ impl Timeline {
     }
 }
 
+fn split_words(is_here: bool) -> String {
+    if is_here {
+        fl!("studio-menu-split-here")
+    } else {
+        fl!("studio-menu-split-playhead")
+    }
+}
+
 fn add_zoom_item(timeline: &Entity<Timeline>, frame: i64) -> PopupMenuItem {
     let timeline = timeline.clone();
     PopupMenuItem::new(fl!("studio-menu-add-zoom"))
@@ -404,11 +489,18 @@ fn rows(
     .checked(is_hidden && !about.cursor_in_video)
     .disabled(!about.can_edit || about.cursor_in_video);
     let delete = act(
-        fl!("studio-step-delete", clips = about.clips),
+        about.delete.clone(),
         Box::new(|t, cx| t.delete_selected(cx)),
     )
     .icon(Icon::new(IconName::Trash))
     .action(Box::new(Run(Command::DeleteClips)))
     .disabled(!about.can_edit);
-    menu.item(mute).item(cursor).separator().item(delete)
+    let restore = about.can_restore_sound.then(|| {
+        let words = fl!("studio-step-sound-restore");
+        act(words, Box::new(|t, cx| t.restore_sounds(cx)))
+            .icon(Icon::new(IconName::Volume2))
+            .disabled(!about.can_edit)
+    });
+    let menu = restore.into_iter().fold(menu.item(mute), PopupMenu::item);
+    menu.item(cursor).separator().item(delete)
 }

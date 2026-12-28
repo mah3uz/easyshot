@@ -56,7 +56,6 @@ impl Timeline {
     pub(super) fn press(
         &mut self,
         clip: ClipId,
-        has_edges: bool,
         x: Pixels,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -66,7 +65,6 @@ impl Timeline {
         }
         let mapped = self.map.clips().iter().find(|c| c.id == clip);
         let edge = mapped.and_then(|mapped| grip(edges(&self.scale, mapped), self.across(x)));
-        let edge = edge.filter(|_| has_edges);
         let grip = edge.map_or(Grip::Body, Grip::Edge);
         window.focus(&self.focus, cx);
         self.gesture = Some(Gesture::Pressed {
@@ -137,6 +135,9 @@ impl Timeline {
                 }
                 Item::Zoom(zoom) => self
                     .start_zoom_drag(zoom, bar, grip, at, cx)
+                    .map(|dragging| Gesture::Dragging(Box::new(dragging))),
+                Item::TiedSound(..) | Item::FreeSound(_) => self
+                    .start_sound_drag(item, grip, at, cx)
                     .map(|dragging| Gesture::Dragging(Box::new(dragging))),
                 _ => None,
             };

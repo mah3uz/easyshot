@@ -1,5 +1,5 @@
 use super::layout::same_picture;
-use super::{Timeline, layout};
+use super::{Timeline, layout, sounds};
 use crate::strings::fl;
 use crate::{EditError, Item};
 use es_engine::player::Seek;
@@ -101,7 +101,13 @@ impl Timeline {
     }
 
     pub(crate) fn split_here(&mut self, cx: &mut Context<Self>) {
-        self.split(self.playback.read(cx).frame(), cx);
+        let frame = self.playback.read(cx).frame();
+        let sounds = self.selected_sounds(cx);
+        if sounds.is_empty() || !self.selected_clips(cx).is_empty() {
+            self.split(frame, cx);
+        } else {
+            self.split_sounds(&sounds, frame, cx);
+        }
     }
 
     pub(super) fn split(&mut self, frame: i64, cx: &mut Context<Self>) {
@@ -139,17 +145,16 @@ impl Timeline {
     pub(crate) fn delete_selected(&mut self, cx: &mut Context<Self>) {
         let clips = self.selected_clips(cx);
         let zooms = self.selected_zooms(cx);
+        let sounds = self.selected_sounds(cx);
         let ops = clips
             .iter()
             .map(|id| Op::from(DeleteClip { id: (*id).into() }))
-            .chain(Self::removals(&zooms));
+            .chain(Self::removals(&zooms))
+            .chain(sounds::removals(&sounds));
         let before = self.map.clone();
-        let label = match (clips.len(), zooms.len()) {
-            (_, 0) => fl!("studio-step-delete", clips = clips.len()),
-            (0, _) => fl!("studio-step-zoom-remove", zooms = zooms.len()),
-            _ => fl!("studio-step-delete-selection"),
-        };
+        let label = self.delete_label(cx);
         let next_zoom = self.zoom_after(&zooms);
+        let next_sound = self.sound_after(&sounds);
         if let Err(error) = self.edit(label, ops.collect(), cx) {
             self.refuse(error.to_string().into(), cx);
             return;
@@ -157,6 +162,19 @@ impl Timeline {
         let after = self.document_map(cx);
         self.current = self.current.map(|id| next_kept(&before, &after, id));
         self.current_zoom = next_zoom;
+        self.current_sound = next_sound;
+    }
+
+    pub(super) fn delete_label(&self, cx: &gpui::App) -> String {
+        let clips = self.selected_clips(cx).len();
+        let zooms = self.selected_zooms(cx).len();
+        let sounds = self.selected_sounds(cx).len();
+        match (clips, zooms, sounds) {
+            (_, 0, 0) => fl!("studio-step-delete", clips = clips),
+            (0, _, 0) => fl!("studio-step-zoom-remove", zooms = zooms),
+            (0, 0, _) => fl!("studio-step-sound-remove", sounds = sounds),
+            _ => fl!("studio-step-delete-selection"),
+        }
     }
 
     pub(super) fn document_map(&self, cx: &gpui::App) -> TimeMap {
@@ -263,6 +281,10 @@ impl Timeline {
         }
         if self.focused_zoom(window).is_some() {
             self.focus_next_zoom(by, window, cx);
+            return;
+        }
+        if self.focused_sound(window).is_some() {
+            self.focus_next_sound(by, window, cx);
             return;
         }
         let clips = self.map.clips();

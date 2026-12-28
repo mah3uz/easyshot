@@ -20,6 +20,11 @@ A lane above the clips shows the zooms, when there are any. `stretch` says where
 plays, how much room it has there and which part it is after a move; `bar` moves and resizes any bar
 along the video in frames, knows nothing of zooms, and leaves the edit to the end of the drag.
 
+Under the video every stretch of sound is a piece of its own, tied to its clip or free. `sounds` works
+the pieces and their rows out of the document whenever it changes, so a row stays as it is during a
+drag. `sound_edits` turns what is done to a tied sound into edits that free it first, in one undo step.
+`sound_lane` draws them. The timeline is as long as the longest of the video and its sounds.
+
 `Inspector` sets the video's look, zooms and sound, on the tabs Background, Cursor, Zoom and Audio. It
 follows the session and never the playback, so playing redraws none of it; it uses the playback only to go
 to the next zoom, and to make the sound once a drag has ended. A slider's drag, or a run of arrow keys on it, is one undo
