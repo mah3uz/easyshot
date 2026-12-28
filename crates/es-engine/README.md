@@ -2,7 +2,7 @@
 
 Turns an edited video's document into its sound and its frames, for playing it and for exporting it as a file.
 
-`sound` writes the whole timeline's sound as one WAV with ffmpeg, and keeps each source's mix to use again.
+`sound` writes the whole timeline's sound as one WAV with ffmpeg, and keeps each source's mix to use again. With `audio.loudness` on, it measures that WAV and writes a second one at the target loudness, the file that is played and exported; the unlevelled one stays in the work folder.
 
 `player` plays the timeline against its sound, seeks, and follows a changing document; `Composer` in it turns one plan and its pictures into a frame, with no clock or thread.
 

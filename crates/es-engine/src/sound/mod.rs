@@ -1,6 +1,7 @@
 mod error;
 mod files;
 mod graph;
+mod level;
 mod premix;
 
 pub use error::{Error, Result};
@@ -63,6 +64,19 @@ pub fn render(
     let music = music.map(|m| (folder.join(&m.path), graph::music(m, samples)));
     let name = key.name("wav");
     let out = work.join(&name);
+    let loudness = &doc.audio.loudness;
+    let levelled = loudness.enabled.then(|| {
+        let mut key = Key::new(VERSION);
+        key.add(&name);
+        key.add(loudness.target_lufs.to_string());
+        key.name("wav")
+    });
+    let to_level = levelled.as_ref().filter(|l| !work.join(l).is_file());
+    let mixed = match to_level {
+        None => 1.0,
+        Some(_) if out.is_file() => 0.0,
+        Some(_) => 0.5,
+    };
 
     if !out.is_file() {
         let missing: Vec<&Premix> = premixes
@@ -73,7 +87,7 @@ pub fn render(
         let total = length + missing.iter().map(|p| p.seconds).sum::<f64>();
         let mut done = 0.0;
         for premix in missing {
-            premix.make(&work, cancel, &mut |t| progress((done + t) / total))?;
+            premix.make(&work, cancel, &mut |t| progress(mixed * (done + t) / total))?;
             done += premix.seconds;
         }
         let mut premixed = Premixes::open(&work, &premixes)?;
@@ -103,16 +117,37 @@ pub fn render(
             Some(&mut feed),
             cancel,
             &mut |t| {
-                progress((done + t.min(length)) / total);
+                progress(mixed * (done + t.min(length)) / total);
             },
         )?;
         partial.keep(&name)?;
     }
+    let mut heard = out;
+    if let Some(levelled) = &levelled {
+        let made = match to_level {
+            Some(_) => level::level(
+                &work,
+                &name,
+                levelled,
+                loudness.target_lufs,
+                samples,
+                cancel,
+                &mut |t| progress(mixed + (1.0 - mixed) * t),
+            )?,
+            None => true,
+        };
+        if made {
+            heard = work.join(levelled);
+        }
+    }
     files::remove(&work, |file| {
-        files::is_ours(file) && file != name && premixes.values().all(|p| p.name != file)
+        files::is_ours(file)
+            && file != name
+            && levelled.as_deref() != Some(file)
+            && premixes.values().all(|p| p.name != file)
     });
     progress(1.0);
-    Ok(Some(out))
+    Ok(Some(heard))
 }
 
 fn wanted(
