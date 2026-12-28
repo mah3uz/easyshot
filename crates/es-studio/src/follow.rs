@@ -2,10 +2,13 @@ use crate::time_map::{MappedClip, TimeMap};
 use es_model::studio::{EditDocument, SourceTime, Ticks};
 
 pub(crate) fn follow(before: &EditDocument, doc: &mut EditDocument) {
-    if doc.audio.pieces.is_empty() || before.clips == doc.clips {
+    if doc.audio.pieces.is_empty() {
         return;
     }
     let (old, new) = (TimeMap::new(before), TimeMap::new(doc));
+    if old == new {
+        return;
+    }
     for piece in &mut doc.audio.pieces {
         piece.at = followed(&old, &new, piece.at).min(Ticks::MAX);
     }

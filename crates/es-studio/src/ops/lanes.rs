@@ -56,27 +56,6 @@ impl Wire<MaskEffect> for Effect {
     }
 }
 
-macro_rules! adds {
-    ($($(#[$doc:meta])* $name:ident {
-        $($field:ident: $ty:ty = $wire:tt,)*
-        $(? $maybe:ident: $maybe_ty:ty = $maybe_wire:tt,)*
-    })*) => {$(
-        $(#[$doc])*
-        #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-        #[serde(deny_unknown_fields)]
-        pub struct $name {
-            $(
-                #[serde(with = $wire)]
-                pub $field: $ty,
-            )*
-            $(
-                #[serde(default, skip_serializing_if = "Option::is_none", with = $maybe_wire)]
-                pub $maybe: Option<$maybe_ty>,
-            )*
-        }
-    )*};
-}
-
 adds! {
     ZoomAdd {
         range: Span = "As::<Span>",

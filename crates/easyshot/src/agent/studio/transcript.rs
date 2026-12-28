@@ -1,3 +1,4 @@
+use super::facts::tell_unheard;
 use super::host::Host;
 use super::{Failure, Output, failed, invalid, open, project_failure};
 use crate::strings::fl;
@@ -148,13 +149,15 @@ pub(super) fn read(host: &Host, dir: &Path, asked: &Asked) -> Result<Output, Fai
         .filter(|&id| transcript.source(id).is_none())
         .filter(|&id| doc.audio.tracks.iter().any(|t| t.source == id))
         .collect();
-    Ok(Output {
+    let mut done = Output {
         text: Some(plain.join("\n")),
         ..Output::ok(json!({
             "rev": doc.rev, "runs": told, "left_out": left_out,
             "not_transcribed": without, "redaction": redaction
         }))
-    })
+    };
+    tell_unheard(doc, &mut done);
+    Ok(done)
 }
 
 fn lines(map: &TimeMap, words: &[Spoken], asked: &Asked) -> Vec<Line> {

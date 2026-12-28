@@ -85,7 +85,7 @@ pub(super) struct Edit {
 
 const LISTED_IDS: usize = 20;
 
-pub(super) fn listed(ids: impl ExactSizeIterator<Item = String>) -> String {
+fn listed(ids: impl ExactSizeIterator<Item = String>) -> String {
     let more = ids.len().saturating_sub(LISTED_IDS);
     let shown: Vec<String> = ids.take(LISTED_IDS).collect();
     match (shown.is_empty(), more) {
@@ -123,6 +123,21 @@ impl Edit {
         }
         let ids = listed(list.iter().map(|x| x.id().to_string()));
         fail(path, format!("there is no {} \"{item}\"; {ids}", T::NAME))
+    }
+
+    pub fn track(&self, source: SourceId, audio_index: u32) -> Result<usize> {
+        let tracks = &self.doc.audio.tracks;
+        let wanted = |t: &SoundTrack| t.source == source && t.audio_index == audio_index;
+        tracks.iter().position(wanted).map_or_else(
+            || {
+                let own = tracks.iter().filter(|t| t.source == source);
+                let own: Vec<String> = own.map(|t| t.audio_index.to_string()).collect();
+                let unknown = format!("{source} has no sound track {audio_index}");
+                let message = format!("{unknown}; {}", listed(own.into_iter()));
+                fail("audio_index", message)
+            },
+            Ok,
+        )
     }
 
     pub fn change<T: Item>(&mut self, item: &Ref<T::Id>) -> Result<&mut T> {

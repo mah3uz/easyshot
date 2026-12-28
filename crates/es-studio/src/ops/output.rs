@@ -1,5 +1,5 @@
 use super::change::Change;
-use super::edit::{Edit, Result, fail, listed};
+use super::edit::{Edit, Result};
 use super::look::with_file;
 use super::wire::{As, Fps, Given, Hex, Moment, Nullable, OrNull, Ref, Secs};
 use es_geom::Rgba;
@@ -224,18 +224,8 @@ impl AudioSet {
     pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
         let source = edit.find::<Source>("source", &self.source)?;
         let source = edit.doc.sources[source].id;
-        let tracks = &mut edit.doc.audio.tracks;
-        let wanted = |t: &SoundTrack| t.source == source && t.audio_index == self.audio_index;
-        let Some(index) = tracks.iter().position(wanted) else {
-            let own = tracks.iter().filter(|t| t.source == source);
-            let own: Vec<String> = own.map(|t| t.audio_index.to_string()).collect();
-            let unknown = format!("{source} has no sound track {}", self.audio_index);
-            return fail(
-                "audio_index",
-                format!("{unknown}; {}", listed(own.into_iter())),
-            );
-        };
-        let track = &mut tracks[index];
+        let index = edit.track(source, self.audio_index)?;
+        let track = &mut edit.doc.audio.tracks[index];
         track.volume = self.volume.unwrap_or(track.volume);
         track.mute = self.mute.unwrap_or(track.mute);
         edit.place = format!("audio.tracks[{index}]");

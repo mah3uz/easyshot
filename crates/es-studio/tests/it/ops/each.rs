@@ -1,9 +1,11 @@
+use super::sound_cases::sound_cases;
 use super::{apply, editor, saved};
 use es_model::studio::EditDocument;
 use es_studio::ops::*;
 use serde_json::{Value, json};
 
 pub struct Case {
+    pub editor: fn() -> Editor,
     /// One op, what it is answered with, and one value it leaves in the document.
     pub right: Value,
     answer: Value,
@@ -12,7 +14,7 @@ pub struct Case {
     error: &'static str,
 }
 
-fn case(
+pub fn case(
     right: Value,
     answer: Value,
     leaves: (&'static str, Value),
@@ -20,6 +22,7 @@ fn case(
     error: &'static str,
 ) -> Case {
     Case {
+        editor,
         right,
         answer,
         leaves,
@@ -413,6 +416,7 @@ pub fn cases() -> Vec<Case> {
     let mut cases = clip_cases();
     cases.extend(lane_cases());
     cases.extend(setting_cases());
+    cases.extend(sound_cases());
     cases
 }
 
@@ -420,7 +424,7 @@ pub fn cases() -> Vec<Case> {
 fn every_op_does_its_edit_and_says_what_it_touched() {
     let mut names: Vec<String> = Vec::new();
     for case in cases() {
-        let mut editor = editor();
+        let mut editor = (case.editor)();
         let op = &case.right;
         let answer = apply(&mut editor, json!([op])).unwrap_or_else(|e| panic!("{op}: {e}"));
         assert_eq!(
@@ -444,7 +448,7 @@ fn every_op_does_its_edit_and_says_what_it_touched() {
 #[test]
 fn every_op_is_refused_with_the_path_the_value_and_what_is_allowed() {
     for case in cases() {
-        let mut editor = editor();
+        let mut editor = (case.editor)();
         let before = saved(&editor);
         let op = &case.wrong;
         let error = apply(&mut editor, json!([op])).expect_err("it is refused");

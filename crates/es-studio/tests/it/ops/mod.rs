@@ -3,6 +3,8 @@ mod each;
 mod editor;
 mod json;
 mod random;
+mod sound;
+mod sound_cases;
 
 use crate::random::{add, empty};
 use es_model::studio::*;

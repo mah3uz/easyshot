@@ -1,5 +1,6 @@
 use super::host::Host;
 use super::{Failure, Output, open as open_project, project_failure, reply, warnings};
+use crate::strings::fl;
 use es_model::studio::{EditDocument, Ticks};
 use es_store::edit::{self, EDIT};
 use es_studio::TimeMap;
@@ -8,6 +9,18 @@ use std::path::Path;
 
 pub(super) fn length(doc: &EditDocument) -> Ticks {
     doc.fps.frame_start(TimeMap::new(doc).frames())
+}
+
+pub(super) fn tell_unheard(doc: &EditDocument, done: &mut Output) {
+    if doc.audio.pieces.is_empty() {
+        return;
+    }
+    let line = fl!("studio-pieces-not-heard");
+    if let Some(text) = &mut done.text {
+        text.push('\n');
+        text.push_str(&line);
+    }
+    done.value["not_heard"] = json!(line);
 }
 
 pub(super) fn open(host: &Host, dir: &Path) -> Result<Output, Failure> {

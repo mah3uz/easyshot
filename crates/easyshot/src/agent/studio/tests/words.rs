@@ -510,3 +510,29 @@ fn fillers_are_cut_and_listed_and_a_list_replaces_them() {
     let how = kept["note"].as_str().unwrap();
     assert!(how.contains("--list"), "{how}");
 }
+
+#[test]
+fn the_verbs_that_listen_say_when_there_are_pieces_they_do_not_hear() {
+    let f = Fixture::new();
+    f.said(&[("Um,", 100, 300), ("you", 600, 800)]);
+    let ask = || {
+        [
+            f.words(false, &[]),
+            f.trim("remove-fillers", &["--dry-run"]).1,
+            f.trim("remove-silence", &["--dry-run"]).1,
+        ]
+    };
+    for reply in ask() {
+        assert_eq!(
+            (&reply["ok"], &reply["not_heard"]),
+            (&json!(true), &json!(null))
+        );
+    }
+    fs::write(f.dir.join("song.ogg"), "x").unwrap();
+    let add = json!({"op": "sound_add", "path": "song.ogg", "duration": 3, "at": 0});
+    assert_eq!(f.apply(json!([add]), false, None).0, 0);
+    for reply in ask() {
+        let line = reply["not_heard"].as_str().unwrap();
+        assert!(line.contains("sound pieces"), "{reply}");
+    }
+}

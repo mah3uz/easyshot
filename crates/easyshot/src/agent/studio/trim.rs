@@ -1,5 +1,5 @@
 use super::cut_words::apply_cuts;
-use super::facts::length;
+use super::facts::{length, tell_unheard};
 use super::host::Host;
 use super::transcript::{self, LIMIT};
 use super::{Failure, Output, failed, invalid, open, project_failure};
@@ -141,6 +141,7 @@ fn told(
     if parts.is_empty() {
         done.value["note"] = json!(fl!("studio-nothing-to-cut"));
     }
+    tell_unheard(doc, &mut done);
     Ok(done)
 }
 

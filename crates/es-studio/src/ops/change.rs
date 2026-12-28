@@ -61,6 +61,28 @@ macro_rules! from_default {
     )*};
 }
 
+macro_rules! adds {
+    ($($(#[$doc:meta])* $name:ident {
+        $($field:ident: $ty:ty = $wire:tt,)*
+        $(? $maybe:ident: $maybe_ty:ty = $maybe_wire:tt,)*
+    })*) => {$(
+        $(#[$doc])*
+        #[derive(Debug, Clone, PartialEq)]
+        #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+        #[serde(deny_unknown_fields)]
+        pub struct $name {
+            $(
+                #[serde(with = $wire)]
+                pub $field: $ty,
+            )*
+            $(
+                #[serde(default, skip_serializing_if = "Option::is_none", with = $maybe_wire)]
+                pub $maybe: Option<$maybe_ty>,
+            )*
+        }
+    )*};
+}
+
 macro_rules! item_changes {
     ($($name:ident for $id:ty, $target:ty {
         $(+ $own:ident: $own_ty:ty = $own_wire:tt,)*

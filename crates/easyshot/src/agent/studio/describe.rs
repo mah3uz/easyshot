@@ -53,12 +53,8 @@ pub(super) fn outline(dir: &Path, project: &Project, detail: Detail) -> String {
     list("Sources", sources.collect());
     let tracks = doc.audio.tracks.iter().map(|t| {
         let role = t.role.as_ref().map_or_else(|| "unknown".to_owned(), word);
-        let mute = if t.mute { " muted" } else { "" };
-        let percent = (t.volume * 100.0).round();
-        format!(
-            "{} track {} {role} {percent}%{mute}",
-            t.source, t.audio_index
-        )
+        let volume = volume(t.volume, t.mute);
+        format!("{} track {} {role} {volume}", t.source, t.audio_index)
     });
     list("Sound", tracks.collect());
     let clips = doc.clips.iter().map(|c| {
@@ -76,6 +72,27 @@ pub(super) fn outline(dir: &Path, project: &Project, detail: Detail) -> String {
         text
     });
     list("Clips", clips.collect());
+    let clip_sounds = doc.clips.iter().flat_map(|c| {
+        c.sounds.iter().map(|s| {
+            let state = match s.removed {
+                true => "removed".to_owned(),
+                false => volume(s.volume, s.mute),
+            };
+            format!("{} track {} {state}", c.id, s.audio_index)
+        })
+    });
+    let clip_sounds: Vec<String> = clip_sounds.collect();
+    if !clip_sounds.is_empty() {
+        list("Changed clip sound", clip_sounds);
+    }
+    if !doc.audio.pieces.is_empty() {
+        let pieces = doc.audio.pieces.iter().map(|p| {
+            let (from, to) = (secs(p.at), secs(p.at + p.length()));
+            let name = media_name(doc, p.media);
+            format!("{} {name} {from}-{to} {}", p.id, volume(p.volume, p.mute))
+        });
+        list("Sound pieces, in seconds of the video", pieces.collect());
+    }
     let zooms = doc.zoom.cues.iter().map(|z| {
         let focus = match z.focus {
             ZoomFocus::Pointer => "pointer".to_owned(),
@@ -162,6 +179,24 @@ pub(super) fn outline(dir: &Path, project: &Project, detail: Detail) -> String {
         ));
     }
     out.join("\n")
+}
+
+fn volume(volume: f64, mute: bool) -> String {
+    let mute = if mute { " muted" } else { "" };
+    format!("{}%{mute}", (volume * 100.0).round())
+}
+
+fn media_name(doc: &EditDocument, media: SoundMedia) -> String {
+    match media {
+        SoundMedia::File { file } => {
+            let path = doc.audio.file(file).map(|f| f.path.to_string_lossy());
+            data(&path.unwrap_or_default())
+        }
+        SoundMedia::Track {
+            source,
+            audio_index,
+        } => format!("{source} track {audio_index}"),
+    }
 }
 
 fn settings(doc: &EditDocument, out: &mut Vec<String>) {

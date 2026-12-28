@@ -271,6 +271,15 @@ fn a_path_in_an_op_stays_in_the_project_or_names_a_real_file() {
                 "width": 2, "height": 2, "fps": {"num": 30, "den": 1}}),
             "ops[0].op: source_add is not available",
         ),
+        (
+            json!({"op": "sound_add", "path": "link.png", "duration": 1, "at": 0}),
+            "ops[0].path:",
+        ),
+        (
+            json!({"op": "sound_replace", "id": "sound_1", "path": "../outside.png",
+                "duration": 1}),
+            "ops[0].path:",
+        ),
     ] {
         let (code, reply) = f.apply(json!([op]), true, None);
         let message = reply["error"]["message"].as_str().unwrap();
@@ -319,6 +328,41 @@ fn the_outline_of_a_full_document_stays_short_and_holds_text_as_data() {
     let full = f.describe(Detail::Full);
     let listed = |prefix: &str| full.lines().filter(|l| l.starts_with(prefix)).count();
     assert_eq!((listed("  marker_"), listed("  zoom_")), (60, 30), "{full}");
+}
+
+#[test]
+fn the_outline_names_sound_pieces_and_changed_clip_sound_when_there_are_any() {
+    let f = Fixture::new();
+    fs::write(f.dir.join("song.ogg"), "x").unwrap();
+    let plain = f.describe(Detail::Summary);
+    assert!(!plain.contains("ound pieces"), "{plain}");
+    let clip = es_project::open(&f.dir).unwrap();
+    let clip = clip.editor.document().clips[0].id;
+    let (code, reply) = f.apply(
+        json!([
+            {"op": "split", "output_at": 1, "as": "later"},
+            {"op": "clip_sound_set", "clip": "later", "audio_index": 0, "volume": 0.5},
+            {"op": "sound_free", "clip": clip, "audio_index": 0},
+            {"op": "sound_add", "path": "song.ogg", "duration": 3, "at": 0.5, "as": "song"},
+            {"op": "sound_set", "id": "song", "volume": 0.8, "mute": true},
+        ]),
+        false,
+        None,
+    );
+    assert_eq!(code, 0, "{reply}");
+    let added = |op: usize, i: usize| reply["ops"][op]["added"][i].as_str().unwrap();
+    let (later, free, song) = (added(0, 0), added(2, 0), added(3, 1));
+    let outline = f.describe(Detail::Summary);
+    for line in [
+        format!("Changed clip sound (2): {clip} track 0 removed | {later} track 0 50%"),
+        format!(
+            "Sound pieces, in seconds of the video (2): {free} src_1 track 0 0-1 100% | \
+             {song} \"song.ogg\" 0.5-3.5 80% muted"
+        ),
+    ] {
+        assert!(outline.lines().any(|l| l == line), "{line}\n{outline}");
+    }
+    assert_eq!(outline.lines().count(), plain.lines().count() + 2);
 }
 
 #[test]

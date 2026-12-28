@@ -107,9 +107,10 @@ fn free(doc: &EditDocument, map: &TimeMap, piece: &SoundPiece) -> Option<FreeSou
     })
 }
 
+/// Rounding when a piece is freed, cut or follows the picture can move its end by this.
+pub(crate) const NEAR: i64 = 8;
+
 fn end_of(doc: &EditDocument, piece: &SoundPiece) -> Ticks {
-    /// Rounding when a piece is cut and when it follows the picture can part its halves by this.
-    const NEAR: i64 = 8;
     let end = piece.at + piece.length();
     let goes_on = |next: &&SoundPiece| {
         (next.media, next.start, next.speed_percent)
@@ -117,7 +118,10 @@ fn end_of(doc: &EditDocument, piece: &SoundPiece) -> Ticks {
             && (next.at - end).0.abs() <= NEAR
     };
     let next = doc.audio.pieces.iter().filter(goes_on).map(|next| next.at);
-    next.min_by_key(|at| (*at - end).0.abs()).unwrap_or(end)
+    let next = next.min_by_key(|at| (*at - end).0.abs());
+    let frame = doc.fps.frame_start(doc.fps.nearest_frame(end));
+    let frame = Some(frame).filter(|frame| (*frame - end).0.abs() <= NEAR);
+    next.or(frame).unwrap_or(end)
 }
 
 fn samples_in(length: Ticks) -> i64 {

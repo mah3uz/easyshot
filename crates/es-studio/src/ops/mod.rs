@@ -9,6 +9,7 @@ mod look;
 mod output;
 mod scenes;
 mod shape;
+mod sound;
 mod wire;
 
 pub use answer::{Answer, OpAnswer, Times, Warning};
@@ -33,6 +34,10 @@ pub use scenes::SceneSet;
 pub use shape::{
     ArrowChange, BorderChange, DrawChange, GeoChange, HighlightChange, HighlighterChange,
     KindChange, NumberedChange, PointChange, RedactionChange, ShapeChange, TextChange,
+};
+pub use sound::{
+    ClipSoundSet, SoundAdd, SoundFree, SoundMove, SoundRemove, SoundReplace, SoundSet, SoundSplit,
+    SoundTrim,
 };
 pub use wire::{Moment, OutputSpan, Ref, Span};
 
@@ -123,6 +128,15 @@ ops! {
     "denoise_set": DenoiseSet,
     "mono_set": MonoSet,
     "loudness_set": LoudnessSet,
+    "clip_sound_set": ClipSoundSet,
+    "sound_free": SoundFree,
+    "sound_add": SoundAdd,
+    "sound_replace": SoundReplace,
+    "sound_move": SoundMove,
+    "sound_trim": SoundTrim,
+    "sound_split": SoundSplit,
+    "sound_set": SoundSet,
+    "sound_remove": SoundRemove,
     "captions_enable": CaptionsEnable,
     "caption_style": CaptionStyleSet,
     "word_list_set": WordListSet,

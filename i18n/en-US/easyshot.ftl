@@ -8,6 +8,7 @@ studio-transcribe-progress = Transcribing { $percent }%
 studio-word-hidden = [hidden]
 studio-transcript-more = { $words } more words were left out. Ask again with --from { $from }.
 agent-hint-no-transcript = Make one with --build.
+studio-pieces-not-heard = Only the sound tied to the video is heard here, not the sound pieces placed on their own.
 studio-nothing-to-cut = There is nothing to cut.
 studio-cuts-more = { $cuts } more cuts are not listed.
 studio-fillers-need-list = The built-in filler words are English only. Give the words of this language with --list.
