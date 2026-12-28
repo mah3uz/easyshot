@@ -7,6 +7,7 @@ use es_model::{
 use serde_json::{Value, json};
 
 const FIXTURE: &str = include_str!("../../../../tests/fixtures/formats/edit/v1.json");
+const V2: &str = include_str!("../../../../tests/fixtures/formats/edit/v2.json");
 const NEWER: &str = include_str!("../../../../tests/fixtures/formats/edit/newer.json");
 
 fn ms(ms: i64) -> Ticks {
@@ -193,18 +194,95 @@ pub fn full() -> EditDocument {
     }
 }
 
-#[test]
-fn the_v1_fixture_opens_as_the_same_document_and_is_written_back_unchanged() {
-    let value: Value = serde_json::from_str(FIXTURE).unwrap();
-    let Migrated::Current(current) = migrate(FormatKind::Edit, 1, value.clone()).unwrap() else {
-        panic!("version 1 is not newer");
+pub fn with_sounds() -> EditDocument {
+    let mut doc = full();
+    let screen = doc.sources[0].id;
+    doc.clips[0].sounds = vec![
+        ClipTrack {
+            volume: 0.5,
+            ..ClipTrack::new(1)
+        },
+        ClipTrack {
+            removed: true,
+            ..ClipTrack::new(0)
+        },
+    ];
+    let file = doc.next_id.mint();
+    doc.audio.files = vec![SoundFile {
+        id: file,
+        path: "/music/door.wav".into(),
+        duration: ms(3_000),
+    }];
+    let track = SoundMedia::Track {
+        source: screen,
+        audio_index: 1,
     };
-    let file: Envelope<EditDocument> = serde_json::from_value(current).unwrap();
+    let freed = doc.next_id.mint();
+    let freed = SoundPiece::new(freed, track, ms(30_000), ms(58_500), Ticks(2_520_017));
+    let added = doc.next_id.mint();
+    let added = SoundPiece::new(
+        added,
+        SoundMedia::File { file },
+        ms(500),
+        ms(2_500),
+        ms(9_000),
+    );
+    doc.audio.pieces = vec![
+        SoundPiece {
+            speed_percent: Speed::from_percent(400).expect("a speed"),
+            mute: true,
+            ..freed
+        },
+        SoundPiece {
+            volume: 1.5,
+            fade_in: ms(300),
+            fade_out: ms(1_700),
+            ..added
+        },
+    ];
+    doc
+}
+
+fn opened(text: &str, version: u32) -> EditDocument {
+    let value: Value = serde_json::from_str(text).expect("JSON");
+    assert_eq!(value["version"], version);
+    let Ok(Migrated::Current(current)) = migrate(FormatKind::Edit, version, value) else {
+        panic!("version {version} is not newer");
+    };
+    let file: Envelope<EditDocument> = serde_json::from_value(current).expect("a document");
     assert_eq!(file.format, FormatKind::Edit.name());
-    assert_eq!(file.body, full());
+    assert_eq!(file.version, FormatKind::Edit.version());
     assert_eq!(file.body.check(), Ok(()));
-    let written = serde_json::to_string(&Envelope::new(FormatKind::Edit, file.body)).unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&written).unwrap(), value);
+    file.body
+}
+
+fn written(document: EditDocument) -> Value {
+    let text = serde_json::to_string(&Envelope::new(FormatKind::Edit, document)).expect("JSON");
+    serde_json::from_str(&text).expect("JSON")
+}
+
+#[test]
+fn the_v2_fixture_keeps_the_sound_of_each_clip_and_the_free_pieces() {
+    let document = opened(V2, 2);
+    assert_eq!(document, with_sounds());
+    let same: Value = serde_json::from_str(V2).unwrap();
+    assert_eq!(written(document), same);
+}
+
+/// An older easyshot would drop the pieces, so it must see their file as newer.
+#[test]
+fn files_with_sound_pieces_are_newer_than_the_first_version() {
+    assert_eq!(FormatKind::Edit.version(), 2);
+    assert_eq!(FormatKind::EditHistory.version(), 2);
+}
+
+#[test]
+fn the_v1_fixture_opens_as_the_same_document_and_only_its_version_changes() {
+    let document = opened(FIXTURE, 1);
+    assert_eq!(document, full());
+    let mut expected: Value = serde_json::from_str(FIXTURE).unwrap();
+    expected["version"] = 2.into();
+    assert_eq!(written(document), expected);
 }
 
 #[test]
@@ -364,7 +442,7 @@ fn undescribed(root: &Value, schemas: &[&Value], value: &Value, path: &str) -> V
 #[test]
 fn the_schema_describes_every_field_the_file_has() {
     let schema = serde_json::to_value(EditDocument::json_schema()).unwrap();
-    let file: Value = serde_json::from_str(FIXTURE).unwrap();
+    let file: Value = serde_json::from_str(V2).unwrap();
     assert_eq!(undescribed(&schema, &[&schema], &file, "$"), [""; 0]);
 
     let defs = &schema["$defs"];

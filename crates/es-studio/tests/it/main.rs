@@ -1,4 +1,5 @@
 mod clips;
+mod follow;
 mod frame_plan;
 mod motion;
 mod motion_cursor;
@@ -6,6 +7,7 @@ mod motion_zoom;
 mod ops;
 mod random;
 mod silence;
+mod sound_plan;
 mod stretch;
 mod time_map;
 mod words;

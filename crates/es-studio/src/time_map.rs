@@ -84,6 +84,18 @@ impl MappedClip {
         let frames = self.step.frames_before(at - self.span.start);
         self.first_frame + frames.clamp(0, self.frames)
     }
+
+    /// For a moment read from the clips before an edit, whose edges can be off by this rounding.
+    pub(crate) fn frame_showing(&self, at: Ticks) -> Option<i64> {
+        const ROUNDING: i128 = 3;
+        let into = i128::from((at - self.span.start).0);
+        let Step { num, den } = self.step;
+        let is_shown = into >= -ROUNDING
+            && at < self.span.end
+            && (into + ROUNDING) * den < i128::from(self.frames) * num;
+        let nearest = (2 * into * den + num).div_euclid(2 * num) as i64;
+        is_shown.then(|| self.first_frame + nearest.clamp(0, self.frames - 1))
+    }
 }
 
 /// Output time in 2^-32 ticks.
@@ -249,6 +261,16 @@ impl TimeMap {
             .ok_or(RangeError::EndNotAfterStart)
     }
 
+    /// A frame's start gives the same sample as the clip that starts there.
+    pub(crate) fn sample_of(&self, at: Ticks) -> i64 {
+        let frame = self.fps.frame_at(at);
+        self.sample_past(frame, at - self.fps.frame_start(frame))
+    }
+
+    pub(crate) fn samples(&self) -> i64 {
+        self.sample_at(self.frames())
+    }
+
     pub fn sounds(&self) -> impl Iterator<Item = ClipSound> {
         self.clips.iter().map(|c| {
             let first_sample = self.sample_at(c.first_frame);
@@ -263,8 +285,15 @@ impl TimeMap {
     }
 
     fn sample_at(&self, frame: i64) -> i64 {
-        let n = i128::from(frame) * i128::from(SAMPLE_RATE) * i128::from(self.fps.den());
-        let d = i128::from(self.fps.num());
+        self.sample_past(frame, Ticks::ZERO)
+    }
+
+    fn sample_past(&self, frame: i64, past: Ticks) -> i64 {
+        let second = i128::from(Ticks::PER_SECOND);
+        let ticks = i128::from(frame) * second * i128::from(self.fps.den())
+            + i128::from(past.0) * i128::from(self.fps.num());
+        let n = ticks * i128::from(SAMPLE_RATE);
+        let d = second * i128::from(self.fps.num());
         (2 * n + d).div_euclid(2 * d) as i64
     }
 }

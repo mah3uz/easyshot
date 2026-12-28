@@ -1,0 +1,84 @@
+{
+  "format": "easyshot.edit-history",
+  "version": 2,
+  "current": {
+    "rev": 2,
+    "next_id": 3,
+    "timebase": 90000,
+    "fps": {
+      "num": 60,
+      "den": 1
+    },
+    "sources": [],
+    "clips": []
+  },
+  "undo": [
+    {
+      "document": {
+        "rev": 1,
+        "next_id": 3,
+        "timebase": 90000,
+        "fps": {
+          "num": 60,
+          "den": 1
+        },
+        "sources": [],
+        "clips": [],
+        "audio": {
+          "tracks": [],
+          "denoise": false,
+          "mono": false,
+          "loudness": {
+            "enabled": false,
+            "target_lufs": -16.0
+          },
+          "files": [
+            {
+              "id": "file_1",
+              "path": "/music/door.wav",
+              "duration": 270000
+            }
+          ],
+          "pieces": [
+            {
+              "id": "sound_2",
+              "media": {
+                "type": "file",
+                "file": "file_1"
+              },
+              "start": 45000,
+              "end": 225000,
+              "speed_percent": 100,
+              "at": 9017,
+              "volume": 1.0,
+              "mute": false,
+              "fade_in": 0,
+              "fade_out": 0
+            }
+          ]
+        }
+      },
+      "label": "tidy up",
+      "client_id": null,
+      "time": "2026-02-03T04:05:06Z"
+    }
+  ],
+  "redo": [
+    {
+      "document": {
+        "rev": 3,
+        "next_id": 3,
+        "timebase": 90000,
+        "fps": {
+          "num": 60,
+          "den": 1
+        },
+        "sources": [],
+        "clips": []
+      },
+      "label": null,
+      "client_id": "claude",
+      "time": "2026-02-03T04:06:00Z"
+    }
+  ]
+}

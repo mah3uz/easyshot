@@ -44,7 +44,7 @@ fn a_document_is_written_whole_in_its_envelope_and_reads_back_the_same() {
         serde_json::from_slice(&fs::read(dir.path().join(EDIT)).unwrap()).unwrap();
     assert_eq!(
         (raw["format"].as_str(), raw["version"].as_u64()),
-        (Some("easyshot.edit"), Some(1))
+        (Some("easyshot.edit"), Some(2))
     );
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
 }

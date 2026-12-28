@@ -1,4 +1,5 @@
-use super::ids::SourceId;
+use super::ids::{SoundFileId, SourceId};
+use super::sound::{SoundFile, SoundPiece};
 use super::time::FrameRate;
 use crate::recording::AudioTrack;
 use crate::shape::FontFamily;
@@ -91,6 +92,21 @@ pub struct Audio {
     pub denoise: bool,
     pub mono: bool,
     pub loudness: Loudness,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<SoundFile>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pieces: Vec<SoundPiece>,
+}
+
+impl Audio {
+    pub fn track(&self, source: SourceId, audio_index: u32) -> Option<&SoundTrack> {
+        let mut tracks = self.tracks.iter();
+        tracks.find(|t| t.source == source && t.audio_index == audio_index)
+    }
+
+    pub fn file(&self, id: SoundFileId) -> Option<&SoundFile> {
+        self.files.iter().find(|f| f.id == id)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]

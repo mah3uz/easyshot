@@ -1,5 +1,6 @@
 use super::ids::{AnnotationId, ClipId, MarkerId, MaskId, SceneId, SourceId, TitleId, ZoomId};
 use super::look::Layout;
+use super::sound::ClipTrack;
 use super::time::{FrameRate, Ticks};
 use crate::shape::{AnnoShape, TextProps};
 use schemars::JsonSchema;
@@ -136,6 +137,11 @@ impl Speed {
     pub fn percent(self) -> u32 {
         self.0
     }
+
+    pub(super) fn shorter_length(self, length: Ticks) -> Ticks {
+        let percent = i128::from(self.0).max(100);
+        Ticks((i128::from(length.0) * 100).div_euclid(percent) as i64)
+    }
 }
 
 impl TryFrom<u32> for Speed {
@@ -159,13 +165,16 @@ pub enum SpedAudio {
     Mute,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Clip {
     pub id: ClipId,
     pub span: SourceSpan,
     pub speed_percent: Speed,
     pub sped_audio: SpedAudio,
     pub hide_cursor: bool,
+    /// Only the sound tracks that are not played as they are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sounds: Vec<ClipTrack>,
 }
 
 impl Clip {
@@ -176,13 +185,13 @@ impl Clip {
             speed_percent: Speed::NORMAL,
             sped_audio: SpedAudio::KeepPitch,
             hide_cursor: false,
+            sounds: Vec::new(),
         }
     }
 
     /// Its length in the source or in the video, whichever is less: `MIN_CLIP` holds for both.
     pub fn shorter_length(&self) -> Ticks {
-        let percent = i128::from(self.speed_percent.percent()).max(100);
-        Ticks((i128::from(self.span.length().0) * 100).div_euclid(percent) as i64)
+        self.speed_percent.shorter_length(self.span.length())
     }
 }
 

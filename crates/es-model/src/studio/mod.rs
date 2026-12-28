@@ -6,6 +6,7 @@ mod look;
 mod output;
 mod plan;
 mod preset;
+mod sound;
 mod time;
 mod timeline;
 mod transcript;
@@ -14,8 +15,8 @@ pub use check::{CheckError, Problem};
 pub use document::{EditDocument, Timebase};
 pub use history::{EditHistory, HistoryStep};
 pub use ids::{
-    AnnotationId, ClipId, IdCounter, IdError, ItemId, MarkerId, MaskId, SceneId, SourceId, TitleId,
-    WordId, ZoomId,
+    AnnotationId, ClipId, IdCounter, IdError, ItemId, MarkerId, MaskId, SceneId, SoundFileId,
+    SoundId, SourceId, TitleId, WordId, ZoomId,
 };
 pub use look::{
     CameraShape, CameraStyle, Corner, CursorStyle, KeysStyle, Layout, Ripple, Smoothing,
@@ -31,6 +32,7 @@ pub use plan::{
     WatermarkLayer,
 };
 pub use preset::{Look, PresetContent, StudioDefault, StudioPreset, ZoomFeel};
+pub use sound::{ClipTrack, SoundFile, SoundMedia, SoundPiece};
 pub use time::{FrameRate, InvalidFrameRate, Ticks};
 pub use timeline::{
     Annotation, Clip, CueOrigin, EditRange, InvalidSpeed, MIN_CLIP, Marker, Mask, MaskEffect,

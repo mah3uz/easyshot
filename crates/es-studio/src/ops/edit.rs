@@ -70,6 +70,8 @@ items! {
     TitleCard, TitleId, "title card", "title_cards", title_cards;
     Scene, SceneId, "scene", "scenes", scenes;
     Marker, MarkerId, "marker", "markers", markers;
+    SoundFile, SoundFileId, "sound file", "audio.files", audio.files;
+    SoundPiece, SoundId, "sound", "audio.pieces", audio.pieces;
 }
 
 pub(super) struct Edit {
@@ -289,6 +291,8 @@ fn looks_like_an_id(name: &str) -> bool {
         TitleId::PREFIX,
         SceneId::PREFIX,
         MarkerId::PREFIX,
+        SoundFileId::PREFIX,
+        SoundId::PREFIX,
     ]
     .iter()
     .filter_map(|prefix| name.strip_prefix(prefix)?.strip_prefix('_'))

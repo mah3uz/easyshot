@@ -1,6 +1,7 @@
 use super::answer::{Answer, OpAnswer, length, warnings};
 use super::edit::{Edit, OpError, Result, fail};
 use super::{Batch, Op};
+use crate::follow::follow;
 use es_model::studio::{CheckError, EditDocument, EditHistory, HistoryStep, IdCounter, Problem};
 use std::collections::VecDeque;
 use time::OffsetDateTime;
@@ -232,6 +233,7 @@ fn run_op(edit: &mut Edit, op: &Op) -> Result<OpAnswer> {
     if let Err(errors) = edit.doc.check() {
         return Err(as_op_error(&errors[0], edit, op));
     }
+    follow(&before, &mut edit.doc);
     let mut answer = OpAnswer::between(&before, &edit.doc)?;
     answer.changed.extend(edit.moved.take());
     answer.times = std::mem::take(&mut edit.times);

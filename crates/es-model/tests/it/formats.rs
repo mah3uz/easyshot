@@ -436,6 +436,26 @@ fn edit_history_v1_keeps_the_steps_and_the_document_they_belong_to() {
 }
 
 #[test]
+fn an_edit_history_of_either_version_opens_and_the_second_keeps_sound_pieces() {
+    for (file, pieces) in [("v1.json", 0), ("v2.json", 1)] {
+        let value: serde_json::Value =
+            serde_json::from_str(&fixture("edit-history", file)).unwrap();
+        let version = value["version"].as_u64().unwrap() as u32;
+        let Migrated::Current(v) = migrate(FormatKind::EditHistory, version, value).unwrap() else {
+            panic!("{file} is not newer");
+        };
+        assert_eq!(v["version"], FormatKind::EditHistory.version());
+        let history: Envelope<EditHistory> = serde_json::from_value(v).unwrap();
+        let undo = &history.body.undo[0].document;
+        assert_eq!(undo.audio.pieces.len(), pieces);
+        undo.check().unwrap();
+        let written = serde_json::to_string(&history).unwrap();
+        let again: Envelope<EditHistory> = serde_json::from_str(&written).unwrap();
+        assert_eq!(again, history);
+    }
+}
+
+#[test]
 fn every_format_kind_has_a_v1_fixture_with_its_own_name() {
     for kind in FormatKind::ALL {
         let header: Header = match kind {

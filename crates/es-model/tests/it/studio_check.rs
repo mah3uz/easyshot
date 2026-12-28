@@ -7,14 +7,20 @@ fn ms(ms: i64) -> Ticks {
 }
 
 fn broken(edit: impl FnOnce(&mut EditDocument)) -> Vec<(String, Problem)> {
-    let mut doc = full();
+    broken_from(full(), edit)
+}
+
+pub fn broken_from(
+    mut doc: EditDocument,
+    edit: impl FnOnce(&mut EditDocument),
+) -> Vec<(String, Problem)> {
     assert_eq!(doc.check(), Ok(()));
     edit(&mut doc);
     let errors = doc.check().expect_err("the document is broken");
     errors.into_iter().map(|e| (e.path, e.problem)).collect()
 }
 
-fn one(path: &str, problem: Problem) -> Vec<(String, Problem)> {
+pub fn one(path: &str, problem: Problem) -> Vec<(String, Problem)> {
     vec![(path.into(), problem)]
 }
 

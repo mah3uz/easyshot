@@ -98,6 +98,8 @@ impl OpAnswer {
         answer.items::<TitleCard>(before, after)?;
         answer.items::<Scene>(before, after)?;
         answer.items::<Marker>(before, after)?;
+        answer.items::<SoundFile>(before, after)?;
+        answer.items::<SoundPiece>(before, after)?;
 
         fn look(doc: &EditDocument) -> VideoStyle {
             VideoStyle {
@@ -105,6 +107,13 @@ impl OpAnswer {
                 keys: KeysStyle::default(),
                 watermark: None,
                 ..doc.style.clone()
+            }
+        }
+        fn sound(doc: &EditDocument) -> Audio {
+            Audio {
+                files: Vec::new(),
+                pieces: Vec::new(),
+                ..doc.audio.clone()
             }
         }
         let (a, b) = (before, after);
@@ -116,7 +125,7 @@ impl OpAnswer {
         answer.setting("style.keys", &a.style.keys, &b.style.keys)?;
         answer.setting("style.watermark", &a.style.watermark, &b.style.watermark)?;
         answer.setting("camera", &a.camera, &b.camera)?;
-        answer.setting("audio", &a.audio, &b.audio)?;
+        answer.setting("audio", &sound(a), &sound(b))?;
         answer.setting("captions", &a.captions, &b.captions)?;
         answer.setting("cover_frame", &a.cover_frame, &b.cover_frame)?;
         answer.setting("export", &a.export, &b.export)?;

@@ -293,3 +293,18 @@ fn a_document_out_of_ids_refuses_a_new_clip_and_stays_valid() {
     );
     assert_eq!(cut(&mut doc, 20..60), Ok(None));
 }
+
+#[test]
+fn both_halves_of_a_divided_clip_keep_what_was_done_to_its_sound() {
+    let mut doc = empty(FrameRate::FPS_30);
+    add(&mut doc, 0, 0..10_000, 100);
+    let sounds = vec![ClipTrack {
+        mute: true,
+        ..ClipTrack::new(1)
+    }];
+    doc.clips[0].sounds.clone_from(&sounds);
+    split(&mut doc, 100).unwrap();
+    cut(&mut doc, 20..40).unwrap();
+    assert_eq!(doc.clips.len(), 3);
+    assert!(doc.clips.iter().all(|c| c.sounds == sounds));
+}

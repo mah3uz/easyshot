@@ -1,7 +1,8 @@
 use super::document::EditDocument;
-use super::ids::{IdCounter, ItemId, SourceId};
+use super::ids::{IdCounter, ItemId, SoundFileId, SourceId};
 use super::look::VideoStyle;
 use super::output::SoundTrack;
+use super::sound::SoundMedia;
 use super::time::Ticks;
 use super::timeline::{
     MIN_CLIP, MaskEffect, Offsets, SourceSpan, SourceTime, UnitRect, ZoomCue, ZoomFocus,
@@ -57,6 +58,23 @@ pub enum Problem {
         source_id: SourceId,
         audio_index: u32,
     },
+    #[error("{source_id} has no sound track {audio_index}")]
+    UnknownTrack {
+        source_id: SourceId,
+        audio_index: u32,
+    },
+    #[error("there is no sound file {0}")]
+    UnknownFile(SoundFileId),
+    #[error("{at} is outside {file}, which runs from 0 to {duration}")]
+    OutsideFile {
+        at: Ticks,
+        file: SoundFileId,
+        duration: Ticks,
+    },
+    #[error("the sound is {length} long; the shortest is {min}", min = MIN_CLIP)]
+    SoundTooShort { length: Ticks },
+    #[error("the fades are longer than the sound, which plays for {length}")]
+    FadesTooLong { length: Ticks },
 }
 
 impl EditDocument {
@@ -77,9 +95,13 @@ impl EditDocument {
         c.ids("title_cards", self.title_cards.iter().map(|x| x.id));
         c.ids("scenes", self.scenes.iter().map(|x| x.id));
         c.ids("markers", self.markers.iter().map(|x| x.id));
+        c.ids("audio.files", self.audio.files.iter().map(|x| x.id));
+        c.ids("audio.pieces", self.audio.pieces.iter().map(|x| x.id));
         c.timeline(self);
         c.look(self);
         c.sound(self);
+        c.clip_sounds(self);
+        c.pieces(self);
         if c.errors.is_empty() {
             Ok(())
         } else {
@@ -125,27 +147,33 @@ impl Checker {
         let Some(duration) = self.duration(path, span.source) else {
             return false;
         };
+        let source_id = span.source;
+        self.part(path, span.start, span.end, duration, |at| {
+            Problem::OutsideSource {
+                at,
+                source_id,
+                duration,
+            }
+        })
+    }
+
+    fn part(
+        &mut self,
+        path: &str,
+        start: Ticks,
+        end: Ticks,
+        duration: Ticks,
+        outside: impl Fn(Ticks) -> Problem,
+    ) -> bool {
         let before = self.errors.len();
-        for (field, at) in [("start", span.start), ("end", span.end)] {
+        for (field, at) in [("start", start), ("end", end)] {
             if !(Ticks::ZERO..=duration).contains(&at) {
-                self.fail(
-                    format!("{path}.{field}"),
-                    Problem::OutsideSource {
-                        at,
-                        source_id: span.source,
-                        duration,
-                    },
-                );
+                self.fail(format!("{path}.{field}"), outside(at));
             }
         }
-        if span.end <= span.start {
-            self.fail(
-                format!("{path}.end"),
-                Problem::EndNotAfterStart {
-                    start: span.start,
-                    end: span.end,
-                },
-            );
+        if end <= start {
+            let problem = Problem::EndNotAfterStart { start, end };
+            self.fail(format!("{path}.end"), problem);
         }
         self.errors.len() == before
     }
@@ -367,6 +395,96 @@ impl Checker {
         }
         let lufs = doc.audio.loudness.target_lufs;
         self.number("audio.loudness.target_lufs".into(), lufs, -24.0, -14.0);
+    }
+
+    fn clip_sounds(&mut self, doc: &EditDocument) {
+        for (i, clip) in doc.clips.iter().enumerate() {
+            let source_id = clip.span.source;
+            let mut seen = HashSet::new();
+            for (j, sound) in clip.sounds.iter().enumerate() {
+                let path = format!("clips[{i}].sounds[{j}]");
+                let audio_index = sound.audio_index;
+                if !seen.insert(audio_index) {
+                    let problem = Problem::DuplicateTrack {
+                        source_id,
+                        audio_index,
+                    };
+                    self.fail(format!("{path}.audio_index"), problem);
+                } else if self.durations.contains_key(&source_id) {
+                    self.track(&path, doc, source_id, audio_index);
+                }
+                let max = SoundTrack::MAX_VOLUME;
+                self.number(format!("{path}.volume"), sound.volume, 0.0, max);
+            }
+        }
+    }
+
+    fn track(&mut self, path: &str, doc: &EditDocument, source_id: SourceId, audio_index: u32) {
+        if doc.audio.track(source_id, audio_index).is_none() {
+            let problem = Problem::UnknownTrack {
+                source_id,
+                audio_index,
+            };
+            self.fail(format!("{path}.audio_index"), problem);
+        }
+    }
+
+    fn pieces(&mut self, doc: &EditDocument) {
+        for (i, file) in doc.audio.files.iter().enumerate() {
+            let path = format!("audio.files[{i}].duration");
+            self.time(path, file.duration, Ticks(1), Ticks::MAX);
+        }
+        for (i, piece) in doc.audio.pieces.iter().enumerate() {
+            let path = format!("audio.pieces[{i}]");
+            let (start, end) = (piece.start, piece.end);
+            let is_inside = match piece.media {
+                SoundMedia::Track {
+                    source,
+                    audio_index,
+                } => {
+                    let media = format!("{path}.media");
+                    self.duration(&media, source).is_some_and(|duration| {
+                        self.track(&media, doc, source, audio_index);
+                        self.part(&path, start, end, duration, |at| Problem::OutsideSource {
+                            at,
+                            source_id: source,
+                            duration,
+                        })
+                    })
+                }
+                SoundMedia::File { file } => match doc.audio.file(file).map(|f| f.duration) {
+                    Some(duration) => self.part(&path, start, end, duration, |at| {
+                        Problem::OutsideFile { at, file, duration }
+                    }),
+                    None => {
+                        self.fail(format!("{path}.media.file"), Problem::UnknownFile(file));
+                        false
+                    }
+                },
+            };
+            self.time(format!("{path}.at"), piece.at, Ticks::ZERO, Ticks::MAX);
+            let max = SoundTrack::MAX_VOLUME;
+            self.number(format!("{path}.volume"), piece.volume, 0.0, max);
+            let before = self.errors.len();
+            self.fades(&path, piece.fade_in, piece.fade_out);
+            let are_times = self.errors.len() == before;
+            if !is_inside {
+                continue;
+            }
+            let shorter = piece.shorter_length();
+            if shorter < MIN_CLIP {
+                self.fail(path.clone(), Problem::SoundTooShort { length: shorter });
+            }
+            let length = piece.length();
+            if are_times && piece.fade_in + piece.fade_out > length {
+                let last = if piece.fade_in > length {
+                    "fade_in"
+                } else {
+                    "fade_out"
+                };
+                self.fail(format!("{path}.{last}"), Problem::FadesTooLong { length });
+            }
+        }
     }
 }
 

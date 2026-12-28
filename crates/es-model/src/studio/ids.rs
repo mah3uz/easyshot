@@ -123,6 +123,8 @@ ids! {
     SceneId, "scene";
     MarkerId, "marker";
     WordId, "w";
+    SoundId, "sound";
+    SoundFileId, "file";
 }
 
 #[cfg(test)]
