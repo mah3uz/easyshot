@@ -40,6 +40,13 @@ pub(super) fn column(gap: Pixels) -> Div {
     div().flex().flex_col().gap(gap)
 }
 
+pub(super) fn title(name: String, t: &Tokens) -> AnyElement {
+    div()
+        .typeset(t.type_scale.title)
+        .child(name)
+        .into_any_element()
+}
+
 pub(super) fn heading(name: String, t: &Tokens) -> AnyElement {
     div()
         .mx(-t.metrics.inspector_padding)
@@ -52,15 +59,19 @@ pub(super) fn heading(name: String, t: &Tokens) -> AnyElement {
         .into_any_element()
 }
 
-pub(super) fn reason(why: impl Into<SharedString>, t: &Tokens) -> AnyElement {
-    let why = why.into();
+pub(super) fn note(text: impl Into<SharedString>, t: &Tokens) -> Div {
     div()
-        .id("inspector-reason")
-        .accessible(Role::Status, why.clone())
         .typeset(t.type_scale.footer)
         .line_height(LEADING)
         .text_color(t.text_secondary)
-        .child(why)
+        .child(text.into())
+}
+
+pub(super) fn reason(why: impl Into<SharedString>, t: &Tokens) -> AnyElement {
+    let why = why.into();
+    note(why.clone(), t)
+        .id("inspector-reason")
+        .accessible(Role::Status, why)
         .into_any_element()
 }
 

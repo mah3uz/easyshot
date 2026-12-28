@@ -445,6 +445,33 @@ studio-zoom-normal = Normal
 studio-zoom-fast = Fast
 studio-zoom-amount = Amount
 studio-zoom-apply-all = Apply to All
+studio-zoom-selected = { $zooms ->
+    [one] Selected Zoom
+   *[other] { $zooms } Selected Zooms
+}
+studio-zoom-selected-off = Zooms are hidden. Turn on “Show zooms” to change them.
+studio-zoom-mixed = Mixed, { $least } to { $most }
+studio-zoom-follow = Follow
+studio-zoom-smart = Smart
+studio-zoom-smart-help = Stays still while the pointer works in one area, and moves when it goes to another.
+studio-zoom-pointer = Pointer
+studio-zoom-pointer-help = Goes wherever the pointer goes.
+studio-zoom-place = A Place
+studio-zoom-place-help = Stays on one place. Drag the handle on the picture, or click the picture, to set it.
+studio-zoom-place-a11y = Place the zoom stays on
+studio-zoom-place-value = { $across }% across, { $down }% down
+studio-zoom-place-keys = The arrow keys move it
+studio-zoom-ease = Move in and out
+studio-zoom-spring = Smoothly
+studio-zoom-spring-help = Starts and stops gently
+studio-zoom-linear = Evenly
+studio-zoom-linear-help = At the same speed all the way
+studio-zoom-instant = At Once
+studio-zoom-instant-help = Without any movement
+studio-zoom-lock = Locked
+studio-zoom-some-locked = Locked, { $locked } of { $zooms }
+studio-zoom-lock-help = Zoom at Clicks keeps a locked zoom. Changing a zoom locks it.
+studio-zoom-every = Zooms in This Video
 
 ## Inspector: sound
 studio-no-sound = This video has no sound.
@@ -501,6 +528,9 @@ studio-step-hide-zooms = Hide Zooms
 studio-step-zoom-at-clicks = Zoom at Clicks
 studio-step-zoom-speed = Change Zoom Speed
 studio-step-zoom-amount = Change Zoom Amount
+studio-step-zoom-follow = Change What a Zoom Follows
+studio-step-zoom-ease = Change How a Zoom Moves
+studio-step-zoom-place = Move Zoom Place
 studio-step-no-zooms = Remove All Zooms
 studio-step-sound-on = Turn Sound On
 studio-step-sound-off = Turn Sound Off

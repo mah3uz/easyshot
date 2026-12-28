@@ -9,7 +9,7 @@ use crate::strings::fl;
 use crate::window::{Canvas, CanvasEvent};
 use crate::{Changes, StudioEvent, StudioSession};
 use es_engine::player::{Output, Player, PlayerError, Records, Seek, Shown, State};
-use es_model::studio::{EditDocument, FrameRate, Ticks};
+use es_model::studio::{EditDocument, FrameRate, Ticks, VideoFit};
 use es_studio::TimeMap;
 use futures::FutureExt;
 use futures::future::Shared;
@@ -63,6 +63,8 @@ pub struct Playback {
     short_side: u32,
     resizing: Option<Task<()>>,
     records: Option<Arc<Records>>,
+    whole: bool,
+    given: Option<Arc<EditDocument>>,
     reading: Option<Task<()>>,
     copied: Option<Arc<Shown>>,
     copying: Option<Task<()>>,
@@ -115,6 +117,8 @@ impl Playback {
             short_side: 0,
             resizing: None,
             records: None,
+            whole: false,
+            given: None,
             reading: None,
             copied: None,
             copying: None,
@@ -221,8 +225,29 @@ impl Playback {
         if let Some(player) = &self.player {
             // The player tells its own later, and a seek past the old end must not wait for it.
             self.state.length = TimeMap::new(&document).frames();
-            player.set_document(document, records);
+            let shown = if self.whole {
+                let mut whole = EditDocument::clone(&document);
+                whole.zoom.enabled = false;
+                whole.style.fit = VideoFit::Fit;
+                Arc::new(whole)
+            } else {
+                document
+            };
+            self.given = Some(shown.clone());
+            player.set_document(shown, records);
+            cx.notify();
         }
+    }
+
+    pub(crate) fn show_whole(&mut self, whole: bool, cx: &mut Context<Self>) {
+        if self.whole != whole {
+            self.whole = whole;
+            self.show_document(cx);
+        }
+    }
+
+    pub(crate) fn in_the_player(&self) -> Option<(Arc<EditDocument>, Arc<Records>)> {
+        Some((self.given.clone()?, self.records.clone()?))
     }
 
     fn resized(&mut self, room: Size<DevicePixels>, cx: &mut Context<Self>) {

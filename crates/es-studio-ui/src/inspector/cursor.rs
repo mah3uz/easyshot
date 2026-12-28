@@ -62,7 +62,7 @@ impl Inspector {
             SwatchPick::Custom(colour) => {
                 let c = gpui::Rgba::from(colour);
                 let op = ring(Rgba::new(c.r, c.g, c.b, 1.));
-                self.keep_changing(What::Ring, step, op.into(), cx);
+                self.keep_changing(What::Ring, step, [op.into()], cx);
             }
         }
     }

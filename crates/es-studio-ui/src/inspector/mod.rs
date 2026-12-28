@@ -4,6 +4,7 @@ mod cursor;
 mod files;
 mod knobs;
 mod looks;
+mod picked;
 mod rows;
 mod thumbs;
 mod watermark;
@@ -37,6 +38,7 @@ use gpui::{
 };
 use gpui_component::Icon;
 use looks::Looks;
+use picked::Picked;
 use std::array::from_fn;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -84,6 +86,7 @@ impl Tab {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum What {
     Knob(Knob),
+    Picked,
     Volume(Sound),
     Offset(Sound),
     Fill,
@@ -93,7 +96,7 @@ enum What {
 impl What {
     fn change(self, value: f64) -> Option<(String, Op)> {
         match self {
-            What::Knob(Knob::ZoomAmount) | What::Fill | What::Ring => None,
+            What::Knob(Knob::ZoomAmount) | What::Picked | What::Fill | What::Ring => None,
             What::Knob(knob) => Some((knob.step(), knob.op(value))),
             What::Volume(sound) => Some(sound.volume(value)),
             What::Offset(sound) => sound.offset(value),
@@ -121,6 +124,7 @@ pub struct Inspector {
     sliders: [Entity<InspectorSlider>; Knob::ALL.len()],
     faders: Vec<Fader>,
     zooms: Zooms,
+    picked: Picked,
     run: Option<Run>,
     fills: Fills,
     looks: Looks,
@@ -169,6 +173,7 @@ impl Inspector {
                 StudioEvent::DocumentChanged(changes) if changes.intersects(SHOWN) => {
                     this.follow(*changes, window, cx);
                 }
+                StudioEvent::SelectionChanged => this.selection_changed(window, cx),
                 StudioEvent::StateChanged => this.follow(Changes::empty(), window, cx),
                 _ => {}
             },
@@ -195,6 +200,7 @@ impl Inspector {
             sliders,
             faders: Vec::new(),
             zooms: Zooms::default(),
+            picked: Picked::new(window, cx),
             run: None,
             fills,
             thumbs: Thumbs::default(),
@@ -216,9 +222,13 @@ impl Inspector {
             self.tab = tab;
             self.looks.stop_naming();
             self.row_in_view = None;
-            self.scroll.set_offset(point(px(0.), px(0.)));
+            self.scroll_to_top();
             cx.notify();
         }
+    }
+
+    fn scroll_to_top(&self) {
+        self.scroll.set_offset(point(px(0.), px(0.)));
     }
 
     pub fn scroll(&self) -> &ScrollHandle {
@@ -308,6 +318,7 @@ impl Inspector {
         if changes.contains(Changes::CLIPS) {
             self.clips_changed();
         }
+        self.follow_picked(&document, window, cx);
         self.follow_sounds(&document, window, cx);
         self.follow_fill(&document.style.background);
     }
@@ -318,10 +329,7 @@ impl Inspector {
                 self.end_run(cx);
                 self.playback.update(cx, |p, _| p.hold_sound());
             }
-            SliderEvent::Changed(value) => match what.change(value) {
-                Some((step, op)) => self.keep_changing(what, step, op, cx),
-                None => cx.notify(),
-            },
+            SliderEvent::Changed(value) => self.slid_to(what, value, cx),
             SliderEvent::DragEnded => {
                 self.finish_run();
                 self.playback.update(cx, |p, cx| p.release_sound(cx));
@@ -330,12 +338,20 @@ impl Inspector {
                 if let Some(run) = &mut self.run {
                     run.is_over = false;
                 }
-                match what.change(value) {
-                    Some((step, op)) => self.keep_changing(what, step, op, cx),
-                    None => cx.notify(),
-                }
+                self.slid_to(what, value, cx);
                 self.finish_run();
             }
+        }
+    }
+
+    fn slid_to(&mut self, what: What, value: f64, cx: &mut Context<Self>) {
+        if what == What::Picked {
+            let (step, ops) = self.picked.change(value);
+            self.keep_changing(what, step, ops, cx);
+        } else if let Some((step, op)) = what.change(value) {
+            self.keep_changing(what, step, [op], cx);
+        } else {
+            cx.notify();
         }
     }
 
@@ -352,10 +368,16 @@ impl Inspector {
         }
     }
 
-    fn keep_changing(&mut self, what: What, step: String, op: Op, cx: &mut Context<Self>) {
+    fn keep_changing(
+        &mut self,
+        what: What,
+        step: String,
+        ops: impl IntoIterator<Item = Op>,
+        cx: &mut Context<Self>,
+    ) {
         let batch = Batch {
             label: Some(step),
-            ..Batch::new([op])
+            ..Batch::new(ops)
         };
         let run = self.run.take();
         let changed = self.session.update(cx, |session, cx| {

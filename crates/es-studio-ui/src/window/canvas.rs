@@ -2,8 +2,9 @@ use crate::playback::place;
 use crate::strings::fl;
 use es_ui::a11y::{Accessible, Role};
 use gpui::{
-    Context, Corners, DevicePixels, EventEmitter, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Render, RenderImage, Size, Styled, Window, canvas, div, px, size,
+    Bounds, Context, Corners, DevicePixels, EventEmitter, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Point, Render, RenderImage, Size, Styled, Window, canvas, div, point,
+    px, size,
 };
 use std::sync::Arc;
 
@@ -19,6 +20,8 @@ pub enum CanvasEvent {
 pub struct Canvas {
     picture: Option<Arc<RenderImage>>,
     room: Size<DevicePixels>,
+    corner: Point<Pixels>,
+    place: Option<Bounds<Pixels>>,
 }
 
 impl EventEmitter<CanvasEvent> for Canvas {}
@@ -42,7 +45,30 @@ impl Canvas {
         cx.notify();
     }
 
-    fn measured(&mut self, room: Size<DevicePixels>, cx: &mut Context<Self>) {
+    pub fn place(&self) -> Option<Bounds<Pixels>> {
+        self.place
+    }
+
+    pub(super) fn corner(&self) -> Point<Pixels> {
+        self.corner
+    }
+
+    fn measured(
+        &mut self,
+        stage: Bounds<Pixels>,
+        room: Size<DevicePixels>,
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) {
+        self.corner = stage.origin - point(INSET, INSET);
+        let picture = self.picture.as_ref().map(|picture| picture.size(0));
+        let place = picture.map(|picture| place(stage, scale, picture));
+        if self.place != place {
+            self.place = place;
+            // A frame that is being drawn takes no notice of it.
+            let this = cx.entity();
+            cx.defer(move |cx| this.update(cx, |_, cx| cx.notify()));
+        }
         if self.room != room {
             self.room = room;
             cx.emit(CanvasEvent::Resized(room));
@@ -60,7 +86,9 @@ impl Render for Canvas {
                 let across = pixels(bounds.right()) - pixels(bounds.left());
                 let down = pixels(bounds.bottom()) - pixels(bounds.top());
                 let room = size(DevicePixels(across), DevicePixels(down));
-                let _ = this.update(cx, |this, cx| this.measured(room, cx));
+                let _ = this.update(cx, |this, cx| {
+                    this.measured(bounds, room, window.scale_factor(), cx);
+                });
             },
             move |bounds, (), window, _| {
                 let Some(picture) = picture else {

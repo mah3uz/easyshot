@@ -1,6 +1,7 @@
 mod canvas;
 mod close;
 mod panes;
+mod pin;
 mod states;
 mod toolbar;
 mod transport;
@@ -8,6 +9,7 @@ mod transport;
 pub use canvas::{Canvas, CanvasEvent};
 pub use close::Answer;
 pub use panes::Place;
+pub use pin::Pin;
 pub use states::Fix;
 pub use toolbar::Toolbar;
 pub use transport::{Transport, clock};
@@ -43,6 +45,7 @@ pub struct StudioWindow {
     session: Entity<StudioSession>,
     playback: Entity<Playback>,
     canvas: Entity<Canvas>,
+    pin: Entity<Pin>,
     toolbar: Entity<Toolbar>,
     transport: Entity<Transport>,
     timeline_view: Entity<Timeline>,
@@ -82,6 +85,10 @@ impl StudioWindow {
         let session = cx.new(|cx| StudioSession::open(dir, paths.clone(), cx));
         let canvas = cx.new(|_| Canvas::default());
         let playback = cx.new(|cx| Playback::new(session.clone(), canvas.clone(), output, cx));
+        let pin = cx.new(|cx| {
+            let (session, playback) = (session.clone(), playback.clone());
+            Pin::new(session, playback, canvas.clone(), window, cx)
+        });
         let this = cx.weak_entity();
         let timeline = cx.new(|cx| Timeline::new(session.clone(), playback.clone(), cx));
         let inspector = cx.new(|cx| {
@@ -140,6 +147,7 @@ impl StudioWindow {
             session,
             playback,
             canvas,
+            pin,
             toolbar,
             transport,
             timeline_view: timeline.clone(),
@@ -174,6 +182,10 @@ impl StudioWindow {
 
     pub fn canvas(&self) -> &Entity<Canvas> {
         &self.canvas
+    }
+
+    pub fn pin(&self) -> &Entity<Pin> {
+        &self.pin
     }
 
     pub fn transport(&self) -> &Entity<Transport> {
@@ -231,6 +243,7 @@ impl StudioWindow {
             Command::StepBack if self.export.read(cx).is_open() => {
                 self.export.update(cx, |e, cx| e.close(cx));
             }
+            Command::StepBack if self.pin.update(cx, |pin, cx| pin.step_back(cx)) => {}
             Command::StepBack => timeline.update(cx, |t, cx| t.step_back(window, cx)),
             Command::Split => timeline.update(cx, |t, cx| t.split_here(cx)),
             Command::ToggleSplitTool => timeline.update(cx, |t, cx| t.toggle_split_tool(cx)),
@@ -281,6 +294,7 @@ impl Render for StudioWindow {
                 d.child(DotGridBackground::new().size_full())
             })
             .child(self.canvas.clone())
+            .child(self.pin.clone())
             .children(message)
             .child(self.sources.clone());
         let stage = div()

@@ -1,11 +1,14 @@
 #![allow(clippy::unwrap_used)]
 
+mod canvas_pin;
 mod export;
 mod export_looks;
 mod frame;
 mod inspector;
 mod inspector_audio;
 mod inspector_looks;
+mod inspector_picked;
+mod inspector_picked_looks;
 mod inspector_saved;
 mod inspector_saved_looks;
 mod inspector_sound_looks;

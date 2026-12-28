@@ -220,7 +220,7 @@ impl Inspector {
             background: Some(BackgroundStyle::Solid(BackgroundColor::custom(r, g, b))),
             ..StyleSet::default()
         };
-        self.keep_changing(What::Fill, fl!("studio-step-background"), op.into(), cx);
+        self.keep_changing(What::Fill, fl!("studio-step-background"), [op.into()], cx);
     }
 
     fn pick_built_in(&mut self, index: usize, cx: &mut Context<Self>) {

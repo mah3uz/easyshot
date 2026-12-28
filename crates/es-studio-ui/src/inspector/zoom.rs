@@ -280,11 +280,12 @@ impl Inspector {
             .label(fl!("studio-step-no-zooms"))
             .disabled(!(can_edit && has_zooms))
             .on_click(cx.listener(|this, _, _, cx| this.remove_zooms(cx)));
-        let mut rows = vec![
+        let mut rows = self.picked_rows(doc, t, cx);
+        rows.extend([
             show.into_any_element(),
             self.found_row(doc, t, cx),
             heading(fl!("studio-clicks"), t),
-        ];
+        ]);
         rows.extend(why.map(|why| reason(why, t)));
         rows.extend([
             self.strength_row(can_change && has_clicks, t, cx),

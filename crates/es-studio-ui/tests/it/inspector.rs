@@ -42,6 +42,7 @@ pub fn last_step(studio: &mut Studio) -> Option<String> {
 
 pub fn undo_steps(studio: &mut Studio) -> usize {
     studio.session(|s, cx| {
+        let selected = s.selection().clone();
         let mut steps = 0;
         while s.undo(cx).is_some() {
             steps += 1;
@@ -49,6 +50,7 @@ pub fn undo_steps(studio: &mut Studio) -> usize {
         for _ in 0..steps {
             s.redo(cx);
         }
+        s.select(selected, cx);
         steps
     })
 }
