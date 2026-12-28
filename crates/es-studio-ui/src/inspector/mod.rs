@@ -6,6 +6,7 @@ mod knobs;
 mod looks;
 mod picked;
 mod rows;
+mod tabs;
 mod thumbs;
 mod watermark;
 mod zoom;
@@ -14,11 +15,13 @@ pub use background::Library;
 pub use files::{Chooser, Wanted};
 pub use knobs::Knob;
 pub use picked::PickedKnob;
+pub use tabs::Tab;
 
 use crate::keys::CHOICE;
 use crate::playback::Playback;
 use crate::strings::fl;
-use crate::{Changes, State, StudioEvent, StudioSession};
+use crate::timeline::Timeline;
+use crate::{Changes, EditError, State, StudioEvent, StudioSession};
 use audio::{Fader, Sound};
 use background::Fills;
 use es_model::PointerLevel;
@@ -27,17 +30,13 @@ use es_store::Paths;
 use es_studio::ops::{Batch, Op};
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::{InspectorSlider, SliderEvent, ValueFormat};
-use es_ui::icons::IconName;
 use es_ui::theme::tokens;
-use es_ui::tokens::{Tokens, Typeset};
 use files::ask_for_a_file;
 use gpui::{
     AnyElement, App, AppContext, Context, DispatchPhase, Entity, FocusHandle, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, Render, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, point,
-    prelude::FluentBuilder, px,
+    IntoElement, MouseDownEvent, ParentElement, Render, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, point, px,
 };
-use gpui_component::Icon;
 use looks::Looks;
 use picked::Picked;
 use std::array::from_fn;
@@ -47,43 +46,12 @@ use std::sync::Arc;
 use thumbs::Thumbs;
 use zoom::Zooms;
 
-const TABS_HEIGHT: Pixels = px(54.);
 const SHOWN: Changes = Changes::STYLE
     .union(Changes::ZOOM)
     .union(Changes::AUDIO)
     .union(Changes::SOURCES)
     .union(Changes::CAMERA)
     .union(Changes::CLIPS);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tab {
-    Background,
-    Cursor,
-    Zoom,
-    Audio,
-}
-
-impl Tab {
-    pub const ALL: [Tab; 4] = [Tab::Background, Tab::Cursor, Tab::Zoom, Tab::Audio];
-
-    fn label(self) -> String {
-        match self {
-            Tab::Background => fl!("studio-tab-background"),
-            Tab::Cursor => fl!("studio-tab-cursor"),
-            Tab::Zoom => fl!("studio-tab-zoom"),
-            Tab::Audio => fl!("studio-tab-audio"),
-        }
-    }
-
-    fn icon(self) -> IconName {
-        match self {
-            Tab::Background => IconName::Image,
-            Tab::Cursor => IconName::MousePointer2,
-            Tab::Zoom => IconName::ZoomIn,
-            Tab::Audio => IconName::AudioLines,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum What {
@@ -117,8 +85,10 @@ struct Run {
 pub struct Inspector {
     session: Entity<StudioSession>,
     playback: Entity<Playback>,
+    timeline: Entity<Timeline>,
     paths: Paths,
     tab: Tab,
+    tab_before: Tab,
     tabs: [FocusHandle; Tab::ALL.len()],
     rows: Vec<FocusHandle>,
     row_in_view: Option<usize>,
@@ -156,6 +126,7 @@ impl Inspector {
     pub(crate) fn new(
         session: Entity<StudioSession>,
         playback: Entity<Playback>,
+        timeline: Entity<Timeline>,
         paths: Paths,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -192,8 +163,10 @@ impl Inspector {
             looks: Looks::new(&paths, cx),
             session,
             playback,
+            timeline,
             paths,
             tab: Tab::Background,
+            tab_before: Tab::Background,
             tabs: from_fn(|_| cx.focus_handle().tab_stop(true)),
             rows: Vec::new(),
             row_in_view: None,
@@ -226,24 +199,14 @@ impl Inspector {
         let slider = cx.new(|cx| {
             InspectorSlider::new(label, default, range, format, window, cx).with_default(default)
         });
-        let slid = cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
-            this.slid(what, event, cx);
-        });
+        let slid = cx.subscribe_in(
+            &slider,
+            window,
+            move |this, _, event: &SliderEvent, window, cx| {
+                this.slid(what, event, window, cx);
+            },
+        );
         (slider, slid)
-    }
-
-    pub fn tab(&self) -> Tab {
-        self.tab
-    }
-
-    pub fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        if self.tab != tab {
-            self.tab = tab;
-            self.looks.stop_naming();
-            self.row_in_view = None;
-            self.scroll_to_top();
-            cx.notify();
-        }
     }
 
     fn scroll_to_top(&self) {
@@ -276,7 +239,7 @@ impl Inspector {
             return Some(why.message());
         }
         match self.tab {
-            Tab::Background | Tab::Audio => None,
+            Tab::Background | Tab::Audio | Tab::Clip => None,
             Tab::Cursor if session.cursor_in_video() => Some(fl!("studio-cursor-in-video").into()),
             Tab::Cursor if session.pointer() == PointerLevel::None => {
                 Some(fl!("studio-no-pointer").into())
@@ -336,13 +299,19 @@ impl Inspector {
         self.follow_fill(&document.style.background);
     }
 
-    fn slid(&mut self, what: What, event: &SliderEvent, cx: &mut Context<Self>) {
+    fn slid(
+        &mut self,
+        what: What,
+        event: &SliderEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match *event {
             SliderEvent::DragStarted => {
                 self.end_run(cx);
                 self.playback.update(cx, |p, _| p.hold_sound());
             }
-            SliderEvent::Changed(value) => self.slid_to(what, value, cx),
+            SliderEvent::Changed(value) => self.slid_to(what, value, window, cx),
             SliderEvent::DragEnded => {
                 self.finish_run();
                 self.playback.update(cx, |p, cx| p.release_sound(cx));
@@ -351,14 +320,16 @@ impl Inspector {
                 if let Some(run) = &mut self.run {
                     run.is_over = false;
                 }
-                self.slid_to(what, value, cx);
+                self.slid_to(what, value, window, cx);
                 self.finish_run();
             }
         }
     }
 
-    fn slid_to(&mut self, what: What, value: f64, cx: &mut Context<Self>) {
-        if let What::Picked(knob) = what {
+    fn slid_to(&mut self, what: What, value: f64, window: &mut Window, cx: &mut Context<Self>) {
+        if what == What::Picked(PickedKnob::ClipSpeed) {
+            self.slide_speed(value, window, cx);
+        } else if let What::Picked(knob) = what {
             self.slide_picked(knob, value, cx);
         } else if let Some((step, op)) = what.change(value) {
             self.keep_changing(what, step, [op], cx);
@@ -393,25 +364,33 @@ impl Inspector {
         ops: impl IntoIterator<Item = Op>,
         cx: &mut Context<Self>,
     ) {
+        if let Err(error) = self.try_changing(what, step, ops, cx) {
+            tracing::warn!(%error, ?what, "the look was not changed");
+        }
+    }
+
+    fn try_changing(
+        &mut self,
+        what: What,
+        step: String,
+        ops: impl IntoIterator<Item = Op>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), EditError> {
         let batch = Batch {
             label: Some(step),
             ..Batch::new(ops)
         };
-        let goes_on = self.goes_on(what, cx);
-        self.run = None;
-        let changed = self.session.update(cx, |session, cx| {
-            if !goes_on {
-                session.end_drag();
-            }
-            session.drag(&batch, cx).map(|answer| answer.rev)
-        });
-        match changed {
-            Ok(rev) => {
-                let is_over = false;
-                self.run = Some(Run { what, rev, is_over });
-            }
-            Err(error) => tracing::warn!(%error, ?what, "the look was not changed"),
+        if !self.goes_on(what, cx) {
+            self.run = None;
+            self.session.update(cx, |session, _| session.end_drag());
         }
+        let answer = self.session.update(cx, |s, cx| s.drag(&batch, cx))?;
+        self.run = Some(Run {
+            what,
+            rev: answer.rev,
+            is_over: false,
+        });
+        Ok(())
     }
 
     fn change(&mut self, step: String, op: impl Into<Op>, cx: &mut Context<Self>) {
@@ -433,63 +412,6 @@ impl Inspector {
         if let Err(error) = changed {
             tracing::warn!(%error, "the look was not changed");
         }
-    }
-
-    fn tab_row(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let tabs = Tab::ALL.into_iter().enumerate().map(|(i, tab)| {
-            let is_open = tab == self.tab;
-            let (accent, hover) = (t.accent, t.hover_fill);
-            let colour = if is_open { t.text } else { t.text_secondary };
-            div()
-                .id(i)
-                .accessible(Role::Tab, tab.label())
-                .aria_selected(is_open)
-                .track_focus(&self.tabs[i])
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(3.))
-                .px(px(5.))
-                .py(px(5.))
-                .rounded(t.metrics.button_radius)
-                .border(t.metrics.focus_ring)
-                .border_color(accent.opacity(0.))
-                .typeset(t.type_scale.segmented)
-                .text_color(colour)
-                .when(!is_open, |d| d.hover(move |s| s.bg(hover)))
-                .focus_visible(move |s| s.border_color(accent.opacity(0.72)))
-                .child(Icon::new(tab.icon()).size(px(16.)).text_color(if is_open {
-                    accent
-                } else {
-                    colour
-                }))
-                .child(tab.label())
-                .on_click(cx.listener(move |this, _, _, cx| this.show(tab, cx)))
-        });
-        div()
-            .id("inspector-tabs")
-            .accessible(Role::TabList, fl!("studio-tabs-a11y"))
-            .key_context(CHOICE)
-            .flex()
-            .flex_none()
-            .items_center()
-            .h(TABS_HEIGHT)
-            .px(px(6.))
-            .border_b(t.metrics.hairline)
-            .border_color(t.border)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                let at = this.tab as usize;
-                let next = match event.keystroke.key.as_str() {
-                    "left" => at.saturating_sub(1),
-                    "right" => (at + 1).min(Tab::ALL.len() - 1),
-                    _ => return,
-                };
-                cx.stop_propagation();
-                this.show(Tab::ALL[next], cx);
-                window.focus(&this.tabs[next], cx);
-            }))
-            .children(tabs)
     }
 
     fn keep_focus_in_view(&mut self, window: &Window, cx: &App) {
@@ -520,6 +442,7 @@ impl Render for Inspector {
                 Tab::Cursor => self.cursor_rows(style, &t, cx),
                 Tab::Zoom => self.zoom_rows(&document, &t, cx),
                 Tab::Audio => self.audio_rows(&document, &t, cx),
+                Tab::Clip => self.picked_clip_rows(&document, &t, cx),
             };
             why.into_iter().chain(rows).collect()
         });

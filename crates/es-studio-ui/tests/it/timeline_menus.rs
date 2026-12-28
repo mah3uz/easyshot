@@ -113,6 +113,7 @@ fn every_menu_has_its_rows_in_the_same_order() {
     let of_a_clip = [
         "Go To",
         "Split Here",
+        "Mute",
         "Duplicate",
         "Speed",
         "Mute When Sped Up",
@@ -460,7 +461,10 @@ fn settings_in_a_menu_open_the_panel_on_what_it_is_about() {
     let at = on_zoom(&mut studio, 90);
     settings(&mut studio, at, Tab::Zoom);
     let at = on_clip(&mut studio, 30);
+    settings(&mut studio, at, Tab::Clip);
+    let at = on_track(&mut studio, "Video");
     settings(&mut studio, at, Tab::Background);
+    assert!(selected(&mut studio).is_empty(), "what holds for all clips");
     let at = on_track(&mut studio, "Zoom");
     settings(&mut studio, at, Tab::Zoom);
     assert!(selected(&mut studio).is_empty(), "those of all zooms");

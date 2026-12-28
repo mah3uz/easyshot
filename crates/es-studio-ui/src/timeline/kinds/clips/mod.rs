@@ -1,10 +1,12 @@
 mod arrange;
+mod edits;
 mod lane;
 mod look;
 mod menu;
 mod trim;
 
-pub use arrange::{Moving, landing};
+pub use arrange::{Moving, clip_of, landing};
+pub(crate) use edits::{Counts, chosen, speed_ops};
 pub use look::{marks, speed_label};
 pub use trim::Trimming;
 
@@ -17,7 +19,6 @@ use crate::timeline::menu::{Asked, Choices};
 use crate::timeline::piece::Piece;
 use crate::timeline::piece::look::Lane;
 use crate::timeline::rows::Row;
-use arrange::clip_of;
 use es_model::studio::EditDocument;
 use es_studio::ops::{DeleteClip, Op};
 use es_ui::components::MenuEntry;

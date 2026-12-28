@@ -10,7 +10,7 @@ use es_ui::components::MenuEntry;
 use es_ui::icons::IconName;
 use gpui::Context;
 
-fn mute_row(is_muted: bool, sounds: usize) -> MenuEntry {
+pub fn mute_row(is_muted: bool, sounds: usize) -> MenuEntry {
     let icon = if is_muted {
         IconName::Volume2
     } else {

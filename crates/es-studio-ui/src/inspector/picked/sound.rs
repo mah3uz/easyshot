@@ -1,7 +1,7 @@
-use super::PickedKnob;
+use super::{PickedKnob, buttons, header, mute_name, times};
 use crate::Item;
 use crate::inspector::Inspector;
-use crate::inspector::rows::{choice_row, column, heading, note, reason, title};
+use crate::inspector::rows::{choice_row, column, heading, reason};
 use crate::strings::fl;
 use crate::timeline::kinds::{Parts, sounds};
 use crate::timeline::{Incoming, Sound};
@@ -9,13 +9,10 @@ use crate::window::clock;
 use es_model::studio::{Ducking, EditDocument, Repeat, SoundMedia, Speed, Ticks};
 use es_studio::TimeMap;
 use es_studio::ops::{ClipSoundSet, DuckingChange, Op, SoundSet};
-use es_ui::components::{ButtonKind, EditorButton, Segment, Segmented, Tip};
+use es_ui::components::{ButtonKind, EditorButton, Segment, Segmented};
 use es_ui::icons::IconName;
 use es_ui::tokens::Tokens;
-use gpui::{
-    AnyElement, Context, EventEmitter, InteractiveElement, IntoElement, ParentElement, Styled, div,
-    px,
-};
+use gpui::{AnyElement, Context, EventEmitter, IntoElement, ParentElement};
 
 impl EventEmitter<Incoming> for Inspector {}
 
@@ -36,9 +33,9 @@ pub(super) fn read(knob: PickedKnob, sound: &Sound) -> f64 {
     match knob {
         PickedKnob::FadeIn => sound.fade_in.to_seconds(),
         PickedKnob::FadeOut => sound.fade_out.to_seconds(),
-        PickedKnob::SoundSpeed => f64::from(sound.speed.percent()) / 100.,
+        PickedKnob::SoundSpeed => times(sound.speed),
         PickedKnob::HowMuchQuieter => taken(&sound.ducking.unwrap_or_default()),
-        PickedKnob::SoundVolume | PickedKnob::ZoomAmount => sound.volume,
+        PickedKnob::SoundVolume | PickedKnob::ZoomAmount | PickedKnob::ClipSpeed => sound.volume,
     }
 }
 
@@ -62,7 +59,9 @@ pub(super) fn set(knob: PickedKnob, sound: &Sound, value: f64) -> Vec<Op> {
                 ..DuckingChange::default()
             }));
         }
-        PickedKnob::SoundVolume | PickedKnob::ZoomAmount => set.volume = Some(value),
+        PickedKnob::SoundVolume | PickedKnob::ZoomAmount | PickedKnob::ClipSpeed => {
+            set.volume = Some(value)
+        }
     };
     match (knob, sound.item) {
         (PickedKnob::SoundVolume, Item::TiedSound(clip, audio_index)) => {
@@ -88,15 +87,7 @@ impl Inspector {
     fn mute_row(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let sounds = &self.picked.sounds;
         let muted = sounds.iter().filter(|s| s.is_muted).count();
-        let name = if (1..sounds.len()).contains(&muted) {
-            fl!(
-                "studio-sound-some-muted",
-                muted = muted,
-                sounds = sounds.len()
-            )
-        } else {
-            fl!("studio-sound-mute")
-        };
+        let name = mute_name(muted, sounds.len());
         let is_on = muted == sounds.len();
         let can_edit = self.can_edit(cx);
         let turn = |this: &mut Self, on, cx: &mut Context<Self>| this.mute_picked(on, cx);
@@ -184,16 +175,10 @@ impl Inspector {
         };
         let file = file.map(|file| {
             let name = file.path.file_name().unwrap_or_default().to_string_lossy();
-            note(name.into_owned(), t)
-                .id("picked-file")
-                .truncate()
-                .tip(file.path.display().to_string())
+            (name.into_owned(), file.path.as_path())
         });
         let mut rows = vec![
-            column(px(2.))
-                .child(title(fl!("studio-sound-selected", sounds = count), t))
-                .children(file)
-                .into_any_element(),
+            header(fl!("studio-sound-selected", sounds = count), file, t),
             slider(PickedKnob::SoundVolume),
             self.mute_row(t, cx),
             column(t.metrics.row_spacing)
@@ -223,13 +208,7 @@ impl Inspector {
         let remove = fl!("studio-step-sound-remove", sounds = count);
         let remove = self.picked_remove(remove, |item| sounds::Sounds.removal(item), cx);
         rows.extend([
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(px(8.))
-                .children(replace)
-                .child(remove)
-                .into_any_element(),
+            buttons(replace, remove),
             heading(fl!("studio-sound-every"), t),
         ]);
         rows

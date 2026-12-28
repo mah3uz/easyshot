@@ -408,6 +408,7 @@ studio-tab-background = Background
 studio-tab-cursor = Cursor
 studio-tab-zoom = Zoom
 studio-tab-audio = Audio
+studio-tab-clip = Clip
 studio-look-padding = Padding
 studio-look-corners = Corners
 studio-look-shadow = Shadow
@@ -542,6 +543,15 @@ studio-zoom-lock = Locked
 studio-zoom-some-locked = Locked, { $locked } of { $zooms }
 studio-zoom-lock-help = Zoom at Clicks keeps a locked zoom. Changing a zoom locks it.
 studio-zoom-every = Zooms in This Video
+
+## Inspector: a selected clip
+studio-clip-selected = { $clips ->
+    [one] Selected Clip
+   *[other] { $clips } Selected Clips
+}
+studio-clip-mute-when-sped = Mute when sped up
+studio-clip-hide-cursor = Hide cursor
+studio-clip-some = { $name }, { $on } of { $clips }
 
 ## Inspector: sound
 studio-sound-selected = { $sounds ->

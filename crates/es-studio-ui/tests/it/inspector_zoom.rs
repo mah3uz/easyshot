@@ -73,12 +73,13 @@ pub fn first_control(studio: &mut Studio, tab: Tab) {
     for _ in 0..5 {
         studio.key("shift-tab");
     }
-    let along = Tab::ALL.iter().position(|t| *t == tab).unwrap();
+    let tabs = studio.inspector(|i, _, cx| i.tabs_shown(cx));
+    let along = tabs.iter().position(|t| *t == tab).unwrap();
     for _ in 0..along {
         studio.key("right");
     }
     assert_eq!(studio.inspector(|i, _, _| i.tab()), tab);
-    for _ in along..Tab::ALL.len() {
+    for _ in along..tabs.len() {
         studio.key("tab");
     }
 }

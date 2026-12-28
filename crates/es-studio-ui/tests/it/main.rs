@@ -8,6 +8,8 @@ mod inspector;
 mod inspector_audio;
 mod inspector_looks;
 mod inspector_picked;
+mod inspector_picked_clips;
+mod inspector_picked_clips_looks;
 mod inspector_picked_looks;
 mod inspector_picked_sounds;
 mod inspector_saved;

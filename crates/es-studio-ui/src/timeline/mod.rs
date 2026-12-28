@@ -17,6 +17,7 @@ mod scale;
 mod slide;
 mod tracks;
 
+pub(crate) use edit::Seen;
 pub use edit::Tool;
 pub(crate) use incoming::look_like_sounds;
 pub use incoming::{Found, Incoming, Spot};
@@ -51,7 +52,7 @@ use playhead::Playhead;
 pub(crate) use rows::{Kind, rows};
 use rows::{RULER, Row, TICKS};
 use scale::Scale;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub struct SettingsWanted {
     pub(crate) kind: PieceKind,
@@ -89,6 +90,7 @@ pub struct Timeline {
     nudged: Option<Nudged>,
     zooms: Vec<Zoomed>,
     sounds: Vec<Sound>,
+    silenced: HashMap<ClipId, Vec<u32>>,
     all_rows: Vec<Row>,
     clips_top: f64,
     points: Points,
@@ -148,6 +150,7 @@ impl Timeline {
             nudged: None,
             zooms: Vec::new(),
             sounds: Vec::new(),
+            silenced: HashMap::new(),
             all_rows: Vec::new(),
             clips_top: 0.,
             points: Points::default(),

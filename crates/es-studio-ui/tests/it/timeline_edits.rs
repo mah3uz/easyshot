@@ -370,8 +370,8 @@ fn speeds(studio: &mut Studio) -> Vec<u32> {
     clips.iter().map(|c| c.speed_percent.percent()).collect()
 }
 
-const FASTER_THAN_NORMAL: [&str; 8] = [
-    "down", "down", "down", "right", "down", "down", "down", "enter",
+const FASTER_THAN_NORMAL: [&str; 9] = [
+    "down", "down", "down", "down", "right", "down", "down", "down", "enter",
 ];
 
 #[test]
@@ -395,7 +395,10 @@ fn a_clips_menu_changes_the_whole_selection_in_one_step() {
     assert_eq!(frame(&mut studio), 48 + 60 + 40, "at its picture");
 
     studio.key("shift-f10");
-    choose(&mut studio, &["down", "down", "down", "down", "enter"]);
+    choose(
+        &mut studio,
+        &["down", "down", "down", "down", "down", "enter"],
+    );
     let muted = |s: &mut Studio| {
         let clips = clips(s);
         let muted = clips.iter().map(|c| c.sped_audio == SpedAudio::Mute);
@@ -406,7 +409,7 @@ fn a_clips_menu_changes_the_whole_selection_in_one_step() {
     studio.key("menu");
     choose(
         &mut studio,
-        &["down", "down", "down", "down", "down", "enter"],
+        &["down", "down", "down", "down", "down", "down", "enter"],
     );
     let hidden = |s: &mut Studio| {
         let clips = clips(s);
@@ -416,7 +419,7 @@ fn a_clips_menu_changes_the_whole_selection_in_one_step() {
     studio.key("menu");
     choose(
         &mut studio,
-        &["down", "down", "down", "down", "down", "enter"],
+        &["down", "down", "down", "down", "down", "down", "enter"],
     );
     assert_eq!(hidden(&mut studio), [false; 4]);
 
@@ -483,7 +486,7 @@ fn a_speed_that_makes_a_clip_too_short_is_refused_for_all() {
     studio.click(at, NONE);
     studio.key("ctrl-a");
     studio.key("shift-f10");
-    let fastest = ["down", "down", "down", "right", "up", "enter"];
+    let fastest = ["down", "down", "down", "down", "right", "up", "enter"];
     choose(&mut studio, &fastest);
     assert_eq!(speeds(&mut studio), [100; 3]);
     assert!(studio.timeline(|t, _| t.refused().is_some()));

@@ -24,6 +24,11 @@ impl Tool {
     pub const ALL: [Tool; 2] = [Tool::Select, Tool::Split];
 }
 
+pub(crate) struct Seen {
+    map: TimeMap,
+    frame: i64,
+}
+
 impl Timeline {
     pub fn tool(&self, cx: &gpui::App) -> Tool {
         if self.can_edit(cx) {
@@ -154,6 +159,15 @@ impl Timeline {
         }
         let label = self.delete_label(cx);
         let gone = PieceKind::ALL.map(|kind| self.selected(kind, cx));
+        self.delete_pieces(label, &gone, cx);
+    }
+
+    pub(super) fn delete_pieces(
+        &mut self,
+        label: String,
+        gone: &[Vec<Item>; PieceKind::ALL.len()],
+        cx: &mut Context<Self>,
+    ) {
         let next = PieceKind::ALL.map(|kind| self.piece_after(kind, &gone[kind as usize]));
         let ops = PieceKind::ALL.into_iter().flat_map(|kind| {
             let gone = gone[kind as usize].iter();
@@ -193,18 +207,29 @@ impl Timeline {
             label: Some(label),
             ..Batch::new(ops)
         };
-        let frame = self.playback.read(cx).frame();
-        self.refused = None;
+        let seen = self.seen(cx);
         self.session.update(cx, |s, cx| s.apply(&batch, cx))?;
+        self.keep_seen(&seen, cx);
+        Ok(())
+    }
+
+    pub(crate) fn seen(&self, cx: &gpui::App) -> Seen {
+        Seen {
+            map: self.map.clone(),
+            frame: self.playback.read(cx).frame(),
+        }
+    }
+
+    pub(crate) fn keep_seen(&mut self, seen: &Seen, cx: &mut Context<Self>) {
+        self.refused = None;
         let after = self.document_map(cx);
-        let to = same_picture(&self.map, &after, frame);
-        if to != frame && after.frames() > 0 {
+        let to = same_picture(&seen.map, &after, seen.frame);
+        if to != self.playback.read(cx).frame() && after.frames() > 0 {
             let playback = self.playback.clone();
             // After the player has been told of the edit.
             cx.defer(move |cx| playback.update(cx, |p, cx| p.seek(to, Seek::Exact, cx)));
         }
         cx.notify();
-        Ok(())
     }
 
     pub(super) fn change_all(

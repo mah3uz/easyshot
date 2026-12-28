@@ -31,7 +31,7 @@ pub fn slide(studio: &mut Studio, knob: PickedKnob, stops: &[f32]) {
     studio.release(at(*stops.last().unwrap()));
 }
 
-fn words(studio: &mut Studio, knob: PickedKnob) -> String {
+pub fn words(studio: &mut Studio, knob: PickedKnob) -> String {
     studio.inspector(|i, _, cx| i.picked_slider(knob).read(cx).shown().to_string())
 }
 

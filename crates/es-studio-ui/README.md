@@ -41,11 +41,19 @@ Repeat and Quieter Under Speech, for the menu and for the panel.
 
 `Inspector` sets the video's look, zooms and sound, on the tabs Background, Cursor, Zoom and Audio. It
 follows the session and never the playback, so playing redraws none of it; it uses the playback only to go
-to the next zoom, and to make the sound once a drag has ended. A slider's drag, or a run of arrow keys on it, is one undo
+to the next zoom, to make the sound once a drag has ended, and to stay at the picture while a clip's speed
+changes. A slider's drag, or a run of arrow keys on it, is one undo
 step, which any press of the mouse ends; every other choice is a step of its own. A chosen image
 is linked by its full path, not copied into the project. When zooms or sounds are selected
 on the timeline it goes to their tab, with their options at its top. `picked` holds those options and
 the sliders that say Mixed when the selected pieces differ.
+
+A selected clip has a tab of its own, Clip, which is there only while one is selected and is opened by
+a press on it or by Settings in the clip's menu, never by selecting a clip. When it goes, the tab before
+it is shown again. Its choices are the ones in the clip's menu, made by the same functions of `Timeline`
+in `kinds/clips/edits`; only the slide of the speed is the inspector's, so that it is one undo step.
+Mute sets the mute of each sound tied to the clip. Which of them were heard is remembered until the
+window closes; without that, turning it off lets all of them be heard.
 
 `Pin` is the handle over the picture for a selected zoom that stays on one place. Where the handle is
 comes from the plan of the document that the player was given, so it fits the picture that is shown.

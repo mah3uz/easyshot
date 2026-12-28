@@ -1,19 +1,26 @@
+mod clip;
 mod sound;
 mod zoom;
 
 use super::audio::row_of_track;
+use super::rows::{column, note, title};
 use super::{Inspector, Knob, Tab, What, follow};
 use crate::strings::fl;
-use crate::timeline::kinds::PieceKind;
 use crate::timeline::kinds::sounds::freed;
-use crate::timeline::{SettingsWanted, Sound};
+use crate::timeline::kinds::{PieceKind, clips};
+use crate::timeline::{Seen, SettingsWanted, Sound};
 use crate::{Changes, Item};
-use es_model::studio::{Ducking, EditDocument, SoundTrack, Speed, ZoomCue};
+use es_model::studio::{ClipId, Ducking, EditDocument, SoundTrack, Speed, ZoomCue};
 use es_studio::ops::Op;
-use es_ui::components::{ButtonKind, EditorButton, InspectorSlider, ValueFormat};
+use es_ui::components::{ButtonKind, EditorButton, InspectorSlider, Tip, ValueFormat};
 use es_ui::icons::IconName;
-use gpui::{Context, Entity, Subscription, Window};
+use es_ui::tokens::Tokens;
+use gpui::{
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Styled,
+    Subscription, Window, div, px,
+};
 use std::ops::RangeInclusive;
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PickedKnob {
@@ -23,6 +30,7 @@ pub enum PickedKnob {
     FadeOut,
     SoundSpeed,
     HowMuchQuieter,
+    ClipSpeed,
 }
 
 struct Looks {
@@ -36,13 +44,14 @@ struct Looks {
 const LONGEST_FADE: f64 = 10.;
 
 impl PickedKnob {
-    const ALL: [PickedKnob; 6] = [
+    const ALL: [PickedKnob; 7] = [
         PickedKnob::ZoomAmount,
         PickedKnob::SoundVolume,
         PickedKnob::FadeIn,
         PickedKnob::FadeOut,
         PickedKnob::SoundSpeed,
         PickedKnob::HowMuchQuieter,
+        PickedKnob::ClipSpeed,
     ];
 
     fn looks(self) -> Looks {
@@ -77,8 +86,7 @@ impl PickedKnob {
                 range: 0.0..=0.95,
                 format: ValueFormat::percent(),
             },
-            PickedKnob::SoundSpeed => {
-                let times = |speed: Speed| f64::from(speed.percent()) / 100.;
+            PickedKnob::SoundSpeed | PickedKnob::ClipSpeed => {
                 let [slowest, .., fastest] = Speed::PRESETS;
                 Looks {
                     label: fl!("studio-menu-speed"),
@@ -92,6 +100,10 @@ impl PickedKnob {
     }
 }
 
+fn times(speed: Speed) -> f64 {
+    f64::from(speed.percent()) / 100.
+}
+
 fn tab_of(item: Item) -> Option<Tab> {
     let kind = PieceKind::of(item).filter(|kind| *kind != PieceKind::Clips);
     kind.map(tab_with)
@@ -99,16 +111,49 @@ fn tab_of(item: Item) -> Option<Tab> {
 
 fn tab_with(kind: PieceKind) -> Tab {
     match kind {
-        PieceKind::Clips => Tab::Background,
+        PieceKind::Clips => Tab::Clip,
         PieceKind::Zooms => Tab::Zoom,
         PieceKind::Sounds => Tab::Audio,
     }
+}
+
+fn header(words: String, file: Option<(String, &Path)>, t: &Tokens) -> AnyElement {
+    let file = file.map(|(name, path)| {
+        note(name, t)
+            .id("picked-file")
+            .truncate()
+            .tip(path.display().to_string())
+    });
+    column(px(2.))
+        .child(title(words, t))
+        .children(file)
+        .into_any_element()
+}
+
+fn mute_name(muted: usize, all: usize) -> String {
+    if (1..all).contains(&muted) {
+        fl!("studio-sound-some-muted", muted = muted, sounds = all)
+    } else {
+        fl!("studio-sound-mute")
+    }
+}
+
+fn buttons(first: Option<EditorButton>, last: EditorButton) -> AnyElement {
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(px(8.))
+        .children(first)
+        .child(last)
+        .into_any_element()
 }
 
 pub(super) struct Picked {
     items: Vec<Item>,
     sounds: Vec<Sound>,
     before: Vec<Sound>,
+    clips: Vec<ClipId>,
+    seen: Option<Seen>,
     sliders: [Entity<InspectorSlider>; PickedKnob::ALL.len()],
     _subscriptions: Vec<Subscription>,
 }
@@ -134,6 +179,8 @@ impl Picked {
             items: Vec::new(),
             sounds: Vec::new(),
             before: Vec::new(),
+            clips: Vec::new(),
+            seen: None,
             sliders,
             _subscriptions: subscriptions,
         }
@@ -144,6 +191,10 @@ impl Picked {
             let items = self.items.iter();
             return items.filter_map(|item| zoom::amount(*item, doc)).collect();
         }
+        if knob == PickedKnob::ClipSpeed {
+            let clips = clips::chosen(doc, &self.clips).into_iter();
+            return clips.map(|clip| times(clip.speed_percent)).collect();
+        }
         let sounds = self.sounds.iter();
         sounds.map(|sound| sound::read(knob, sound)).collect()
     }
@@ -151,6 +202,7 @@ impl Picked {
     fn is_on(&self, knob: PickedKnob, doc: &EditDocument) -> bool {
         match knob {
             PickedKnob::ZoomAmount => doc.zoom.enabled,
+            PickedKnob::ClipSpeed => true,
             PickedKnob::SoundVolume => self.sounds.iter().any(|s| !s.is_muted),
             PickedKnob::HowMuchQuieter => self.sounds.iter().all(Sound::is_quieter),
             // A sound that its clip silences cannot be freed.
@@ -191,7 +243,12 @@ impl Inspector {
     }
 
     pub(crate) fn show_settings(&mut self, wanted: &SettingsWanted, cx: &mut Context<Self>) {
-        self.show(tab_with(wanted.kind), cx);
+        let has_clip = !self.selected_clips(cx).is_empty();
+        let tab = match tab_with(wanted.kind) {
+            Tab::Clip if !has_clip => Tab::Background,
+            tab => tab,
+        };
+        self.show(tab, cx);
         self.scroll_to_top();
         let document = self.document(cx);
         let track = document.zip(wanted.track);
@@ -231,14 +288,21 @@ impl Inspector {
     }
 
     pub(super) fn selection_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let items = self.selected_items(cx);
-        if items == self.picked.items {
+        let (items, clips) = (self.selected_items(cx), self.selected_clips(cx));
+        let has_same_items = items == self.picked.items;
+        if has_same_items && clips == self.picked.clips {
             return;
         }
         // Another piece's change would otherwise take the place of this one's.
         self.end_run(cx);
-        self.picked.items = items;
-        self.show_picked(cx);
+        if self.tab == Tab::Clip && clips.is_empty() {
+            self.show(self.tab_before, cx);
+        }
+        self.picked.clips = clips;
+        if !has_same_items {
+            self.picked.items = items;
+            self.show_picked(cx);
+        }
         self.follow(Changes::empty(), window, cx);
     }
 
@@ -268,19 +332,23 @@ impl Inspector {
         self.change_all(step, ops, cx);
     }
 
+    fn remove_button(&self, name: String, cx: &Context<Self>) -> EditorButton {
+        EditorButton::new("picked-remove")
+            .kind(ButtonKind::Bordered)
+            .icon(IconName::Trash)
+            .label(name)
+            .disabled(!self.can_edit(cx))
+    }
+
     fn picked_remove(
         &self,
         name: String,
         remove: fn(Item) -> Option<Op>,
         cx: &mut Context<Self>,
     ) -> EditorButton {
-        EditorButton::new("picked-remove")
-            .kind(ButtonKind::Bordered)
-            .icon(IconName::Trash)
-            .label(name.clone())
-            .disabled(!self.can_edit(cx))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.change_picked(name.clone(), remove, cx);
-            }))
+        let button = self.remove_button(name.clone(), cx);
+        button.on_click(cx.listener(move |this, _, _, cx| {
+            this.change_picked(name.clone(), remove, cx);
+        }))
     }
 }

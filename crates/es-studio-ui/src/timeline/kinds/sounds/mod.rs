@@ -4,6 +4,7 @@ mod menu;
 mod options;
 
 pub(crate) use edits::{mute_label, mute_ops};
+pub(super) use menu::mute_row;
 pub(crate) use options::{changed, quieter_ops, repeat_ops};
 
 use super::{At, Parts};
@@ -221,9 +222,13 @@ impl Sound {
     }
 }
 
-fn tied(doc: &EditDocument, clip: &Clip, mapped: &MappedClip, audio_index: u32) -> Option<Sound> {
+pub(crate) fn own_track(clip: &Clip, audio_index: u32) -> ClipTrack {
     let own = clip.sounds.iter().find(|s| s.audio_index == audio_index);
-    let own = own.copied().unwrap_or(ClipTrack::new(audio_index));
+    own.copied().unwrap_or(ClipTrack::new(audio_index))
+}
+
+fn tied(doc: &EditDocument, clip: &Clip, mapped: &MappedClip, audio_index: u32) -> Option<Sound> {
+    let own = own_track(clip, audio_index);
     let source = clip.span.source;
     let is_silenced_by_clip = clip.sped_audio == SpedAudio::Mute;
     (!own.removed).then(|| Sound {
