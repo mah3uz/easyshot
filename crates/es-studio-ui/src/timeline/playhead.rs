@@ -1,6 +1,6 @@
 use super::Timeline;
 use super::edit::Tool;
-use super::gesture::Grip;
+use super::piece::bar::Grip;
 use super::rows::{self, RULER, TICKS};
 use super::slide::Mark;
 use crate::strings::fl;

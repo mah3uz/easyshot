@@ -1,9 +1,9 @@
 use super::Timeline;
+use super::piece::leave;
 use super::points::{self, Flag, Points};
 use super::rows::TICKS;
 use crate::keys::PANEL;
 use crate::strings::fl;
-use es_engine::player::Seek;
 use es_model::studio::{ClipId, EditDocument, EditRange, MarkerId};
 use es_studio::RangeError;
 use es_studio::ops::{Ends, MarkerAdd, MarkerRemove, MarkerSet, Op, RangeSet};
@@ -97,17 +97,14 @@ impl Timeline {
     }
 
     pub(super) fn change(&mut self, label: String, op: Op, cx: &mut Context<Self>) {
-        if let Err(error) = self.edit(label, vec![op], cx) {
-            self.refuse(error.to_string().into(), cx);
-        }
+        self.change_all(label, vec![op], cx);
     }
 
     pub(crate) fn go_to_edit(&mut self, is_forward: bool, cx: &mut Context<Self>) {
         let frame = self.playback.read(cx).frame();
         let edits = self.points.edits(&self.map);
         if let Some(to) = points::next(&edits, frame, is_forward) {
-            self.playback
-                .update(cx, |p, cx| p.seek(to, Seek::Exact, cx));
+            self.seek(to, cx);
         }
     }
 
@@ -191,10 +188,8 @@ impl Timeline {
             self.current_flag = Some((id, clip));
             self.scale.bring(frame);
             self.redraw(cx);
-        } else if by > 0 {
-            window.focus_next(cx);
         } else {
-            window.focus_prev(cx);
+            leave(by, window, cx);
         }
     }
 
@@ -210,9 +205,7 @@ impl Timeline {
             return;
         }
         self.focus_flag(flag.id, flag.clip, window, cx);
-        let frame = flag.frame;
-        self.playback
-            .update(cx, |p, cx| p.seek(frame, Seek::Exact, cx));
+        self.seek(flag.frame, cx);
     }
 
     pub(super) fn start_naming(

@@ -1,5 +1,5 @@
+use super::piece::bar::Edge;
 use super::scale::Scale;
-use super::trim::Edge;
 use es_media::{Peak, Peaks};
 use es_model::studio::{EditDocument, FrameRate, Speed, Ticks};
 use es_studio::{MappedClip, TimeMap};

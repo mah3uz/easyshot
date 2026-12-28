@@ -16,14 +16,20 @@ made off the UI thread, into the project's `cache` folder; one that cannot be ma
 plain. Pressing a clip starts a gesture, which becomes a trim or a move after 4 px and otherwise is
 a click. A trim edits the document as it goes, as one step; a move edits it when it is dropped.
 
+Clips, zooms and sounds are pieces. `piece` holds what is the same for all of them: the outline, the
+edges and the focus ring (`look`), the Tab stop, press, click, drag and nudge. `bar` moves and resizes a
+piece along the video in frames, knows nothing of its kind, and leaves the edit to the end of the drag.
+Each kind has a folder in `kinds` with what the `Parts` trait asks for: its pieces, their limits, its
+edits, its menu and what is drawn inside the outline. A new kind is a folder there, a `PieceKind` and
+its row in `rows`. Clips push each other, so they move and trim in a way of their own.
+
 A lane above the clips shows the zooms, when there are any. `stretch` says where a part of a source
-plays, how much room it has there and which part it is after a move; `bar` moves and resizes any bar
-along the video in frames, knows nothing of zooms, and leaves the edit to the end of the drag.
+plays, how much room it has there and which part it is after a move.
 
 Under the video every stretch of sound is a piece of its own, tied to its clip or free. `sounds` works
 the pieces and their rows out of the document whenever it changes, so a row stays as it is during a
-drag. `sound_edits` turns what is done to a tied sound into edits that free it first, in one undo step.
-`sound_lane` draws them. The timeline is as long as the longest of the video and its sounds.
+drag. What is done to a tied sound becomes edits that free it first, in one undo step. The timeline is
+as long as the longest of the video and its sounds.
 
 `Inspector` sets the video's look, zooms and sound, on the tabs Background, Cursor, Zoom and Audio. It
 follows the session and never the playback, so playing redraws none of it; it uses the playback only to go

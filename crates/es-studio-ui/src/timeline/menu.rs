@@ -1,5 +1,6 @@
 use super::Timeline;
-use super::pieces::speed_label;
+use super::clips::speed_label;
+use super::kinds::PieceKind;
 use super::points::Flag;
 use super::rows::RULER;
 use super::sounds::restorable;
@@ -45,8 +46,7 @@ impl Timeline {
         if self.is_dragging() {
             return;
         }
-        self.current = Some(id);
-        window.focus(&self.focus, cx);
+        self.focus_piece(Item::Clip(id), window, cx);
         if !self.selected_clips(cx).contains(&id) {
             let item = Item::Clip(id);
             self.session.update(cx, |s, cx| s.select([item], cx));
@@ -57,7 +57,13 @@ impl Timeline {
             None => self.playback.read(cx).frame(),
         };
         let menu = self.clip_menu(pointer.is_some(), split_at, cx);
-        self.show_menu(menu, at, self.focus.clone(), window, cx);
+        self.show_menu(
+            menu,
+            at,
+            self.focus_of(PieceKind::Clips).clone(),
+            window,
+            cx,
+        );
     }
 
     fn clip_menu(&self, is_here: bool, split_at: i64, cx: &mut Context<Self>) -> Menu {
@@ -174,7 +180,13 @@ impl Timeline {
         }
         let frame = self.split_place(event.position.x, event.modifiers);
         let menu = Menu::new().item(self.add_zoom_row(frame, cx));
-        self.show_menu(menu, event.position, self.focus.clone(), window, cx);
+        self.show_menu(
+            menu,
+            event.position,
+            self.focus_of(PieceKind::Clips).clone(),
+            window,
+            cx,
+        );
     }
 
     pub(super) fn open_zoom_menu(
@@ -188,8 +200,7 @@ impl Timeline {
         if self.is_dragging() {
             return;
         }
-        self.current_zoom = Some(id);
-        window.focus(&self.zoom_focus, cx);
+        self.focus_piece(Item::Zoom(id), window, cx);
         if !self.selected_zooms(cx).contains(&id) {
             let item = Item::Zoom(id);
             self.session.update(cx, |s, cx| s.select([item], cx));
@@ -201,7 +212,8 @@ impl Timeline {
         let first = self.zooms().iter().find(|z| z.cue.id == id);
         let first = first.map_or(0, |z| z.stretches[0].frames.start);
         let below = self.zoom_place(first) + point(px(8.), px(20.));
-        let go = go_row().on_click(cx.listener(move |t, _, _, cx| t.go_to_zoom(id, bar, cx)));
+        let go =
+            go_row().on_click(cx.listener(move |t, _, _, cx| t.go_to(Item::Zoom(id), bar, cx)));
         let lock = if is_locked {
             fl!("studio-step-zoom-unlock", zooms = count)
         } else {
@@ -214,7 +226,13 @@ impl Timeline {
         let menu = Menu::new().items([go, lock]).separator();
         let menu = menu.item(self.delete_row(cx));
         let at = pointer.unwrap_or(below);
-        self.show_menu(menu, at, self.zoom_focus.clone(), window, cx);
+        self.show_menu(
+            menu,
+            at,
+            self.focus_of(PieceKind::Zooms).clone(),
+            window,
+            cx,
+        );
     }
 
     pub(super) fn open_sound_menu(
@@ -227,8 +245,7 @@ impl Timeline {
         if self.is_dragging() {
             return;
         }
-        self.current_sound = Some(item);
-        window.focus(&self.sound_focus, cx);
+        self.focus_piece(item, window, cx);
         if !self.selected_sounds(cx).contains(&item) {
             self.session.update(cx, |s, cx| s.select([item], cx));
         }
@@ -245,7 +262,7 @@ impl Timeline {
             }
         };
         let can_edit = self.can_edit(cx);
-        let go = go_row().on_click(cx.listener(move |t, _, _, cx| t.go_to_sound(item, cx)));
+        let go = go_row().on_click(cx.listener(move |t, _, _, cx| t.go_to(item, 0, cx)));
         let split = split_row(pointer.is_some())
             .disabled(!can_edit)
             .on_click(cx.listener(move |t, _, _, cx| t.split_sounds(&[item], split_at, cx)));
@@ -261,7 +278,13 @@ impl Timeline {
             .on_click(cx.listener(move |t, _, _, cx| t.mute_sounds(!is_muted, cx)));
         let menu = Menu::new().items([go, split, mute]).separator();
         let menu = menu.item(self.delete_row(cx));
-        self.show_menu(menu, at, self.sound_focus.clone(), window, cx);
+        self.show_menu(
+            menu,
+            at,
+            self.focus_of(PieceKind::Sounds).clone(),
+            window,
+            cx,
+        );
     }
 
     pub(crate) fn open_menu_with_a_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {

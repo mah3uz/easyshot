@@ -1,12 +1,24 @@
-use super::Timeline;
-use super::gesture::{Gesture, Grip};
-use super::scale::Scale;
-use super::trim::Edge;
 use crate::Item;
+use crate::timeline::Timeline;
+use crate::timeline::gesture::Gesture;
+use crate::timeline::kinds::{At, PieceKind};
+use crate::timeline::scale::Scale;
 use crate::window::clock;
 use es_engine::player::Seek;
 use gpui::{Context, Modifiers, Pixels};
 use std::ops::Range;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    Start,
+    End,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Grip {
+    Edge(Edge),
+    Body,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
@@ -51,6 +63,15 @@ impl Held {
     }
 }
 
+pub fn change(frames: i64, time: impl Fn(i64) -> String) -> String {
+    let sign = match frames {
+        0 => "",
+        1.. => "+",
+        _ => "\u{2212}",
+    };
+    format!("{sign}{}", time(frames.abs()))
+}
+
 pub struct Dragging {
     pub item: Item,
     pub held: Held,
@@ -90,29 +111,34 @@ impl Dragging {
 }
 
 impl Timeline {
-    pub(super) fn dragging(&self) -> Option<&Dragging> {
+    pub(crate) fn dragging(&self) -> Option<&Dragging> {
         match &self.gesture {
             Some(Gesture::Dragging(dragging)) => Some(dragging),
             _ => None,
         }
     }
 
-    pub(super) fn start_bar(
-        &self,
-        item: Item,
-        held: Held,
-        others: impl IntoIterator<Item = i64>,
+    pub(crate) fn start_bar(
+        &mut self,
+        at: At,
+        grip: Grip,
         pressed: Pixels,
-        cx: &Context<Self>,
-    ) -> Dragging {
+        cx: &mut Context<Self>,
+    ) -> Option<Dragging> {
+        let item = at.0;
+        let kind = PieceKind::of(item)?;
+        self.set_current(item);
+        let held = kind.parts().hold(self, at, grip, cx)?;
         let playhead = self.playback.read(cx).frame();
         let from = held.edge(&held.from);
         let clips = self.map.clips().iter().map(|c| c.first_frame);
+        let others = self.pieces(kind).iter().filter(|p| p.item != item);
+        let others = others.flat_map(|p| &p.places);
         let targets = clips
             .chain([self.map.frames(), playhead, from])
             .chain(self.points.frames())
-            .chain(others);
-        Dragging {
+            .chain(others.flat_map(|p| [p.start, p.end]));
+        Some(Dragging {
             item,
             frames: held.from.clone(),
             is_stopped: false,
@@ -120,10 +146,10 @@ impl Timeline {
             grab: self.across(pressed) - self.scale.x(from as f64),
             targets: targets.collect(),
             held,
-        }
+        })
     }
 
-    pub(super) fn bar_to(
+    pub(crate) fn bar_to(
         &mut self,
         dragging: &mut Dragging,
         x: Pixels,
@@ -138,16 +164,14 @@ impl Timeline {
         self.redraw(cx);
     }
 
-    pub(super) fn end_bar(&mut self, dragging: &Dragging, keep: bool, cx: &mut Context<Self>) {
+    pub(crate) fn end_bar(&mut self, dragging: &Dragging, keep: bool, cx: &mut Context<Self>) {
         let playhead = dragging.playhead;
         self.playback.update(cx, |p, cx| {
             p.end_drag(cx);
             p.seek(playhead, Seek::Exact, cx);
         });
-        match dragging.item {
-            Item::Zoom(id) if keep => self.drop_zoom(id, &dragging.held, &dragging.frames, cx),
-            item if keep => self.drop_sound(item, &dragging.held, &dragging.frames, cx),
-            _ => {}
+        if keep {
+            self.drop_piece(dragging, cx);
         }
         self.redraw(cx);
     }
@@ -159,7 +183,7 @@ impl Timeline {
         let now = length(&dragging.frames);
         let first = match dragging.held.grip {
             Grip::Body => time(dragging.frames.start),
-            Grip::Edge(_) => super::trim::change(now - length(&dragging.held.from), time),
+            Grip::Edge(_) => change(now - length(&dragging.held.from), time),
         };
         Some((first, time(now)))
     }

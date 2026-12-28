@@ -265,6 +265,22 @@ fn focused(studio: &mut Studio) -> Option<usize> {
 }
 
 #[test]
+fn after_a_removal_the_keyboard_is_on_the_next_zoom() {
+    needs_gpu!("after_a_removal_the_keyboard_is_on_the_next_zoom");
+    let (_recording, mut studio) = two_zooms();
+    seek(&mut studio, 100);
+    studio.key("z");
+    assert_eq!(spans(&mut studio), [60..90, 150..180, 100..150]);
+    let middle = on_zoom(&mut studio, 125);
+    studio.click(middle, NONE);
+    assert_eq!(focused(&mut studio), Some(2));
+    studio.key("delete");
+    assert_eq!(spans(&mut studio), [60..90, 150..180]);
+    assert_eq!(focused(&mut studio), Some(1), "not back to the first");
+    studio.end();
+}
+
+#[test]
 fn the_keyboard_goes_from_zoom_to_zoom_and_moves_one() {
     needs_gpu!("the_keyboard_goes_from_zoom_to_zoom_and_moves_one");
     let (_recording, mut studio) = two_zooms();

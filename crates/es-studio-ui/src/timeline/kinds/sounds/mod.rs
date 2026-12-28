@@ -1,15 +1,24 @@
-use super::bar::Held;
-use super::gesture::Grip;
-use super::layout::{Part, a_frame};
-use super::rows::Kind;
-use super::trim::Edge;
+mod edits;
+mod lane;
+
+use super::{At, Parts, Pointer};
 use crate::Item;
+use crate::strings::fl;
+use crate::timeline::Timeline;
+use crate::timeline::lanes::{Lanes, View};
+use crate::timeline::layout::{Part, a_frame};
+use crate::timeline::piece::Piece;
+use crate::timeline::piece::bar::{Edge, Grip, Held};
+use crate::timeline::piece::look::Lane;
+use crate::timeline::rows::{Kind, Row};
 use es_model::studio::{
-    Clip, ClipTrack, EditDocument, FrameRate, MIN_CLIP, SoundId, SoundMedia, SoundPiece, SpedAudio,
-    Speed, Ticks,
+    Clip, ClipId, ClipTrack, EditDocument, FrameRate, MIN_CLIP, SoundId, SoundMedia, SoundPiece,
+    SpedAudio, Speed, Ticks,
 };
-use es_studio::ops::{ClipSoundSet, Op, Ref, SoundFree, SoundRemove};
+use es_studio::ops::{ClipSoundSet, Op, Ref, SoundFree, SoundMove, SoundRemove, SoundTrim};
 use es_studio::{MappedClip, TimeMap};
+use gpui::{Context, Window};
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -97,22 +106,6 @@ impl Sound {
             }
         }
         sound
-    }
-
-    pub fn when_free(&self, then: impl FnOnce(Ref<SoundId>) -> Op) -> Vec<Op> {
-        match self.item {
-            Item::TiedSound(clip, audio_index) => {
-                let name = format!("{clip}-{audio_index}-free");
-                let free = SoundFree {
-                    clip: clip.into(),
-                    audio_index,
-                    r#as: Some(name.clone()),
-                };
-                vec![free.into(), then(Ref::Name(name))]
-            }
-            Item::FreeSound(id) => vec![then(id.into())],
-            _ => Vec::new(),
-        }
     }
 
     pub fn is_too_short_to_split(&self, fps: FrameRate, frame: i64) -> bool {
@@ -250,27 +243,138 @@ pub fn restorable(doc: &EditDocument, clip: &Clip) -> Vec<u32> {
     removed.filter(|i| !is_heard(*i)).collect()
 }
 
-pub fn restore(clip: &Clip, audio_index: u32) -> Op {
-    let set = ClipSoundSet {
-        clip: clip.id.into(),
+fn set_of(clip: ClipId, audio_index: u32) -> ClipSoundSet {
+    ClipSoundSet {
+        clip: clip.into(),
         audio_index,
         volume: None,
         mute: None,
-        removed: Some(false),
-    };
-    set.into()
+        removed: None,
+    }
 }
 
-pub fn removals(sounds: &[Item]) -> impl Iterator<Item = Op> {
-    sounds.iter().filter_map(|item| match *item {
-        Item::TiedSound(clip, audio_index) => Some(Op::from(ClipSoundSet {
-            clip: clip.into(),
-            audio_index,
-            volume: None,
-            mute: None,
-            removed: Some(true),
-        })),
-        Item::FreeSound(id) => Some(Op::from(SoundRemove { id: id.into() })),
-        _ => None,
-    })
+/// A tied sound is freed first, in the same step.
+fn when_free(item: Item, then: impl FnOnce(Ref<SoundId>) -> Op) -> Vec<Op> {
+    match item {
+        Item::TiedSound(clip, audio_index) => {
+            let name = format!("{clip}-{audio_index}-free");
+            let free = SoundFree {
+                clip: clip.into(),
+                audio_index,
+                r#as: Some(name.clone()),
+            };
+            vec![free.into(), then(Ref::Name(name))]
+        }
+        Item::FreeSound(id) => vec![then(id.into())],
+        _ => Vec::new(),
+    }
+}
+
+pub struct Sounds;
+
+impl Parts for Sounds {
+    fn pieces(&self, timeline: &Timeline) -> Vec<Piece> {
+        let sounds = timeline.sounds.iter();
+        let pieces = sounds.map(|sound| Piece {
+            item: sound.item,
+            places: vec![sound.frames.clone()],
+        });
+        pieces.collect()
+    }
+
+    fn lane(&self, lanes: &mut Lanes, view: &View, row: &Row, cx: &mut Context<Lanes>) -> Lane {
+        lane::lane(lanes, view, row, cx)
+    }
+
+    fn open_menu(
+        &self,
+        timeline: &mut Timeline,
+        (item, _): At,
+        pointer: Pointer,
+        window: &mut Window,
+        cx: &mut Context<Timeline>,
+    ) {
+        timeline.open_sound_menu(item, Some(pointer), window, cx);
+    }
+
+    fn removal(&self, item: Item) -> Option<Op> {
+        match item {
+            Item::TiedSound(clip, audio_index) => {
+                let removed = Some(true);
+                let set = set_of(clip, audio_index);
+                Some(ClipSoundSet { removed, ..set }.into())
+            }
+            Item::FreeSound(id) => Some(SoundRemove { id: id.into() }.into()),
+            _ => None,
+        }
+    }
+
+    fn removal_label(&self, sounds: usize) -> String {
+        fl!("studio-step-sound-remove", sounds = sounds)
+    }
+
+    fn goes_along(&self, item: Item, selection: &BTreeSet<Item>) -> bool {
+        is_with_its_clip(item, |clip| selection.contains(&Item::Clip(clip)))
+    }
+
+    fn split(&self, timeline: &mut Timeline, item: Item, frame: i64, cx: &mut Context<Timeline>) {
+        timeline.split_sounds(&[item], frame, cx);
+    }
+
+    fn hold(
+        &self,
+        timeline: &mut Timeline,
+        (item, _): At,
+        grip: Grip,
+        cx: &mut Context<Timeline>,
+    ) -> Option<Held> {
+        let sound = timeline.sound(item)?.clone();
+        let can_move = timeline.can_be_free(&sound, cx);
+        can_move.then(|| sound.held(&timeline.map, grip))
+    }
+
+    fn moved(
+        &self,
+        timeline: &Timeline,
+        (item, was): (Item, Item),
+        held: &Held,
+        to: &Range<i64>,
+    ) -> Option<(String, Vec<Op>)> {
+        let sound = timeline.sound(item).filter(|_| *to != held.from)?;
+        let fps = timeline.map.fps();
+        let Grip::Edge(edge) = held.grip else {
+            let at = fps.frame_start(to.start);
+            let ops = when_free(was, |id| SoundMove { id, at }.into());
+            return Some((fl!("studio-step-move-sound"), ops));
+        };
+        let trimmed = sound.moved(fps, held.grip, to);
+        let ops = when_free(was, |id| {
+            let trim = SoundTrim {
+                id,
+                start: (edge == Edge::Start).then_some(trimmed.start),
+                end: (edge == Edge::End).then_some(trimmed.end),
+            };
+            trim.into()
+        });
+        Some((fl!("studio-step-sound-trim"), ops))
+    }
+
+    fn became(
+        &self,
+        timeline: &Timeline,
+        (item, was): (Item, Item),
+        cx: &gpui::App,
+    ) -> Option<Item> {
+        match was {
+            Item::TiedSound(..) => timeline.newest_sound(cx).or(Some(item)),
+            _ => Some(item),
+        }
+    }
+}
+
+fn is_with_its_clip(item: Item, is_so: impl Fn(ClipId) -> bool) -> bool {
+    match item {
+        Item::TiedSound(clip, _) => is_so(clip),
+        _ => false,
+    }
 }

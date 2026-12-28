@@ -1,0 +1,111 @@
+pub mod clips;
+pub mod sounds;
+pub mod zooms;
+
+use super::Timeline;
+use super::lanes::{Lanes, View};
+use super::piece::Piece;
+use super::piece::bar::{Grip, Held};
+use super::piece::look::Lane;
+use super::rows::{self, Row};
+use crate::Item;
+use es_studio::ops::Op;
+use gpui::{Context, Modifiers, Pixels, Point, Window};
+use std::collections::BTreeSet;
+use std::ops::Range;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PieceKind {
+    Clips,
+    Zooms,
+    Sounds,
+}
+
+impl PieceKind {
+    pub const ALL: [PieceKind; 3] = [Self::Clips, Self::Zooms, Self::Sounds];
+
+    pub fn of(item: Item) -> Option<PieceKind> {
+        match item {
+            Item::Clip(_) => Some(Self::Clips),
+            Item::Zoom(_) => Some(Self::Zooms),
+            Item::TiedSound(..) | Item::FreeSound(_) => Some(Self::Sounds),
+            _ => None,
+        }
+    }
+
+    pub fn of_row(row: &Row) -> PieceKind {
+        match row.kind {
+            rows::Kind::Zooms => Self::Zooms,
+            rows::Kind::Clips => Self::Clips,
+            rows::Kind::Sound(_) | rows::Kind::More(..) | rows::Kind::Files(_) => Self::Sounds,
+        }
+    }
+
+    pub fn parts(self) -> &'static dyn Parts {
+        match self {
+            Self::Clips => &clips::Clips,
+            Self::Zooms => &zooms::Zooms,
+            Self::Sounds => &sounds::Sounds,
+        }
+    }
+}
+
+/// A piece in one of its places.
+pub type At = (Item, usize);
+pub type Pointer = (Point<Pixels>, Modifiers);
+
+/// What one kind of piece brings of its own. All the rest is in `piece`.
+pub trait Parts {
+    /// In the order in which the keyboard goes through them.
+    fn pieces(&self, timeline: &Timeline) -> Vec<Piece>;
+
+    fn lane(&self, lanes: &mut Lanes, view: &View, row: &Row, cx: &mut Context<Lanes>) -> Lane;
+
+    fn open_menu(
+        &self,
+        timeline: &mut Timeline,
+        at: At,
+        pointer: Pointer,
+        window: &mut Window,
+        cx: &mut Context<Timeline>,
+    );
+
+    fn removal(&self, item: Item) -> Option<Op>;
+
+    fn removal_label(&self, pieces: usize) -> String;
+
+    /// Whether something else that is selected takes this piece along.
+    fn goes_along(&self, _: Item, _: &BTreeSet<Item>) -> bool {
+        false
+    }
+
+    fn split(&self, timeline: &mut Timeline, _: Item, frame: i64, cx: &mut Context<Timeline>) {
+        timeline.split(frame, cx);
+    }
+
+    /// Whether the playhead goes to a piece that is chosen or dropped.
+    fn brings_the_playhead(&self) -> bool {
+        false
+    }
+
+    /// `None` when it cannot be moved now.
+    fn hold(&self, _: &mut Timeline, _: At, _: Grip, _: &mut Context<Timeline>) -> Option<Held> {
+        None
+    }
+
+    /// The second item is what the piece was before a run of moves, which are one step.
+    fn moved(
+        &self,
+        _: &Timeline,
+        _: (Item, Item),
+        _: &Held,
+        _: &Range<i64>,
+    ) -> Option<(String, Vec<Op>)> {
+        None
+    }
+
+    /// What to select after a move, for a kind in which a move makes another item.
+    fn became(&self, _: &Timeline, _: (Item, Item), _: &gpui::App) -> Option<Item> {
+        None
+    }
+}

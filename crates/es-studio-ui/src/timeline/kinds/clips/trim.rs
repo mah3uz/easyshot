@@ -1,7 +1,8 @@
-use super::Timeline;
-use super::layout::{a_frame, same_picture};
-use super::scale::Scale;
 use crate::strings::fl;
+use crate::timeline::Timeline;
+use crate::timeline::layout::{a_frame, same_picture};
+use crate::timeline::piece::bar::{Edge, change};
+use crate::timeline::scale::Scale;
 use crate::window::clock;
 use es_engine::player::Seek;
 use es_model::studio::{ClipId, EditDocument, FrameRate, MIN_CLIP, Ticks};
@@ -10,12 +11,6 @@ use es_studio::{MappedClip, TimeMap};
 use gpui::{Context, Modifiers, Pixels};
 use std::ops::RangeInclusive;
 use std::sync::Arc;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Edge {
-    Start,
-    End,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Trimmed {
@@ -97,15 +92,6 @@ pub fn trimmed(doc: &EditDocument, clip: &MappedClip, edge: Edge, frame: i64) ->
     }
 }
 
-pub fn change(frames: i64, time: impl Fn(i64) -> String) -> String {
-    let sign = match frames {
-        0 => "",
-        1.. => "+",
-        _ => "\u{2212}",
-    };
-    format!("{sign}{}", time(frames.abs()))
-}
-
 pub struct Trimming {
     pub clip: MappedClip,
     pub edge: Edge,
@@ -129,7 +115,7 @@ impl Trimming {
 }
 
 impl Timeline {
-    pub(super) fn start_trim(
+    pub(crate) fn start_trim(
         &self,
         clip: ClipId,
         edge: Edge,
@@ -156,7 +142,7 @@ impl Timeline {
         Some(trimming)
     }
 
-    pub(super) fn trim_to(
+    pub(crate) fn trim_to(
         &mut self,
         trimming: &mut Trimming,
         x: Pixels,
@@ -218,7 +204,7 @@ impl Timeline {
         self.redraw(cx);
     }
 
-    pub(super) fn end_trim(&mut self, trimming: &Trimming, keep: bool, cx: &mut Context<Self>) {
+    pub(crate) fn end_trim(&mut self, trimming: &Trimming, keep: bool, cx: &mut Context<Self>) {
         if keep {
             self.session.update(cx, |s, _| s.end_drag());
             self.scale.let_go_here();
@@ -242,7 +228,7 @@ impl Timeline {
         self.trimming()?.label.as_ref()
     }
 
-    pub(super) fn moving_edge(&self) -> Option<f64> {
+    pub(crate) fn moving_edge(&self) -> Option<f64> {
         let trimming = self.trimming()?;
         let clip = trimming.clip.id;
         let clip = self.map.clips().iter().find(|c| c.id == clip)?;
@@ -255,8 +241,8 @@ impl Timeline {
 
 #[cfg(test)]
 mod tests {
-    use super::super::layout::tests::document;
     use super::*;
+    use crate::timeline::layout::tests::document;
 
     const SECOND: i64 = Ticks::PER_SECOND;
 

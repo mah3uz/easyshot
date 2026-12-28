@@ -1,5 +1,6 @@
-use super::arrange::landing;
+use super::clips::landing;
 use super::gesture::Gesture;
+use super::kinds::PieceKind;
 use super::layout::same_picture;
 use super::rows::RULER;
 use super::{NAMES, Timeline};
@@ -178,7 +179,7 @@ impl Timeline {
         let after = self.document_map(cx);
         let added = &after.clips()[index..index + found.len()];
         let first = added[0].first_frame;
-        self.current = Some(added[0].id);
+        self.set_current(Item::Clip(added[0].id));
         let items: Vec<Item> = added.iter().map(|c| Item::Clip(c.id)).collect();
         self.session.update(cx, |s, cx| s.select(items, cx));
         let to = match spot {
@@ -260,7 +261,13 @@ impl Timeline {
             playhead,
         );
         let menu = Menu::new().items([end, here]);
-        self.show_menu(menu, below, self.focus.clone(), window, cx);
+        self.show_menu(
+            menu,
+            below,
+            self.focus_of(PieceKind::Clips).clone(),
+            window,
+            cx,
+        );
     }
 
     pub(super) fn add_button(&self, cx: &mut Context<Self>) -> impl IntoElement {

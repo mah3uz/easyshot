@@ -1,6 +1,5 @@
-use super::gesture::Grip;
-use super::points::{Rounded, moment};
-use super::trim::Edge;
+use crate::timeline::piece::bar::{Edge, Grip};
+use crate::timeline::points::{Rounded, moment};
 use es_model::studio::{SourceSpan, SourceTime, Ticks};
 use es_studio::{MappedClip, TimeMap};
 use std::ops::Range;
@@ -166,8 +165,8 @@ pub fn apart(
 #[cfg(test)]
 #[allow(clippy::single_range_in_vec_init)]
 mod tests {
-    use super::super::layout::tests::document;
     use super::*;
+    use crate::timeline::layout::tests::document;
     use es_model::studio::EditDocument;
 
     const SECOND: i64 = Ticks::PER_SECOND;

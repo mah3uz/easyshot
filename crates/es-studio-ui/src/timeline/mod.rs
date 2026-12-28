@@ -1,28 +1,20 @@
-mod arrange;
-mod bar;
 mod edit;
 mod flags;
 mod gesture;
 mod incoming;
+mod kinds;
 mod lanes;
 mod layout;
 mod marks;
 mod media;
 mod menu;
-mod pieces;
+mod piece;
 mod playhead;
 mod points;
 mod rows;
 mod ruler;
 mod scale;
 mod slide;
-mod sound_edits;
-mod sound_lane;
-mod sounds;
-mod stretch;
-mod trim;
-mod zoom_lane;
-mod zooms;
 
 pub use edit::Tool;
 pub use incoming::{Found, Incoming, Spot};
@@ -34,8 +26,8 @@ pub use zooms::Zoomed;
 
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
-use crate::{Changes, Item, State, StudioEvent, StudioSession};
-use es_model::studio::{ClipId, MarkerId, SourceId, ZoomId};
+use crate::{Changes, State, StudioEvent, StudioSession};
+use es_model::studio::{ClipId, MarkerId, SourceId};
 use es_studio::TimeMap;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::Tip;
@@ -49,14 +41,15 @@ use gpui::{
     Subscription, Task, Window, canvas, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::Icon;
+use kinds::{PieceKind, clips, sounds, zooms};
 use lanes::Lanes;
 use marks::Naming;
 use menu::OpenMenu;
+use piece::{Nudged, Stop};
 use playhead::Playhead;
 pub(crate) use rows::{Kind, rows};
 use rows::{RULER, Row, TICKS};
 use scale::Scale;
-use sound_edits::NudgedSound;
 use std::collections::HashSet;
 
 const NAMES: Pixels = px(124.);
@@ -84,16 +77,10 @@ pub struct Timeline {
     held: Option<(Pixels, Modifiers)>,
     pulling: Option<Task<()>>,
     menu: Option<OpenMenu>,
-    focus: FocusHandle,
-    current: Option<ClipId>,
+    stops: [Stop; PieceKind::ALL.len()],
+    nudged: Option<Nudged>,
     zooms: Vec<Zoomed>,
-    zoom_focus: FocusHandle,
-    current_zoom: Option<ZoomId>,
-    nudged: Option<(ZoomId, u64)>,
     sounds: Vec<Sound>,
-    sound_focus: FocusHandle,
-    current_sound: Option<Item>,
-    nudged_sound: Option<NudgedSound>,
     all_rows: Vec<Row>,
     clips_top: f64,
     points: Points,
@@ -146,16 +133,10 @@ impl Timeline {
             held: None,
             pulling: None,
             menu: None,
-            focus: cx.focus_handle().tab_stop(true),
-            current: None,
-            zooms: Vec::new(),
-            zoom_focus: cx.focus_handle().tab_stop(true),
-            current_zoom: None,
+            stops: PieceKind::ALL.map(|_| Stop::new(cx)),
             nudged: None,
+            zooms: Vec::new(),
             sounds: Vec::new(),
-            sound_focus: cx.focus_handle().tab_stop(true),
-            current_sound: None,
-            nudged_sound: None,
             all_rows: Vec::new(),
             clips_top: 0.,
             points: Points::default(),
@@ -183,7 +164,7 @@ impl Timeline {
     }
 
     pub fn is_focused(&self, window: &Window) -> bool {
-        self.focus.is_focused(window)
+        self.focus_of(PieceKind::Clips).is_focused(window)
     }
 
     pub fn has_clips(&self) -> bool {
@@ -235,6 +216,9 @@ impl Timeline {
             self.map = TimeMap::new(&document);
             self.zooms = zooms::zooms(&document, &self.map);
             self.sounds = sounds::sounds(&document, &self.map);
+            for kind in PieceKind::ALL {
+                self.stops[kind as usize].pieces = kind.parts().pieces(self);
+            }
             let last = self.sounds.iter().map(|s| s.frames.end).max();
             let frames = self.map.frames();
             self.scale.set_frames(frames.max(last.unwrap_or_default()));

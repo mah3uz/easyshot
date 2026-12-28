@@ -1,10 +1,17 @@
-use super::Timeline;
-use super::edit::clip_of;
 use crate::Item;
 use crate::strings::fl;
+use crate::timeline::Timeline;
+use crate::timeline::kinds::PieceKind;
 use es_model::studio::ClipId;
 use es_studio::ops::{ClipMove, Op};
 use gpui::{Context, Pixels, Window};
+
+pub fn clip_of(item: Item) -> Option<ClipId> {
+    match item {
+        Item::Clip(id) => Some(id),
+        _ => None,
+    }
+}
 
 pub fn landing(middles: impl IntoIterator<Item = f64>, x: f64) -> usize {
     middles.into_iter().take_while(|middle| *middle < x).count()
@@ -32,7 +39,7 @@ pub struct Moving {
 }
 
 impl Timeline {
-    pub(super) fn start_move(&self, pressed: Pixels, cx: &Context<Self>) -> Moving {
+    pub(crate) fn start_move(&self, pressed: Pixels, cx: &Context<Self>) -> Moving {
         let selection = self.session.read(cx).selection();
         let clips = self.map.clips().iter().map(|c| c.id);
         Moving {
@@ -46,7 +53,7 @@ impl Timeline {
         }
     }
 
-    pub(super) fn move_to(&mut self, moving: &mut Moving, x: Pixels, cx: &mut Context<Self>) {
+    pub(crate) fn move_to(&mut self, moving: &mut Moving, x: Pixels, cx: &mut Context<Self>) {
         moving.x = x;
         let middle =
             |c: &es_studio::MappedClip| self.scale.x(c.first_frame as f64 + c.frames as f64 / 2.);
@@ -57,7 +64,7 @@ impl Timeline {
         self.redraw(cx);
     }
 
-    pub(super) fn drop_clips(&mut self, moving: Moving, cx: &mut Context<Self>) {
+    pub(crate) fn drop_clips(&mut self, moving: Moving, cx: &mut Context<Self>) {
         self.move_clips(moving.moves, moving.clips.len(), cx);
         self.redraw(cx);
     }
@@ -68,12 +75,10 @@ impl Timeline {
             Op::from(ClipMove { id, index })
         });
         let label = fl!("studio-step-move", clips = clips);
-        if let Err(error) = self.edit(label, ops.collect(), cx) {
-            self.refuse(error.to_string().into(), cx);
-        }
+        self.change_all(label, ops.collect(), cx);
     }
 
-    pub(super) fn lifted(&self) -> Option<(&[ClipId], f64)> {
+    pub(crate) fn lifted(&self) -> Option<(&[ClipId], f64)> {
         let moving = self.moving()?;
         let by = self.across(moving.x) - self.scale.x(moving.grabbed);
         Some((&moving.clips, by))
@@ -86,12 +91,9 @@ impl Timeline {
     }
 
     pub(crate) fn move_focused(&mut self, by: isize, window: &Window, cx: &mut Context<Self>) {
-        if self.focused_zoom(window).is_some() {
-            self.nudge_zoom(by, cx);
-        } else if self.focused_sound(window).is_some() {
-            self.nudge_sound(by, cx);
-        } else {
-            self.move_clip(by, cx);
+        match self.focused_kind(window) {
+            None | Some(PieceKind::Clips) => self.move_clip(by, cx),
+            Some(kind) => self.nudge(kind, by, cx),
         }
     }
 
@@ -108,7 +110,7 @@ impl Timeline {
         let Some(to) = to.filter(|to| *to < clips.len()) else {
             return;
         };
-        self.current = Some(id);
+        self.set_current(Item::Clip(id));
         self.move_clips(vec![(id, to)], 1, cx);
         let map = self.document_map(cx);
         if let Some(clip) = map.clips().iter().find(|c| c.id == id) {
@@ -117,9 +119,13 @@ impl Timeline {
         self.redraw(cx);
     }
 
-    pub(super) fn selected_clips(&self, cx: &gpui::App) -> Vec<ClipId> {
-        let selection = self.session.read(cx).selection();
-        selection.iter().filter_map(clip_of).collect()
+    pub(crate) fn tab_stop(&self) -> Option<ClipId> {
+        self.stop(PieceKind::Clips).and_then(clip_of)
+    }
+
+    pub(crate) fn selected_clips(&self, cx: &gpui::App) -> Vec<ClipId> {
+        let clips = self.selected(PieceKind::Clips, cx).into_iter();
+        clips.filter_map(clip_of).collect()
     }
 }
 

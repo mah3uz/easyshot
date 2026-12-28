@@ -1,14 +1,10 @@
 use super::Timeline;
-use super::arrange::Moving;
-use super::bar::Dragging;
-use super::edit::Tool;
-use super::layout::{edges, grip};
+use super::clips::{Moving, Trimming};
+use super::piece::bar::{Dragging, Grip};
 use super::slide::{Mark, Sliding};
-use super::trim::{Edge, Trimming};
 use crate::Item;
 use crate::keys::Command;
-use es_model::studio::ClipId;
-use gpui::{Context, Modifiers, MouseButton, MouseMoveEvent, Pixels, Window, px};
+use gpui::{Context, Modifiers, MouseButton, MouseMoveEvent, Pixels, px};
 use std::time::Duration;
 
 const LEAST_DRAG: Pixels = px(4.);
@@ -18,16 +14,10 @@ const MOVE_PULL_ROOM: f64 = 40.;
 const FASTEST_PULL: f64 = 14.;
 const PULL_EVERY: Duration = Duration::from_millis(16);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Grip {
-    Edge(Edge),
-    Body,
-}
-
 pub enum Gesture {
     Pressed {
         item: Item,
-        bar: usize,
+        place: usize,
         grip: Grip,
         x: Pixels,
     },
@@ -51,28 +41,6 @@ fn pull(x: f64, width: f64, room: f64) -> f64 {
 impl Timeline {
     pub(super) fn across(&self, x: Pixels) -> f64 {
         f64::from(x - self.room.left())
-    }
-
-    pub(super) fn press(
-        &mut self,
-        clip: ClipId,
-        x: Pixels,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.tool(cx) != Tool::Select || !self.can_edit(cx) {
-            return;
-        }
-        let mapped = self.map.clips().iter().find(|c| c.id == clip);
-        let edge = mapped.and_then(|mapped| grip(edges(&self.scale, mapped), self.across(x)));
-        let grip = edge.map_or(Grip::Body, Grip::Edge);
-        window.focus(&self.focus, cx);
-        self.gesture = Some(Gesture::Pressed {
-            item: Item::Clip(clip),
-            bar: 0,
-            grip,
-            x,
-        });
     }
 
     pub(super) fn trimming(&self) -> Option<&Trimming> {
@@ -110,7 +78,7 @@ impl Timeline {
     fn drag(&mut self, x: Pixels, keys: Modifiers, cx: &mut Context<Self>) {
         if let Some(Gesture::Pressed {
             item,
-            bar,
+            place,
             grip,
             x: at,
         }) = self.gesture
@@ -125,7 +93,7 @@ impl Timeline {
             }
             self.gesture = match item {
                 Item::Clip(clip) => {
-                    self.current = Some(clip);
+                    self.set_current(item);
                     match grip {
                         Grip::Body => Some(Gesture::Moving(self.start_move(at, cx))),
                         Grip::Edge(edge) => self
@@ -133,13 +101,9 @@ impl Timeline {
                             .map(|trimming| Gesture::Trimming(Box::new(trimming))),
                     }
                 }
-                Item::Zoom(zoom) => self
-                    .start_zoom_drag(zoom, bar, grip, at, cx)
+                _ => self
+                    .start_bar((item, place), grip, at, cx)
                     .map(|dragging| Gesture::Dragging(Box::new(dragging))),
-                Item::TiedSound(..) | Item::FreeSound(_) => self
-                    .start_sound_drag(item, grip, at, cx)
-                    .map(|dragging| Gesture::Dragging(Box::new(dragging))),
-                _ => None,
             };
         }
         if let Some(Gesture::MarkPressed { mark, x: at }) = self.gesture

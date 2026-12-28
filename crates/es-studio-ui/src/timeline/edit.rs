@@ -1,11 +1,12 @@
+use super::Timeline;
+use super::kinds::PieceKind;
 use super::layout::same_picture;
-use super::{Timeline, layout, sounds};
 use crate::strings::fl;
 use crate::{EditError, Item};
 use es_engine::player::Seek;
-use es_model::studio::{ClipId, MIN_CLIP};
-use es_studio::ops::{Batch, DeleteClip, Op, Split};
-use es_studio::{ClipEditError, MappedClip, TimeMap};
+use es_model::studio::MIN_CLIP;
+use es_studio::ops::{Batch, Op, Split};
+use es_studio::{ClipEditError, TimeMap};
 use gpui::{ClickEvent, Context, Modifiers, Pixels, SharedString, Window};
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -143,36 +144,28 @@ impl Timeline {
     }
 
     pub(crate) fn delete_selected(&mut self, cx: &mut Context<Self>) {
-        let clips = self.selected_clips(cx);
-        let zooms = self.selected_zooms(cx);
-        let sounds = self.selected_sounds(cx);
-        let ops = clips
-            .iter()
-            .map(|id| Op::from(DeleteClip { id: (*id).into() }))
-            .chain(Self::removals(&zooms))
-            .chain(sounds::removals(&sounds));
-        let before = self.map.clone();
-        let label = self.delete_label(cx);
-        let next_zoom = self.zoom_after(&zooms);
-        let next_sound = self.sound_after(&sounds);
-        if let Err(error) = self.edit(label, ops.collect(), cx) {
-            self.refuse(error.to_string().into(), cx);
+        if !self.can_edit(cx) {
             return;
         }
-        let after = self.document_map(cx);
-        self.current = self.current.map(|id| next_kept(&before, &after, id));
-        self.current_zoom = next_zoom;
-        self.current_sound = next_sound;
+        let label = self.delete_label(cx);
+        let gone = PieceKind::ALL.map(|kind| self.selected(kind, cx));
+        let next = PieceKind::ALL.map(|kind| self.piece_after(kind, &gone[kind as usize]));
+        let ops = PieceKind::ALL.into_iter().flat_map(|kind| {
+            let gone = gone[kind as usize].iter();
+            gone.filter_map(move |item| kind.parts().removal(*item))
+        });
+        if self.change_all(label, ops.collect(), cx) {
+            for (stop, next) in self.stops.iter_mut().zip(next) {
+                stop.current = next;
+            }
+        }
     }
 
     pub(super) fn delete_label(&self, cx: &gpui::App) -> String {
-        let clips = self.selected_clips(cx).len();
-        let zooms = self.selected_zooms(cx).len();
-        let sounds = self.selected_sounds(cx).len();
-        match (clips, zooms, sounds) {
-            (_, 0, 0) => fl!("studio-step-delete", clips = clips),
-            (0, _, 0) => fl!("studio-step-zoom-remove", zooms = zooms),
-            (0, 0, _) => fl!("studio-step-sound-remove", sounds = sounds),
+        let chosen = PieceKind::ALL.map(|kind| (kind, self.selected(kind, cx).len()));
+        let mut chosen = chosen.into_iter().filter(|(_, pieces)| *pieces > 0);
+        match (chosen.next(), chosen.next()) {
+            (Some((kind, pieces)), None) => kind.parts().removal_label(pieces),
             _ => fl!("studio-step-delete-selection"),
         }
     }
@@ -209,6 +202,19 @@ impl Timeline {
         Ok(())
     }
 
+    pub(super) fn change_all(
+        &mut self,
+        label: String,
+        ops: Vec<Op>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let done = self.edit(label, ops, cx);
+        if let Err(error) = &done {
+            self.refuse(error.to_string().into(), cx);
+        }
+        done.is_ok()
+    }
+
     pub(crate) fn select_all(&mut self, cx: &mut Context<Self>) {
         let all: Vec<Item> = self.map.clips().iter().map(|c| Item::Clip(c.id)).collect();
         self.session.update(cx, |s, cx| s.select(all, cx));
@@ -223,31 +229,6 @@ impl Timeline {
         } else {
             self.session.update(cx, |s, cx| s.select([], cx));
         }
-    }
-
-    pub(super) fn click_clip(
-        &mut self,
-        id: ClipId,
-        event: &ClickEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.split_with(event, cx) {
-            return;
-        }
-        self.current = Some(id);
-        window.focus(&self.focus, cx);
-        self.choose(Item::Clip(id), event, cx);
-        self.redraw(cx);
-    }
-
-    pub(super) fn split_with(&mut self, event: &ClickEvent, cx: &mut Context<Self>) -> bool {
-        let at = event.mouse_position();
-        let at = at.filter(|_| self.tool(cx) == Tool::Split);
-        if let Some(at) = at {
-            self.split(self.split_place(at.x, event.modifiers()), cx);
-        }
-        at.is_some()
     }
 
     pub(super) fn choose(&mut self, item: Item, event: &ClickEvent, cx: &mut Context<Self>) {
@@ -267,56 +248,12 @@ impl Timeline {
         self.session.update(cx, |s, cx| s.select([], cx));
     }
 
-    /// The one clip that Tab reaches: a clip out of view has no element to focus.
-    pub(super) fn tab_stop(&self) -> Option<ClipId> {
-        let shown = layout::visible(&self.map, &self.scale);
-        let current = shown.iter().find(|c| Some(c.id) == self.current);
-        current.or(shown.first()).map(|c| c.id)
-    }
-
     pub(crate) fn go_to_clip(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         if self.focused_flag(window).is_some() {
             self.go_to_flag(by, window, cx);
             return;
         }
-        if self.focused_zoom(window).is_some() {
-            self.focus_next_zoom(by, window, cx);
-            return;
-        }
-        if self.focused_sound(window).is_some() {
-            self.focus_next_sound(by, window, cx);
-            return;
-        }
-        let clips = self.map.clips();
-        let at = clips.iter().position(|c| Some(c.id) == self.tab_stop());
-        let next = at.and_then(|at| clips.get(at.checked_add_signed(by)?));
-        let Some(&MappedClip {
-            id, first_frame, ..
-        }) = next
-        else {
-            if by > 0 {
-                window.focus_next(cx);
-            } else {
-                window.focus_prev(cx);
-            }
-            return;
-        };
-        self.current = Some(id);
-        self.scale.bring(first_frame);
-        self.redraw(cx);
+        let kind = self.focused_kind(window).unwrap_or(PieceKind::Clips);
+        self.focus_next_piece(kind, by, window, cx);
     }
-}
-
-pub(super) fn clip_of(item: &Item) -> Option<ClipId> {
-    match item {
-        Item::Clip(id) => Some(*id),
-        _ => None,
-    }
-}
-
-fn next_kept(before: &TimeMap, after: &TimeMap, id: ClipId) -> ClipId {
-    let from = before.clips().iter().skip_while(|c| c.id != id);
-    let is_kept = |c: &&MappedClip| after.clips().iter().any(|a| a.id == c.id);
-    let kept = from.clone().find(is_kept).or(after.clips().last());
-    kept.map_or(id, |c| c.id)
 }
