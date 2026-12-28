@@ -1,14 +1,14 @@
 use super::cells::{art, checkbox, click, draggable, item_checkbox, kind_title};
 use super::edited;
 use super::layout::{LIST_PADDING, LIST_ROW};
-use super::menu::item_menu;
+use super::menu::from_view;
 use super::model::{self, SortOrder};
 use super::shared;
 use super::view::Gallery;
 use crate::strings::fl;
 use es_ui::{
     a11y::{Accessible, Role, Toggled},
-    components::Tip,
+    components::{HasMenu, Tip},
     icons::IconName,
     theme::tokens,
     tokens::Tokens,
@@ -18,7 +18,7 @@ use gpui::{
     Stateful, StatefulInteractiveElement, Styled, Window, div, percentage, prelude::FluentBuilder,
     px, transparent_black,
 };
-use gpui_component::{Icon, menu::ContextMenuExt};
+use gpui_component::Icon;
 use time::OffsetDateTime;
 
 const ART: f32 = 24.;
@@ -189,7 +189,7 @@ pub fn row(
     let group = SharedString::from(format!("row-{id}"));
     let checkbox = item_checkbox(gallery, &t, item, &group, cx);
     let view = cx.entity().downgrade();
-    let menu_view = view.clone();
+    let menu = from_view(&view, move |g, cx| g.item_menu(id, cx));
     let kind = item.kind;
     let date = es_store::datefmt::format(item.created_at, &fl!("gallery-date-pattern"));
     let full = es_store::datefmt::format(item.created_at, &fl!("gallery-date-full-pattern"));
@@ -288,9 +288,5 @@ pub fn row(
             None => kind_title(kind),
         }))
         .on_click(move |event, window, cx| click(&view, id, event, window, cx))
-        .context_menu(move |menu, _, cx| {
-            let _ = menu_view.update(cx, |this, cx| this.pick_for_menu(id, cx));
-            item_menu(menu, &menu_view, id, cx)
-        })
-        .into_any_element()
+        .right_click_menu(menu)
 }

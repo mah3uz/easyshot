@@ -1,18 +1,17 @@
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, App, Div, ElementId, InteractiveElement, Interactivity, IntoElement, ParentElement,
-    RenderOnce, Stateful, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    Anchor, App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{
-    Icon, Selectable,
-    menu::{DropdownMenu, PopupMenuItem},
-};
+use gpui_component::Icon;
 
 use crate::{
     a11y::{Accessible, Role},
-    components::button::{Interaction, focus_halo, keyed_focus, shows_focus},
+    components::{
+        HasMenu, Menu, MenuEntry,
+        button::{Interaction, focus_halo, keyed_focus, shows_focus},
+    },
     fl,
     icons::IconName,
     theme::tokens,
@@ -65,45 +64,6 @@ impl ZoomCapsule {
     }
 }
 
-/// The dropdown keeps its trigger's open state through `Selectable`, which a plain `Div` lacks.
-#[derive(IntoElement)]
-struct Trigger {
-    base: Stateful<Div>,
-    open: bool,
-}
-
-impl Styled for Trigger {
-    fn style(&mut self) -> &mut StyleRefinement {
-        self.base.style()
-    }
-}
-
-impl InteractiveElement for Trigger {
-    fn interactivity(&mut self) -> &mut Interactivity {
-        self.base.interactivity()
-    }
-}
-
-impl Selectable for Trigger {
-    fn selected(mut self, selected: bool) -> Self {
-        self.open = selected;
-        self
-    }
-
-    fn is_selected(&self) -> bool {
-        self.open
-    }
-}
-
-impl DropdownMenu for Trigger {}
-
-impl RenderOnce for Trigger {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let hover = tokens(cx).hover_fill;
-        self.base.when(self.open, |d| d.bg(hover))
-    }
-}
-
 impl RenderOnce for ZoomCapsule {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = tokens(cx).clone();
@@ -129,7 +89,6 @@ impl RenderOnce for ZoomCapsule {
             .border(t.metrics.hairline)
             .border_color(t.border)
             .bg(fill)
-            .text_color(t.accent)
             .typeset(crate::tokens::TextStyle {
                 tabular: true,
                 ..t.type_scale.footer
@@ -146,44 +105,40 @@ impl RenderOnce for ZoomCapsule {
                     .w(px(40.))
                     .flex()
                     .justify_end()
+                    .text_color(t.accent)
                     .child(fl!("controls-zoom-percent", percent = percent)),
             )
-            .child(Icon::new(IconName::ChevronDown).size(px(12.)).flex_none())
+            .child(
+                Icon::new(IconName::ChevronDown)
+                    .size(px(12.))
+                    .flex_none()
+                    .text_color(t.accent),
+            )
             .when(ring, |d| d.child(focus_halo(&t, px(999.))));
         let on_command = self.on_command;
-        Trigger { base, open: false }.dropdown_menu_with_anchor(
-            Anchor::BottomLeft,
-            move |menu, _, _| {
-                let item = |label: String, command: ZoomCommand| {
-                    let on_command = on_command.clone();
-                    PopupMenuItem::new(label).on_click(move |_, window, cx| {
-                        if let Some(on_command) = &on_command {
-                            on_command(command, window, cx);
-                        }
-                    })
-                };
-                let mut menu = menu
-                    .item(
-                        item(fl!("controls-zoom-in"), ZoomCommand::In)
-                            .disabled(percent >= MAX_PERCENT),
-                    )
-                    .item(
-                        item(fl!("controls-zoom-out"), ZoomCommand::Out)
-                            .disabled(percent <= MIN_PERCENT),
-                    )
-                    .separator()
-                    .item(item(fl!("controls-zoom-fit"), ZoomCommand::Fit));
-                for preset in PRESETS {
-                    menu = menu.item(
-                        item(
-                            fl!("controls-zoom-percent", percent = preset),
-                            ZoomCommand::Percent(preset),
-                        )
-                        .checked(preset == percent),
-                    );
-                }
-                menu
-            },
-        )
+        base.drop_menu(Anchor::BottomLeft, move |_| {
+            let item = |label: String, command: ZoomCommand| {
+                let on_command = on_command.clone();
+                MenuEntry::new(label).on_click(move |_, window, cx| {
+                    if let Some(on_command) = &on_command {
+                        on_command(command, window, cx);
+                    }
+                })
+            };
+            Menu::new()
+                .item(
+                    item(fl!("controls-zoom-in"), ZoomCommand::In).disabled(percent >= MAX_PERCENT),
+                )
+                .item(
+                    item(fl!("controls-zoom-out"), ZoomCommand::Out)
+                        .disabled(percent <= MIN_PERCENT),
+                )
+                .separator()
+                .item(item(fl!("controls-zoom-fit"), ZoomCommand::Fit))
+                .items(PRESETS.map(|preset| {
+                    let label = fl!("controls-zoom-percent", percent = preset);
+                    item(label, ZoomCommand::Percent(preset)).checked(preset == percent)
+                }))
+        })
     }
 }

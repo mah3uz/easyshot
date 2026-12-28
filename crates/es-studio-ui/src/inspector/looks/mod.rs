@@ -10,17 +10,16 @@ use es_store::Paths;
 use es_store::studio_presets::{self, Entry};
 use es_studio::ops::PresetApply;
 use es_ui::a11y::{Accessible, Role};
-use es_ui::components::{ButtonKind, EditorButton, Tip};
+use es_ui::components::{ButtonKind, EditorButton, OpenMenu, Tip};
 use es_ui::icons::IconName;
 use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
     MouseButton, ParentElement, Pixels, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, anchored, deferred, div, prelude::FluentBuilder, px,
+    Subscription, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::button::ButtonVariant;
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::menu::PopupMenu;
 use gpui_component::{Icon, Sizable, WindowExt};
 use uuid::Uuid;
 
@@ -45,11 +44,6 @@ struct Naming {
     field: Entity<InputState>,
     refused: Option<SharedString>,
     _typed: Subscription,
-}
-
-struct OpenMenu {
-    menu: Entity<PopupMenu>,
-    _closed: Subscription,
 }
 
 pub(super) struct Looks {
@@ -209,7 +203,7 @@ impl Inspector {
     }
 
     fn use_look(&mut self, id: Uuid, _: &mut Window, cx: &mut Context<Self>) {
-        // The keyboard can press a row that is off.
+        // A menu left open can outlast the right to edit.
         if !self.can_edit(cx) {
             return;
         }
@@ -375,8 +369,8 @@ impl Inspector {
         let (accent, hover, press) = (t.accent, t.hover_fill, t.press_fill);
         let is_open = self.looks.menu.is_some();
         let menu = self.looks.menu.as_ref().map(|open| {
-            let menu = deferred(anchored().child(open.menu.clone())).with_priority(1);
-            div().absolute().left_0().top(HEIGHT + px(2.)).child(menu)
+            let below = div().absolute().left_0().top(HEIGHT + px(2.));
+            below.child(open.element())
         });
         let button = div()
             .id("look")

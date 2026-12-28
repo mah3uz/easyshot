@@ -9,14 +9,12 @@ use es_engine::player::Seek;
 use es_model::studio::{ClipId, EditDocument, Source, SourceId, SourceTime, Ticks};
 use es_studio::TimeMap;
 use es_studio::ops::{Batch, ClipAdd, Op, Ref, SourceAdd, Span, Split};
-use es_ui::components::EditorButton;
+use es_ui::components::{EditorButton, Menu, MenuEntry};
 use es_ui::icons::IconName;
 use gpui::{
     Context, DragMoveEvent, EventEmitter, ExternalPaths, IntoElement, SharedString, Window, point,
     px,
 };
-use gpui_component::Icon;
-use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -241,33 +239,28 @@ impl Timeline {
         }
         let playhead = self.playhead_spot(cx);
         let below = self.room.origin + point(px(8.) - NAMES, px(RULER as f32 - 4.));
-        let focus = self.focus.clone();
-        let this = cx.entity();
-        let menu = PopupMenu::build(window, cx, |menu, _, _| {
-            let item = |label: String, icon, spot: Option<Spot>| {
-                let this = this.clone();
-                PopupMenuItem::new(label)
-                    .icon(Icon::new(icon))
-                    .disabled(spot.is_none())
-                    .on_click(move |_, _, cx| {
-                        if let Some(spot) = spot {
-                            this.update(cx, |_, cx| cx.emit(Incoming::Wanted(spot)));
-                        }
-                    })
-            };
-            menu.action_context(focus)
-                .item(item(
-                    fl!("studio-add-at-end"),
-                    IconName::SkipForward,
-                    Some(Spot::End),
-                ))
-                .item(item(
-                    fl!("studio-add-at-playhead"),
-                    IconName::UnfoldVertical,
-                    playhead,
-                ))
-        });
-        self.show_menu(menu, below, false, window, cx);
+        let row = |label: String, icon: IconName, spot: Option<Spot>| {
+            MenuEntry::new(label)
+                .icon(icon)
+                .disabled(spot.is_none())
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    if let Some(spot) = spot {
+                        cx.emit(Incoming::Wanted(spot));
+                    }
+                }))
+        };
+        let end = row(
+            fl!("studio-add-at-end"),
+            IconName::SkipForward,
+            Some(Spot::End),
+        );
+        let here = row(
+            fl!("studio-add-at-playhead"),
+            IconName::UnfoldVertical,
+            playhead,
+        );
+        let menu = Menu::new().items([end, here]);
+        self.show_menu(menu, below, self.focus.clone(), window, cx);
     }
 
     pub(super) fn add_button(&self, cx: &mut Context<Self>) -> impl IntoElement {

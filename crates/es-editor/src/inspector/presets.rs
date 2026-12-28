@@ -1,5 +1,5 @@
 use es_ui::{
-    components::{ButtonKind, EditorButton, Popover, PresetBar},
+    components::{ButtonKind, EditorButton, Menu, MenuEntry, Popover, PresetBar},
     icons::IconName,
     theme::tokens,
     tokens::Typeset,
@@ -12,7 +12,6 @@ use gpui_component::{
     Icon, Sizable, WindowExt,
     button::ButtonVariant,
     input::{Input, InputEvent, InputState},
-    menu::PopupMenuItem,
 };
 use uuid::Uuid;
 
@@ -272,73 +271,59 @@ impl Render for PresetsBar {
                     confirm_delete(delete_look.clone(), id, name, window, cx);
                 }
             })
-            .menu(move |menu, window, cx| {
+            .menu(move |_| {
                 let pick = |label: SharedString, id: Option<Uuid>, checked: bool| {
                     let look = menu_look.clone();
-                    PopupMenuItem::new(label)
+                    MenuEntry::new(label)
                         .checked(checked)
                         .on_click(move |_, _, cx| {
                             let _ = look.update(cx, |look, cx| look.apply_preset(id, cx));
                         })
                 };
-                let mut menu = menu.label(fl!("editor-preset-menu-saved")).item(pick(
-                    fl!("editor-preset-menu-current").into(),
-                    None,
-                    clean.is_none(),
-                ));
+                let menu = Menu::new()
+                    .heading(fl!("editor-preset-menu-saved"))
+                    .item(pick(
+                        fl!("editor-preset-menu-current").into(),
+                        None,
+                        clean.is_none(),
+                    ));
                 if entries.is_empty() {
-                    menu = menu.label(fl!("editor-preset-menu-empty"));
+                    return menu.heading(fl!("editor-preset-menu-empty"));
                 }
-                for e in &usable {
-                    menu = menu.item(pick(e.name.clone(), Some(e.id), clean == Some(e.id)));
-                }
+                let mut menu = menu.items(
+                    usable
+                        .iter()
+                        .map(|e| pick(e.name.clone(), Some(e.id), clean == Some(e.id))),
+                );
                 if !missing.is_empty() {
                     menu = menu
                         .separator()
-                        .label(fl!("editor-preset-menu-wallpaper-missing"));
-                    for e in &missing {
-                        let look = menu_look.clone();
-                        let (id, name) = (e.id, e.name.clone());
-                        menu = menu.item(
-                            PopupMenuItem::new(fl!(
-                                "editor-preset-menu-delete-item",
-                                name = e.name.to_string()
-                            ))
-                            .icon(Icon::new(IconName::Trash))
-                            .on_click(move |_, window, cx| {
+                        .heading(fl!("editor-preset-menu-wallpaper-missing"))
+                        .items(missing.iter().map(|e| {
+                            let look = menu_look.clone();
+                            let (id, name) = (e.id, e.name.clone());
+                            let label =
+                                fl!("editor-preset-menu-delete-item", name = name.to_string());
+                            MenuEntry::removing(label).on_click(move |_, window, cx| {
                                 confirm_delete(look.clone(), id, name.clone(), window, cx);
-                            }),
-                        );
-                    }
+                            })
+                        }));
                 }
-                if !entries.is_empty() {
+                let start = |id: Option<Uuid>, label: SharedString| {
                     let look = menu_look.clone();
-                    let choices: Vec<(Option<Uuid>, SharedString)> =
-                        std::iter::once((None, fl!("editor-preset-menu-none").into()))
-                            .chain(entries.iter().map(|e| (Some(e.id), e.name.clone())))
-                            .collect();
-                    menu = menu.separator().submenu(
-                        fl!("editor-preset-menu-default"),
-                        window,
-                        cx,
-                        move |mut sub, _, _| {
-                            for (id, label) in &choices {
-                                let (look, id) = (look.clone(), *id);
-                                sub = sub.item(
-                                    PopupMenuItem::new(label.clone())
-                                        .checked(id == default)
-                                        .on_click(move |_, _, cx| {
-                                            let _ = look.update(cx, |look, cx| {
-                                                look.set_default_preset(id, cx)
-                                            });
-                                        }),
-                                );
-                            }
-                            sub
-                        },
-                    );
-                }
-                menu
+                    MenuEntry::new(label)
+                        .checked(id == default)
+                        .on_click(move |_, _, cx| {
+                            let _ = look.update(cx, |look, cx| look.set_default_preset(id, cx));
+                        })
+                };
+                let defaults = Menu::new()
+                    .item(start(None, fl!("editor-preset-menu-none").into()))
+                    .items(entries.iter().map(|e| start(Some(e.id), e.name.clone())));
+                menu.separator().item(MenuEntry::submenu(
+                    fl!("editor-preset-menu-default"),
+                    defaults,
+                ))
             })
             .wrap_add(move |add| {
                 let on_open = this.clone();

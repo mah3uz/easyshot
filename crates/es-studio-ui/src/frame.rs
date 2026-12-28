@@ -7,15 +7,12 @@ use es_engine::still::{Error, Picture, Still};
 use es_model::studio::{EditDocument, ExportSize, Source, SourceTime, Ticks, UnitRect};
 use es_studio::ops::{Batch, CoverSet, Moment};
 use es_studio::{TimeMap, frame_size};
-use es_ui::components::IconButton;
+use es_ui::components::{IconButton, Menu, MenuEntry, OpenMenu};
 use es_ui::icons::IconName;
 use gpui::{
-    AppContext, ClickEvent, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    IntoElement, ParentElement, Pixels, Point, Render, SharedString, Styled, Subscription, Task,
-    Window, anchored, deferred, div, px,
+    AppContext, ClickEvent, Context, Entity, EventEmitter, FocusHandle, IntoElement, ParentElement,
+    Pixels, Point, Render, SharedString, Styled, Subscription, Task, Window, div, px,
 };
-use gpui_component::Icon;
-use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use image::ImageEncoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use std::path::Path;
@@ -55,7 +52,7 @@ pub struct Frames {
     cancel: Arc<AtomicBool>,
     said: Option<SharedString>,
     fading: Option<Task<()>>,
-    menu: Option<(Entity<PopupMenu>, Point<Pixels>, Subscription)>,
+    menu: Option<OpenMenu>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -287,59 +284,30 @@ impl Frames {
         let has_cover = session.document().is_some_and(|d| d.cover_frame.is_some());
         let is_shown = self.cover_at(cx).is_some();
         let on_cover = self.on_cover(cx);
-        let this = cx.entity();
-        let keys_from = self.keys_from.clone();
-        let menu = PopupMenu::build(window, cx, |menu, _, _| {
-            let item =
-                |label: String, icon: IconName, act: fn(&mut Frames, &mut Context<Frames>)| {
-                    let this = this.clone();
-                    PopupMenuItem::new(label)
-                        .icon(Icon::new(icon))
-                        .on_click(move |_, _, cx| this.update(cx, act))
-                };
-            menu.action_context(keys_from)
-                .item(
-                    item(fl!("studio-frame-copy"), IconName::Copy, Frames::copy)
-                        .action(Box::new(Run(Command::CopyFrame))),
-                )
-                .item(item(
-                    fl!("studio-frame-edit"),
-                    IconName::Pencil,
-                    Frames::open_in_editor,
-                ))
-                .separator()
-                .item(
-                    item(
-                        fl!("studio-frame-cover"),
-                        IconName::Image,
-                        Frames::use_as_cover,
-                    )
-                    .disabled(!can_edit || on_cover),
-                )
-                .item(
-                    item(
-                        fl!("studio-frame-go-to-cover"),
-                        IconName::SkipForward,
-                        Frames::go_to_cover,
-                    )
-                    .disabled(!is_shown),
-                )
-                .item(
-                    item(
-                        fl!("studio-frame-remove-cover"),
-                        IconName::Trash,
-                        Frames::remove_cover,
-                    )
-                    .disabled(!can_edit || !has_cover),
-                )
-        });
-        menu.focus_handle(cx).focus(window, cx);
-        let closed = cx.subscribe(&menu, |this, _, _: &DismissEvent, cx| {
-            this.menu = None;
-            cx.notify();
-        });
-        self.menu = Some((menu, at, closed));
-        cx.notify();
+        type Act = fn(&mut Frames, &mut Context<Frames>);
+        let row = |label: String, act: Act| {
+            MenuEntry::new(label).on_click(cx.listener(move |this, _, _, cx| act(this, cx)))
+        };
+        let copy = row(fl!("studio-frame-copy"), Frames::copy)
+            .icon(IconName::Copy)
+            .key(Run(Command::CopyFrame));
+        let edit = row(fl!("studio-frame-edit"), Frames::open_in_editor).icon(IconName::Pencil);
+        let cover = row(fl!("studio-frame-cover"), Frames::use_as_cover)
+            .icon(IconName::Image)
+            .disabled(!can_edit || on_cover);
+        let go = row(fl!("studio-frame-go-to-cover"), Frames::go_to_cover)
+            .icon(IconName::SkipForward)
+            .disabled(!is_shown);
+        let remove = MenuEntry::removing(fl!("studio-frame-remove-cover"))
+            .disabled(!can_edit || !has_cover)
+            .on_click(cx.listener(|this, _, _, cx| this.remove_cover(cx)));
+        let menu = Menu::new()
+            .items([copy, edit])
+            .separator()
+            .items([cover, go, remove]);
+        let back = self.keys_from.clone();
+        let closed = |this: &mut Self| this.menu = None;
+        self.menu = Some(OpenMenu::new(menu, at, back, closed, window, cx));
     }
 }
 
@@ -353,10 +321,7 @@ impl Render for Frames {
                 let at = event.position();
                 this.update(cx, |this, cx| this.open_menu(at, window, cx));
             });
-        let menu = self.menu.as_ref().map(|(menu, at, _)| {
-            let menu = anchored().position(*at).child(menu.clone());
-            deferred(menu).with_priority(1)
-        });
+        let menu = self.menu.as_ref().map(OpenMenu::element);
         div().flex_none().child(button).children(menu)
     }
 }

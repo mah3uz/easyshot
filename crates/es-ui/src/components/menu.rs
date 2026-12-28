@@ -1,11 +1,16 @@
-use std::{path::Path, rc::Rc, sync::Arc};
+use std::{ops::Range, path::Path, rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, RenderOnce, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    StyledImage, Window, div, img, prelude::FluentBuilder, px, relative,
+    Action, Anchor, AnyElement, App, ClickEvent, Context, DismissEvent, Div, ElementId, Entity,
+    FocusHandle, Focusable, InteractiveElement, Interactivity, IntoElement, ObjectFit,
+    ParentElement, Pixels, Point, RenderOnce, SharedString, Stateful, StatefulInteractiveElement,
+    StyleRefinement, Styled, StyledImage, Subscription, Window, anchored, deferred, div, img,
+    prelude::FluentBuilder, px, relative,
 };
-use gpui_component::Icon;
+use gpui_component::{
+    Icon, Selectable, Side,
+    menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem},
+};
 
 use crate::{
     a11y::{Accessible, Role},
@@ -13,6 +18,277 @@ use crate::{
     icons::IconName,
     theme::tokens,
 };
+
+/// A menu with submenus cannot scroll, so a longer list than this belongs in one of its submenus.
+pub const MOST_ROWS: usize = 12;
+
+enum Row {
+    Item(MenuEntry),
+    Heading(SharedString),
+    Separator,
+}
+
+#[derive(Default)]
+pub struct Menu {
+    rows: Vec<Row>,
+    width: Option<Range<Pixels>>,
+}
+
+impl Menu {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn item(mut self, item: MenuEntry) -> Self {
+        self.rows.push(Row::Item(item));
+        self
+    }
+
+    pub fn items(mut self, items: impl IntoIterator<Item = MenuEntry>) -> Self {
+        self.rows.extend(items.into_iter().map(Row::Item));
+        self
+    }
+
+    pub fn heading(mut self, words: impl Into<SharedString>) -> Self {
+        self.rows.push(Row::Heading(words.into()));
+        self
+    }
+
+    pub fn separator(mut self) -> Self {
+        self.rows.push(Row::Separator);
+        self
+    }
+
+    /// Submenus open to the left where the widest would not fit on the right.
+    pub fn width(mut self, width: Range<Pixels>) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    fn fill(self, menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
+        let items = || {
+            self.rows.iter().filter_map(|row| match row {
+                Row::Item(item) => Some(item),
+                _ => None,
+            })
+        };
+        let has_submenus = items().any(|item| matches!(item.does, Does::Open(_)));
+        // On the left an icon takes the check mark's place.
+        let hides_checks = items().any(|item| item.checked && item.icon.is_some());
+        let menu = menu
+            .scrollable(!has_submenus && items().count() > MOST_ROWS)
+            .check_side(if hides_checks {
+                Side::Right
+            } else {
+                Side::Left
+            })
+            .when_some(self.width, |menu, width| {
+                menu.min_w(width.start).max_w(width.end)
+            });
+        self.rows.into_iter().fold(menu, |menu, row| match row {
+            Row::Item(item) => menu.item(item.build(window, cx)),
+            Row::Heading(words) => menu.label(words),
+            Row::Separator => menu.separator(),
+        })
+    }
+}
+
+enum Does {
+    Nothing,
+    Run(ClickHandler),
+    Open(Menu),
+}
+
+pub struct MenuEntry {
+    label: SharedString,
+    icon: Option<IconName>,
+    key: Option<Box<dyn Action>>,
+    checked: bool,
+    disabled: bool,
+    does: Does,
+}
+
+impl MenuEntry {
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self {
+            label: label.into(),
+            icon: None,
+            key: None,
+            checked: false,
+            disabled: false,
+            does: Does::Nothing,
+        }
+    }
+
+    pub fn removing(label: impl Into<SharedString>) -> Self {
+        Self::new(label).icon(IconName::Trash)
+    }
+
+    pub fn submenu(label: impl Into<SharedString>, menu: Menu) -> Self {
+        Self {
+            does: Does::Open(menu),
+            ..Self::new(label)
+        }
+    }
+
+    pub fn icon(mut self, icon: impl Into<Option<IconName>>) -> Self {
+        self.icon = icon.into();
+        self
+    }
+
+    /// Shows the keys bound to `action`; the click does what `on_click` says.
+    pub fn key(mut self, action: impl Action) -> Self {
+        self.key = Some(Box::new(action));
+        self
+    }
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.does = Does::Run(Rc::new(handler));
+        self
+    }
+
+    fn build(self, window: &mut Window, cx: &mut App) -> PopupMenuItem {
+        let run = match self.does {
+            Does::Open(menu) if !self.disabled => {
+                let menu =
+                    PopupMenu::build(window, cx, |kit, window, cx| menu.fill(kit, window, cx));
+                return PopupMenuItem::submenu(self.label, menu)
+                    .when_some(self.icon, |item, icon| item.icon(Icon::new(icon)));
+            }
+            Does::Run(run) if !self.disabled => Some(run),
+            _ => None,
+        };
+        PopupMenuItem::new(self.label)
+            .checked(self.checked)
+            .disabled(self.disabled)
+            .when_some(self.icon, |item, icon| item.icon(Icon::new(icon)))
+            .when_some(self.key, PopupMenuItem::action)
+            // The keyboard can press a row that is off, and with no handler its key's action would run.
+            .on_click(move |event, window, cx| {
+                if let Some(run) = &run {
+                    run(event, window, cx);
+                }
+            })
+    }
+}
+
+pub struct OpenMenu {
+    menu: Entity<PopupMenu>,
+    at: Option<Point<Pixels>>,
+    _closed: Subscription,
+}
+
+impl OpenMenu {
+    pub fn new<V: 'static>(
+        menu: Menu,
+        at: impl Into<Option<Point<Pixels>>>,
+        focus_after: FocusHandle,
+        closed: impl Fn(&mut V) + 'static,
+        window: &mut Window,
+        cx: &mut Context<V>,
+    ) -> Self {
+        let menu = PopupMenu::build(window, cx, |kit, window, cx| {
+            menu.fill(kit.action_context(focus_after), window, cx)
+        });
+        menu.focus_handle(cx).focus(window, cx);
+        cx.notify();
+        Self {
+            _closed: cx.subscribe(&menu, move |view, _, _: &DismissEvent, cx| {
+                closed(view);
+                cx.notify();
+            }),
+            menu,
+            at: at.into(),
+        }
+    }
+
+    pub fn element(&self) -> AnyElement {
+        // Opens upwards near the foot of the window, so that no row is under the pointer yet.
+        let menu = anchored().when_some(self.at, |menu, at| menu.position(at));
+        deferred(menu.child(self.menu.clone()))
+            .with_priority(1)
+            .into_any_element()
+    }
+}
+
+/// The kit keeps a trigger's open state through `Selectable`, which a plain `Div` lacks.
+#[derive(IntoElement)]
+struct Trigger {
+    base: Stateful<Div>,
+    open: bool,
+}
+
+impl Styled for Trigger {
+    fn style(&mut self) -> &mut StyleRefinement {
+        self.base.style()
+    }
+}
+
+impl InteractiveElement for Trigger {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl Selectable for Trigger {
+    fn selected(mut self, selected: bool) -> Self {
+        self.open = selected;
+        self
+    }
+
+    fn is_selected(&self) -> bool {
+        self.open
+    }
+}
+
+impl DropdownMenu for Trigger {}
+
+impl RenderOnce for Trigger {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let t = tokens(cx);
+        self.base
+            .aria_expanded(self.open)
+            .when(self.open, |d| d.bg(t.hover_fill).text_color(t.text))
+    }
+}
+
+/// The menu is made each time it opens, so it offers what holds at that moment.
+pub trait HasMenu {
+    fn drop_menu(self, anchor: Anchor, menu: impl Fn(&mut App) -> Menu + 'static) -> AnyElement;
+    fn right_click_menu(self, menu: impl Fn(&mut App) -> Menu + 'static) -> AnyElement;
+}
+
+impl HasMenu for Stateful<Div> {
+    fn drop_menu(self, anchor: Anchor, menu: impl Fn(&mut App) -> Menu + 'static) -> AnyElement {
+        let trigger = Trigger {
+            base: self,
+            open: false,
+        };
+        trigger
+            .dropdown_menu_with_anchor(anchor, move |kit, window, cx| {
+                menu(cx).fill(kit, window, cx)
+            })
+            .into_any_element()
+    }
+
+    fn right_click_menu(self, menu: impl Fn(&mut App) -> Menu + 'static) -> AnyElement {
+        self.context_menu(move |kit, window, cx| menu(cx).fill(kit, window, cx))
+            .into_any_element()
+    }
+}
 
 pub const MENU_ROW: f32 = 32.;
 pub const MENU_SECTION: f32 = 28.;
@@ -23,7 +299,7 @@ const LEAD: f32 = 18.;
 
 type HoverHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
-/// The menu's box; the caller adds its height and scrolling.
+/// Only for overlays, whose lists have details, app icons and keys of their own; the caller adds its height and scrolling.
 pub fn menu(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
     let t = tokens(cx);
     div()

@@ -1,22 +1,19 @@
-use super::cells::MenuButton;
+use super::cells::menu_button;
+use super::menu::from_view;
 use super::model::{self, Section, SortOrder, ViewMode};
 use super::render::category_title;
 use super::view::Gallery;
 use crate::strings::fl;
 use es_ui::{
-    components::{IconButton, Segment, Segmented},
+    components::{HasMenu, IconButton, Menu, MenuEntry, Segment, Segmented},
     icons::IconName,
     tokens::{Tokens, Typeset},
 };
 use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, Styled, WeakEntity, Window, div,
+    Anchor, AnyElement, Context, IntoElement, ParentElement, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_component::{
-    Icon, Sizable,
-    input::Input,
-    menu::{DropdownMenu, PopupMenu, PopupMenuItem},
-};
+use gpui_component::{Sizable, input::Input};
 
 const TOOLBAR_HEIGHT: f32 = 52.;
 const SEARCH_WIDTH: f32 = 200.;
@@ -34,55 +31,40 @@ fn sort_title(sort: SortOrder) -> String {
     }
 }
 
-fn more_menu(menu: PopupMenu, view: &WeakEntity<Gallery>, cx: &Context<PopupMenu>) -> PopupMenu {
-    let Some(gallery) = view.upgrade() else {
-        return menu;
-    };
-    let gallery = gallery.read(cx);
-    let nothing = gallery.shown.is_empty();
-    let cloud = gallery.section == Section::Cloud;
-    let expired = !gallery.expired_shares().is_empty();
-    let act = |label: String, icon, f: fn(&mut Gallery, &mut Window, &mut Context<Gallery>)| {
-        let view = view.clone();
-        PopupMenuItem::new(label)
-            .icon(Icon::new(icon))
-            .on_click(move |_, window, cx| {
-                let _ = view.update(cx, |this, cx| f(this, window, cx));
-            })
-    };
-    menu.item(
-        act(
-            fl!("gallery-more-select-all"),
-            IconName::CircleCheck,
-            |g, window, cx| {
+impl Gallery {
+    fn sort_menu(&mut self, cx: &mut Context<Self>) -> Menu {
+        Menu::new().items(SortOrder::ALL.into_iter().map(|order| {
+            MenuEntry::new(sort_title(order))
+                .checked(order == self.sort)
+                .on_click(cx.listener(move |g, _, _, cx| g.set_sort(order, cx)))
+        }))
+    }
+
+    fn more_menu(&mut self, cx: &mut Context<Self>) -> Menu {
+        let nothing = self.shown.is_empty();
+        let all = MenuEntry::new(fl!("gallery-more-select-all"))
+            .icon(IconName::CircleCheck)
+            .disabled(nothing)
+            .on_click(cx.listener(|g, _, window, cx| {
                 g.focus.focus(window, cx);
                 g.select_all(cx);
-            },
-        )
-        .disabled(nothing),
-    )
-    .separator()
-    .when(cloud, |menu| {
-        menu.item(
-            act(
-                fl!("gallery-more-remove-expired"),
-                IconName::X,
-                |g, window, cx| g.ask_remove_expired(window, cx),
-            )
-            .disabled(!expired),
-        )
-    })
-    .item(
-        act(
-            fl!("gallery-more-delete-all"),
-            IconName::Trash,
-            |g, window, cx| g.ask_delete_all(window, cx),
-        )
-        .disabled(nothing),
-    )
-}
+            }));
+        let expired = (self.section == Section::Cloud).then(|| {
+            MenuEntry::new(fl!("gallery-more-remove-expired"))
+                .icon(IconName::X)
+                .disabled(self.expired_shares().is_empty())
+                .on_click(cx.listener(|g, _, window, cx| g.ask_remove_expired(window, cx)))
+        });
+        let delete = MenuEntry::removing(fl!("gallery-more-delete-all"))
+            .disabled(nothing)
+            .on_click(cx.listener(|g, _, window, cx| g.ask_delete_all(window, cx)));
+        Menu::new()
+            .item(all)
+            .separator()
+            .items(expired)
+            .item(delete)
+    }
 
-impl Gallery {
     fn selection_summary(&self) -> String {
         let count = fl!("gallery-status-selected", count = self.selection.len());
         match self.picked_items().map(|i| i.bytes).sum() {
@@ -153,9 +135,7 @@ impl Gallery {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let view = cx.entity().downgrade();
-        let sort_view = view.clone();
-        let more_view = view.clone();
-        let current = self.sort;
+        let switched = view.clone();
         let switcher = Segmented::new(
             "view-mode",
             fl!("gallery-view-help"),
@@ -175,27 +155,20 @@ impl Gallery {
             } else {
                 ViewMode::List
             };
-            let _ = view.update(cx, |this, cx| this.set_view(mode, cx));
+            let _ = switched.update(cx, |this, cx| this.set_view(mode, cx));
         });
-        let sort = MenuButton::new("sort", IconName::ArrowUpDown, fl!("gallery-sort-help"))
-            .dropdown_menu(move |mut menu, _, _| {
-                for order in SortOrder::ALL {
-                    let view = sort_view.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(sort_title(order))
-                            .checked(order == current)
-                            .on_click(move |_, _, cx| {
-                                let _ = view.update(cx, |this, cx| this.set_sort(order, cx));
-                            }),
-                    );
-                }
-                menu
-            });
+        let sort = menu_button("sort", IconName::ArrowUpDown, fl!("gallery-sort-help"), t);
+        let sort = sort.drop_menu(Anchor::TopLeft, from_view(&view, Gallery::sort_menu));
         let refresh = IconButton::new("refresh", IconName::RefreshCw, fl!("gallery-refresh-help"))
             .size(px(28.), px(15.))
             .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)));
-        let more = MenuButton::new("more", IconName::CircleEllipsis, fl!("gallery-more-help"))
-            .dropdown_menu(move |menu, _, cx| more_menu(menu, &more_view, cx));
+        let more = menu_button(
+            "more",
+            IconName::CircleEllipsis,
+            fl!("gallery-more-help"),
+            t,
+        );
+        let more = more.drop_menu(Anchor::TopLeft, from_view(&view, Gallery::more_menu));
         let several = self.selection.len() > 1;
         div()
             .flex()

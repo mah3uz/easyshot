@@ -1,13 +1,13 @@
 use super::edited;
 use super::layout::{Group, HEADER_HEIGHT};
-use super::menu::item_menu;
+use super::menu::from_view;
 use super::model::{self, ART_PAD, Item, MediaKind, Section, TITLE_HEIGHT};
 use super::shared;
 use super::thumbs::Thumb;
 use super::title::{TEXT, title};
 use super::view::Gallery;
 use crate::strings::fl;
-use es_ui::components::{EditorButton, Tip};
+use es_ui::components::{EditorButton, HasMenu, Tip};
 use es_ui::{
     a11y::{Accessible, Role, Toggled},
     icons::IconName,
@@ -15,16 +15,12 @@ use es_ui::{
     tokens::Tokens,
 };
 use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, ExternalDragPayload,
-    FileDragPaths, InteractiveElement, Interactivity, IntoElement, ObjectFit, ParentElement,
-    Render, RenderOnce, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement,
-    Styled, StyledImage, WeakEntity, Window, div, hsla, img, prelude::FluentBuilder, px,
-    transparent_black,
+    Anchor, AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, ExternalDragPayload,
+    FileDragPaths, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, StyledImage, WeakEntity, Window, div, hsla, img,
+    prelude::FluentBuilder, px, transparent_black,
 };
-use gpui_component::{
-    Icon, Selectable,
-    menu::{ContextMenuExt, DropdownMenu},
-};
+use gpui_component::Icon;
 use std::ops::Range;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -35,69 +31,27 @@ const MARK_TEXT_MIN: f32 = 96.;
 const CHECKBOX: f32 = 18.;
 const TITLE_PAD: f32 = 4.;
 
-/// A borderless icon button that opens a menu; the menu keeps its open state through `Selectable`.
-#[derive(IntoElement)]
-pub struct MenuButton {
-    base: Stateful<Div>,
+pub fn menu_button(
+    id: impl Into<ElementId>,
     icon: IconName,
-    open: bool,
-}
-
-impl MenuButton {
-    pub fn new(id: impl Into<ElementId>, icon: IconName, label: impl Into<SharedString>) -> Self {
-        let label: SharedString = label.into();
-        let tip = label.clone();
-        let base = div().id(id).accessible(Role::Button, label).tip(tip);
-        Self {
-            base,
-            icon,
-            open: false,
-        }
-    }
-}
-
-impl Styled for MenuButton {
-    fn style(&mut self) -> &mut StyleRefinement {
-        self.base.style()
-    }
-}
-
-impl InteractiveElement for MenuButton {
-    fn interactivity(&mut self) -> &mut Interactivity {
-        self.base.interactivity()
-    }
-}
-
-impl Selectable for MenuButton {
-    fn selected(mut self, selected: bool) -> Self {
-        self.open = selected;
-        self
-    }
-
-    fn is_selected(&self) -> bool {
-        self.open
-    }
-}
-
-impl DropdownMenu for MenuButton {}
-
-impl RenderOnce for MenuButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let t = tokens(cx);
-        let (hover, glyph, hover_glyph) = (t.hover_fill, t.text_secondary, t.text);
-        self.base
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(px(28.))
-            .rounded_full()
-            .text_color(glyph)
-            .aria_expanded(self.open)
-            .when(self.open, |d| d.bg(hover).text_color(hover_glyph))
-            .hover(move |s| s.bg(hover).text_color(hover_glyph))
-            .child(Icon::new(self.icon).size(px(15.)))
-    }
+    label: impl Into<SharedString>,
+    t: &Tokens,
+) -> Stateful<Div> {
+    let label: SharedString = label.into();
+    let (hover, hover_glyph) = (t.hover_fill, t.text);
+    div()
+        .id(id)
+        .accessible(Role::Button, label.clone())
+        .tip(label)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(28.))
+        .rounded_full()
+        .text_color(t.text_secondary)
+        .hover(move |s| s.bg(hover).text_color(hover_glyph))
+        .child(Icon::new(icon).size(px(15.)))
 }
 
 pub fn kind_title(kind: MediaKind) -> String {
@@ -347,8 +301,7 @@ fn cell(
     let group = SharedString::from(format!("cell-{id}"));
     let checkbox = item_checkbox(gallery, &t, item, &group, cx);
     let view = cx.entity().downgrade();
-    let menu_view = view.clone();
-    let button_view = view.clone();
+    let [dropped, menu] = [(); 2].map(|()| from_view(&view, move |g, cx| g.item_menu(id, cx)));
     let help = if item.local {
         fl!("gallery-item-help", title = item.name.clone())
     } else {
@@ -356,13 +309,13 @@ fn cell(
     };
     let busy = gallery.is_deleting(id);
     let going = gallery.trashing.contains(&id);
-    let actions = MenuButton::new(
+    let actions = menu_button(
         SharedString::from(format!("actions-{id}")),
         IconName::CircleEllipsis,
         fl!("gallery-menu-a11y", title = item.name.clone()),
+        &t,
     )
-    .size(px(20.))
-    .dropdown_menu(move |menu, _, cx| item_menu(menu, &button_view, id, cx));
+    .drop_menu(Anchor::TopLeft, dropped);
     div()
         .id(group.clone())
         .group(group)
@@ -434,11 +387,7 @@ fn cell(
                 )),
         )
         .on_click(move |event, window, cx| click(&view, id, event, window, cx))
-        .context_menu(move |menu, _, cx| {
-            let _ = menu_view.update(cx, |this, cx| this.pick_for_menu(id, cx));
-            item_menu(menu, &menu_view, id, cx)
-        })
-        .into_any_element()
+        .right_click_menu(menu)
 }
 
 pub fn grid_row(

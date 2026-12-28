@@ -41,6 +41,16 @@ if [ -n "$menu_hits" ]; then
     printf '%s\n' "$menu_hits" >&2
     exit 1
 fi
+kit_menu_hits=$(grep -rnIE \
+    -e 'PopupMenu|DropdownMenu|ContextMenuExt|dropdown_menu|\.context_menu\(' \
+    --include='*.rs' --exclude-dir=target crates |
+    grep -v '^crates/es-ui/src/components/menu.rs:' || true)
+
+if [ -n "$kit_menu_hits" ]; then
+    echo "grep-guard: the kit's menu used outside crates/es-ui/src/components/menu.rs (use Menu, MenuEntry, HasMenu and OpenMenu)" >&2
+    printf '%s\n' "$kit_menu_hits" >&2
+    exit 1
+fi
 toast_timer_hits=$(grep -rnIE \
     -e 'timer\((TOAST_DURATION|ERROR_DURATION|UNDO_DURATION|TOAST_HOLD)' \
     --include='*.rs' --exclude-dir=target --exclude-dir=tests crates |

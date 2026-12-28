@@ -2,19 +2,16 @@ use std::rc::Rc;
 
 use crate::components::Tip;
 use gpui::{
-    Anchor, AnyElement, App, Context, Div, ElementId, InteractiveElement, Interactivity,
-    IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, div, prelude::FluentBuilder, px,
+    Anchor, AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
-use gpui_component::{
-    Icon, Selectable,
-    menu::{DropdownMenu, PopupMenu, PopupMenuItem},
-};
+use gpui_component::Icon;
 
 use crate::{
     a11y::{Accessible, Role},
     components::{
-        IconButton,
+        HasMenu, IconButton, Menu, MenuEntry,
         button::{Interaction, focus_ring, keyed_focus, shows_focus},
         icon_button,
     },
@@ -32,49 +29,8 @@ const GAP: Pixels = px(7.);
 type SelectHandler = Rc<dyn Fn(Option<usize>, &mut Window, &mut App)>;
 type IndexHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type ActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
-type MenuBuilder = Rc<dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu>;
+type MenuBuilder = Rc<dyn Fn(&mut App) -> Menu>;
 type AddWrapper = Box<dyn FnOnce(AnyElement) -> AnyElement>;
-
-/// The menu keeps its trigger's open state through `Selectable`, which a plain `Div` lacks.
-#[derive(IntoElement)]
-struct Trigger {
-    base: Stateful<Div>,
-    open: bool,
-}
-
-impl Styled for Trigger {
-    fn style(&mut self) -> &mut StyleRefinement {
-        self.base.style()
-    }
-}
-
-impl InteractiveElement for Trigger {
-    fn interactivity(&mut self) -> &mut Interactivity {
-        self.base.interactivity()
-    }
-}
-
-impl Selectable for Trigger {
-    fn selected(mut self, selected: bool) -> Self {
-        self.open = selected;
-        self
-    }
-
-    fn is_selected(&self) -> bool {
-        self.open
-    }
-}
-
-impl DropdownMenu for Trigger {}
-
-impl RenderOnce for Trigger {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let hover = tokens(cx).hover_fill;
-        self.base
-            .aria_expanded(self.open)
-            .when(self.open, |d| d.bg(hover))
-    }
-}
 
 /// The pinned row above the inspector: a saved-preset menu, delete for the applied preset, and add.
 #[derive(IntoElement)]
@@ -158,10 +114,7 @@ impl PresetBar {
     }
 
     /// Replaces the default menu of saved presets.
-    pub fn menu(
-        mut self,
-        builder: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
-    ) -> Self {
+    pub fn menu(mut self, builder: impl Fn(&mut App) -> Menu + 'static) -> Self {
         self.menu = Some(Rc::new(builder));
         self
     }
@@ -234,36 +187,32 @@ impl RenderOnce for PresetBar {
         let presets = self.presets.clone();
         let on_select = self.on_select.clone();
         let custom = self.menu.clone();
-        let menu: gpui::AnyElement = if self.disabled {
+        let menu = if self.disabled {
             base.opacity(0.48).into_any_element()
         } else {
-            Trigger { base, open: false }
-                .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, window, cx| {
-                    if let Some(custom) = &custom {
-                        return custom(menu, window, cx);
-                    }
-                    let item = |label: SharedString, pick: Option<usize>| {
-                        let on_select = on_select.clone();
-                        PopupMenuItem::new(label).checked(pick == applied).on_click(
-                            move |_, window, cx| {
-                                if let Some(on_select) = &on_select {
-                                    on_select(pick, window, cx);
-                                }
-                            },
-                        )
-                    };
-                    let mut menu = menu
-                        .label(fl!("panels-presets-saved"))
-                        .item(item(fl!("panels-presets-current").into(), None));
-                    if presets.is_empty() {
-                        menu = menu.label(fl!("panels-presets-empty"));
-                    }
-                    for (i, name) in presets.iter().enumerate() {
-                        menu = menu.item(item(name.clone(), Some(i)));
-                    }
-                    menu
-                })
-                .into_any_element()
+            base.drop_menu(Anchor::TopLeft, move |cx| {
+                if let Some(custom) = &custom {
+                    return custom(cx);
+                }
+                let item = |label: SharedString, pick: Option<usize>| {
+                    let on_select = on_select.clone();
+                    MenuEntry::new(label)
+                        .checked(pick == applied)
+                        .on_click(move |_, window, cx| {
+                            if let Some(on_select) = &on_select {
+                                on_select(pick, window, cx);
+                            }
+                        })
+                };
+                let menu = Menu::new()
+                    .heading(fl!("panels-presets-saved"))
+                    .item(item(fl!("panels-presets-current").into(), None));
+                if presets.is_empty() {
+                    return menu.heading(fl!("panels-presets-empty"));
+                }
+                let saved = presets.iter().cloned().enumerate();
+                menu.items(saved.map(|(i, name)| item(name, Some(i))))
+            })
         };
 
         let deletable = applied.zip(self.on_delete);

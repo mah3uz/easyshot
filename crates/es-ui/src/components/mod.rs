@@ -53,7 +53,7 @@ pub use coming_soon::{ComingSoon, Feature};
 pub use dialog::Dialog;
 pub use disclosure::DisclosureSection;
 pub use focus_pad::{CENTRE, FOCUS_PAD_HEIGHT, FocusPad};
-pub use menu::{MenuItem, MenuLead, MenuNote, MenuSection};
+pub use menu::{HasMenu, Menu, MenuEntry, MenuItem, MenuLead, MenuNote, MenuSection, OpenMenu};
 pub use popover::{Popover, shadow as popover_shadow};
 pub use preset_bar::PresetBar;
 pub use share_popover::{SHARE_DAYS, SHARE_POPOVER_WIDTH, ShareEvent, SharePopover, ShareView};

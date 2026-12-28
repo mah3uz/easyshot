@@ -3,8 +3,11 @@ use crate::support;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use es_ui::components::{MenuItem, MenuLead};
-use gpui::{Context, IntoElement, ParentElement, Render, Styled, Window, div};
+use es_ui::components::{Menu, MenuEntry, MenuItem, MenuLead, OpenMenu};
+use gpui::{
+    Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled,
+    Window, actions, div, point, px,
+};
 use image::{Rgba, RgbaImage};
 use support::*;
 
@@ -89,4 +92,82 @@ fn an_app_icon_draws_from_png_or_svg_and_a_missing_one_falls_back_to_the_window_
         none.pixels().any(|p| p != ground),
         "the generic window glyph stands in"
     );
+}
+
+actions!(menu_test, [Wipe]);
+
+struct Owner {
+    focus: FocusHandle,
+    menu: Option<OpenMenu>,
+    ran: Vec<&'static str>,
+}
+
+impl Render for Owner {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &Wipe, _, _| this.ran.push("key")))
+            .children(self.menu.as_ref().map(OpenMenu::element))
+    }
+}
+
+fn owner(menu: impl FnOnce(&mut Context<Owner>) -> Menu) -> (App, Entity<Owner>) {
+    let (mut app, owner) = open(200., |_, cx| Owner {
+        focus: cx.focus_handle(),
+        menu: None,
+        ran: Vec::new(),
+    });
+    let handle = app.window.into();
+    app.cx
+        .update_window(handle, |_, window, cx| {
+            owner.update(cx, |this, cx| {
+                let (menu, back) = (menu(cx), this.focus.clone());
+                let closed = |this: &mut Owner| this.menu = None;
+                let at = point(px(10.), px(10.));
+                this.menu = Some(OpenMenu::new(menu, at, back, closed, window, cx));
+            });
+        })
+        .expect("window is open");
+    app.settle();
+    (app, owner)
+}
+
+fn wipe(is_off: bool) -> impl FnOnce(&mut Context<Owner>) -> Menu {
+    move |cx| {
+        let wipe = MenuEntry::removing("Wipe")
+            .key(Wipe)
+            .disabled(is_off)
+            .on_click(cx.listener(|this, _, _, _| this.ran.push("click")));
+        Menu::new().item(wipe)
+    }
+}
+
+fn choose_first(app: &mut App, owner: &Entity<Owner>) -> (Vec<&'static str>, bool, bool) {
+    key(app, "down");
+    key(app, "enter");
+    let handle = app.window.into();
+    app.cx
+        .update_window(handle, |_, window, cx| {
+            let this = owner.read(cx);
+            let has_focus = this.focus.is_focused(window);
+            (this.ran.clone(), this.menu.is_none(), has_focus)
+        })
+        .expect("window is open")
+}
+
+#[test]
+fn the_keyboard_runs_a_row_once_and_the_focus_comes_back() {
+    let (mut app, owner) = owner(wipe(false));
+    assert_eq!(
+        choose_first(&mut app, &owner),
+        (vec!["click"], true, true),
+        "the key is only shown, so its action must not run as well"
+    );
+}
+
+#[test]
+fn the_keyboard_cannot_run_a_row_that_is_off() {
+    let (mut app, owner) = owner(wipe(true));
+    assert_eq!(choose_first(&mut app, &owner), (vec![], true, true));
 }

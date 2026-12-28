@@ -2,168 +2,125 @@ use super::model::MediaKind;
 use super::shared::ShareAction;
 use super::view::Gallery;
 use crate::strings::fl;
+use es_ui::components::{Menu, MenuEntry};
 use es_ui::icons::IconName;
-use gpui::{Context, WeakEntity, Window, prelude::FluentBuilder};
-use gpui_component::{
-    Icon,
-    menu::{PopupMenu, PopupMenuItem},
-};
+use gpui::{App, Context, WeakEntity};
 use uuid::Uuid;
 
-fn share_entry(action: ShareAction) -> (String, IconName) {
+fn share_entry(action: ShareAction) -> MenuEntry {
+    let entry = |label: String, icon| MenuEntry::new(label).icon(icon);
     match action {
-        ShareAction::CopyLink => (fl!("gallery-menu-copy-link"), IconName::Link),
-        ShareAction::OpenLink => (fl!("gallery-menu-open-link"), IconName::Cloud),
-        ShareAction::CopyFileLink => (fl!("gallery-menu-copy-file-link"), IconName::Copy),
-        ShareAction::Delete => (fl!("gallery-menu-delete-cloud"), IconName::Trash),
-        ShareAction::Remove => (fl!("gallery-menu-remove-expired"), IconName::X),
+        ShareAction::CopyLink => entry(fl!("gallery-menu-copy-link"), IconName::Link),
+        ShareAction::OpenLink => entry(fl!("gallery-menu-open-link"), IconName::Cloud),
+        ShareAction::CopyFileLink => entry(fl!("gallery-menu-copy-file-link"), IconName::Copy),
+        ShareAction::Delete => MenuEntry::removing(fl!("gallery-menu-delete-cloud")),
+        ShareAction::Remove => entry(fl!("gallery-menu-remove-expired"), IconName::X),
     }
 }
 
-fn bulk_menu(menu: PopupMenu, view: &WeakEntity<Gallery>, count: usize, cloud: bool) -> PopupMenu {
-    let act = |label: String, icon, f: fn(&mut Gallery, &mut Window, &mut Context<Gallery>)| {
-        let view = view.clone();
-        PopupMenuItem::new(label)
-            .icon(Icon::new(icon))
-            .on_click(move |_, window, cx| {
-                let _ = view.update(cx, |this, cx| f(this, window, cx));
-            })
-    };
-    let menu = if cloud {
-        menu.item(act(
-            fl!("gallery-bulk-copy-links"),
-            IconName::Link,
-            |g, _, cx| g.copy_selected(cx),
-        ))
-    } else {
-        menu.item(act(
-            fl!("gallery-bulk-menu-copy", count = count),
-            IconName::Copy,
-            |g, _, cx| g.copy_selected(cx),
-        ))
-        .item(act(
-            fl!("gallery-menu-save"),
-            IconName::Download,
-            |g, _, cx| g.save_selected(cx),
-        ))
-        .item(act(
-            fl!("gallery-menu-reveal"),
-            IconName::FolderOpen,
-            |g, _, cx| g.show_selected_in_folder(cx),
-        ))
-    };
-    let delete = if cloud {
-        fl!("gallery-bulk-menu-delete-cloud", count = count)
-    } else {
-        fl!("gallery-bulk-menu-trash", count = count)
-    };
-    menu.separator()
-        .item(act(delete, IconName::Trash, |g, window, cx| {
-            g.delete_selected(window, cx)
-        }))
-}
-
-/// Read as the menu opens, so it offers what the item allows now.
-pub(super) fn item_menu(
-    menu: PopupMenu,
+/// The view is read as the menu opens, so it offers what holds then.
+pub(super) fn from_view(
     view: &WeakEntity<Gallery>,
-    id: Uuid,
-    cx: &Context<PopupMenu>,
-) -> PopupMenu {
-    let Some(offer) = view.upgrade().and_then(|v| v.read(cx).offer(id)) else {
-        return menu;
-    };
-    let act = |label: String,
-               icon: IconName,
-               f: fn(&mut Gallery, Uuid, &mut Window, &mut Context<Gallery>)| {
-        let view = view.clone();
-        PopupMenuItem::new(label)
-            .icon(Icon::new(icon))
-            .on_click(move |_, window, cx| {
-                let _ = view.update(cx, |this, cx| f(this, id, window, cx));
-            })
-    };
-    let share =
-        |menu: PopupMenu, action: &ShareAction| {
-            let (label, icon) = share_entry(*action);
-            let (view, action) = (view.clone(), *action);
-            menu.item(PopupMenuItem::new(label).icon(Icon::new(icon)).on_click(
-                move |_, window, cx| {
-                    let _ = view.update(cx, |this, cx| this.share_action(id, action, window, cx));
-                },
-            ))
+    menu: impl Fn(&mut Gallery, &mut Context<Gallery>) -> Menu + 'static,
+) -> impl Fn(&mut App) -> Menu + 'static {
+    let view = view.clone();
+    move |cx| view.update(cx, &menu).unwrap_or_default()
+}
+
+impl Gallery {
+    pub(super) fn item_menu(&mut self, id: Uuid, cx: &mut Context<Self>) -> Menu {
+        self.pick_for_menu(id, cx);
+        let Some(offer) = self.offer(id) else {
+            return Menu::new();
         };
-    let count = view.upgrade().map_or(0, |v| v.read(cx).selection.len());
-    if count > 1 {
-        return bulk_menu(menu, view, count, offer.cloud);
-    }
-    let (kind, local) = (offer.kind, offer.local);
-    let (links, ending): (Vec<ShareAction>, Vec<ShareAction>) = offer
-        .share
-        .iter()
-        .partition(|a| !matches!(a, ShareAction::Delete | ShareAction::Remove));
-    let menu = menu
-        .item(
-            act(
-                fl!("gallery-menu-open"),
-                IconName::SquareArrowOutUpRight,
-                |g, id, _, cx| g.open(id, cx),
-            )
-            .disabled(!local),
-        )
-        .item(
-            act(
-                fl!("gallery-menu-edit"),
-                IconName::Pencil,
-                |g, id, _, cx| g.edit(id, cx),
-            )
-            .disabled(!local || kind != MediaKind::Screenshot),
-        )
-        .when(kind == MediaKind::Screenshot && !offer.cloud, |menu| {
-            menu.item(act(
-                fl!("gallery-menu-rename"),
-                IconName::PencilLine,
-                |g, _, window, cx| g.ask_rename(window, cx),
-            ))
-        })
-        .when(kind == MediaKind::Video, |menu| {
+        if self.selection.len() > 1 {
+            return self.bulk_menu(offer.cloud, cx);
+        }
+        let (kind, local) = (offer.kind, offer.local);
+        let (links, ending): (Vec<ShareAction>, Vec<ShareAction>) = offer
+            .share
+            .iter()
+            .partition(|a| !matches!(a, ShareAction::Delete | ShareAction::Remove));
+        let share = |action: ShareAction| {
+            share_entry(action).on_click(cx.listener(move |g, _, window, cx| {
+                g.share_action(id, action, window, cx);
+            }))
+        };
+        let open = MenuEntry::new(fl!("gallery-menu-open"))
+            .icon(IconName::SquareArrowOutUpRight)
+            .disabled(!local)
+            .on_click(cx.listener(move |g, _, _, cx| g.open(id, cx)));
+        let edit = MenuEntry::new(fl!("gallery-menu-edit"))
+            .icon(IconName::Pencil)
+            .disabled(!local || kind != MediaKind::Screenshot)
+            .on_click(cx.listener(move |g, _, _, cx| g.edit(id, cx)));
+        let mut menu = Menu::new().items([open, edit]);
+        if kind == MediaKind::Screenshot && !offer.cloud {
+            let rename = MenuEntry::new(fl!("gallery-menu-rename"))
+                .icon(IconName::PencilLine)
+                .on_click(cx.listener(|g, _, window, cx| g.ask_rename(window, cx)));
+            menu = menu.item(rename);
+        }
+        if kind == MediaKind::Video {
             let words = match offer.edited {
                 true => fl!("gallery-menu-continue-editing"),
                 false => fl!("gallery-menu-open-studio"),
             };
-            menu.item(
-                act(words, IconName::Film, |g, id, _, cx| g.open_studio(id, cx)).disabled(!local),
-            )
-        })
-        .when(!offer.cloud, |menu| {
-            menu.separator()
-                .item(act(
-                    fl!("gallery-menu-copy"),
-                    IconName::Copy,
-                    |g, _, _, cx| g.copy_selected(cx),
-                ))
-                .item(act(
-                    fl!("gallery-menu-save"),
-                    IconName::Download,
-                    |g, _, _, cx| g.save_selected(cx),
-                ))
-        })
-        .item(
-            act(
-                fl!("gallery-menu-reveal"),
-                IconName::FolderOpen,
-                |g, id, _, cx| g.show_in_folder(id, cx),
-            )
-            .disabled(!local),
-        )
-        .when(!links.is_empty(), |menu| menu.separator());
-    let menu = links.iter().fold(menu, share);
-    let menu = menu.when(!ending.is_empty() || !offer.cloud, |menu| menu.separator());
-    ending.iter().fold(menu, share).when(!offer.cloud, |menu| {
-        menu.item(act(
-            fl!("gallery-menu-trash"),
-            IconName::Trash,
-            |g, id, _, cx| g.trash(&[id], cx),
-        ))
-    })
+            let studio = MenuEntry::new(words)
+                .icon(IconName::Film)
+                .disabled(!local)
+                .on_click(cx.listener(move |g, _, _, cx| g.open_studio(id, cx)));
+            menu = menu.item(studio);
+        }
+        if !offer.cloud {
+            let copy = MenuEntry::new(fl!("gallery-menu-copy"))
+                .icon(IconName::Copy)
+                .on_click(cx.listener(|g, _, _, cx| g.copy_selected(cx)));
+            let save = MenuEntry::new(fl!("gallery-menu-save"))
+                .icon(IconName::Download)
+                .on_click(cx.listener(|g, _, _, cx| g.save_selected(cx)));
+            menu = menu.separator().items([copy, save]);
+        }
+        let reveal = MenuEntry::new(fl!("gallery-menu-reveal"))
+            .icon(IconName::FolderOpen)
+            .disabled(!local)
+            .on_click(cx.listener(move |g, _, _, cx| g.show_in_folder(id, cx)));
+        let trash = (!offer.cloud).then(|| {
+            MenuEntry::removing(fl!("gallery-menu-trash"))
+                .on_click(cx.listener(move |g, _, _, cx| g.trash(&[id], cx)))
+        });
+        menu.item(reveal)
+            .separator()
+            .items(links.into_iter().map(share))
+            .separator()
+            .items(ending.into_iter().map(share))
+            .items(trash)
+    }
+
+    fn bulk_menu(&self, cloud: bool, cx: &mut Context<Self>) -> Menu {
+        let count = self.selection.len();
+        let copy = cx.listener(|g, _, _, cx| g.copy_selected(cx));
+        let menu = if cloud {
+            let links = MenuEntry::new(fl!("gallery-bulk-copy-links")).icon(IconName::Link);
+            Menu::new().item(links.on_click(copy))
+        } else {
+            let words = fl!("gallery-bulk-menu-copy", count = count);
+            let copy = MenuEntry::new(words).icon(IconName::Copy).on_click(copy);
+            let save = MenuEntry::new(fl!("gallery-menu-save"))
+                .icon(IconName::Download)
+                .on_click(cx.listener(|g, _, _, cx| g.save_selected(cx)));
+            let reveal = MenuEntry::new(fl!("gallery-menu-reveal"))
+                .icon(IconName::FolderOpen)
+                .on_click(cx.listener(|g, _, _, cx| g.show_selected_in_folder(cx)));
+            Menu::new().items([copy, save, reveal])
+        };
+        let words = if cloud {
+            fl!("gallery-bulk-menu-delete-cloud", count = count)
+        } else {
+            fl!("gallery-bulk-menu-trash", count = count)
+        };
+        let delete = MenuEntry::removing(words)
+            .on_click(cx.listener(|g, _, window, cx| g.delete_selected(window, cx)));
+        menu.separator().item(delete)
+    }
 }
