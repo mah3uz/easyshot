@@ -40,6 +40,8 @@ icons! {
     lucide {
         ALargeSmall = "a-large-small",
         AppWindow = "app-window",
+        ArrowLeftFromLine = "arrow-left-from-line",
+        ArrowRightFromLine = "arrow-right-from-line",
         ArrowUpDown = "arrow-up-down",
         ArrowUpRight = "arrow-up-right",
         AudioLines = "audio-lines",
@@ -68,6 +70,7 @@ icons! {
         Eye = "eye",
         EyeOff = "eye-off",
         Film = "film",
+        Flag = "flag",
         FlipHorizontal2 = "flip-horizontal-2",
         FlipVertical2 = "flip-vertical-2",
         Folder = "folder",

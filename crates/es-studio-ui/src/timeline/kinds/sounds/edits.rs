@@ -2,14 +2,14 @@ use super::{Sound, Sounds, freed, restorable, set_of, when_free};
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use crate::timeline::kinds::{Parts, PieceKind};
-use crate::timeline::rows::{Kind, RULER, TICKS};
+use crate::timeline::rows::Kind;
 use crate::{EditError, Item};
 use es_model::studio::{MIN_CLIP, SoundFileId, SoundMedia, SoundPiece, SpedAudio};
 use es_project::SoundFound;
 use es_studio::ops::{
     ClipSet, ClipSoundSet, Op, SoundDuplicate, SoundReplace, SoundSet, SoundSplit,
 };
-use gpui::{Context, Pixels, Point, Window, point, px};
+use gpui::{Context, Pixels, Point, Window, point};
 
 pub(crate) fn mute_label(is_muted: bool, sounds: usize) -> String {
     if is_muted {
@@ -82,11 +82,7 @@ impl Timeline {
 
     pub fn sound_place(&self, item: Item, frame: i64, cx: &gpui::App) -> Option<Point<Pixels>> {
         let row = self.sound(item)?.row;
-        let rows = self.rows(cx);
-        let down = self.down(&rows);
-        let row = rows.iter().find(|r| r.kind == row)?;
-        let middle = RULER + row.top + row.height / 2. - down;
-        Some(self.place(frame) + point(px(0.), px((middle - TICKS / 2.) as f32)))
+        Some(point(self.place(frame).x, self.middle_of(row, cx)?))
     }
 
     pub(crate) fn selected_sounds(&self, cx: &gpui::App) -> Vec<Item> {
@@ -99,8 +95,7 @@ impl Timeline {
     }
 
     pub(in crate::timeline) fn newest_sound(&self, cx: &gpui::App) -> Option<Item> {
-        let piece = self.session.read(cx).document()?.audio.pieces.last()?;
-        Some(Item::FreeSound(piece.id))
+        Sounds.newest(self.session.read(cx).document()?)
     }
 
     /// Freeing a sound that its clip silences would make it be heard.
@@ -218,17 +213,6 @@ impl Timeline {
         piece.own_length()?;
         let (id, name) = (piece.id.into(), None);
         Some(vec![SoundDuplicate { id, r#as: name }.into()])
-    }
-
-    pub(crate) fn duplicate_sound(&mut self, item: Item, cx: &mut Context<Self>) {
-        let Some(ops) = self.copy_of(item, cx) else {
-            return;
-        };
-        if self.change_all(fl!("studio-step-sound-duplicate"), ops, cx)
-            && let Some(copy) = self.newest_sound(cx)
-        {
-            self.now_chosen(vec![copy], cx);
-        }
     }
 
     pub(in crate::timeline) fn now_chosen(&mut self, items: Vec<Item>, cx: &mut Context<Self>) {

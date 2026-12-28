@@ -336,9 +336,6 @@ fn a_sound_silenced_by_its_fast_clip_is_unmuted_before_it_is_moved() {
 fn clip_menu(studio: &mut Studio, frame: i64) {
     let at = on_clip(studio, frame);
     studio.right_click(at);
-    for key in ["down", "down", "down", "down", "enter"] {
-        studio.key(key);
-    }
 }
 
 #[test]
@@ -349,6 +346,7 @@ fn a_removed_sound_is_restored_unless_it_would_be_heard_twice() {
     choose(&mut studio, second, 200, &LAST);
     assert_eq!(shown(&mut studio), [(true, 0..120)]);
     clip_menu(&mut studio, 200);
+    studio.pick("Restore Sound");
     assert_eq!(undo_label(&mut studio).as_deref(), Some("Restore Sound"));
     assert_eq!(shown(&mut studio), TIED);
 
@@ -356,11 +354,13 @@ fn a_removed_sound_is_restored_unless_it_would_be_heard_twice() {
     let moved = [(true, 0..120), (false, 100..220)];
     assert_eq!(shown(&mut studio), moved);
     clip_menu(&mut studio, 200);
-    assert_eq!(ids(&mut studio).len(), 1, "the fourth row is Delete then");
-    studio.key("ctrl-z");
+    let choices = studio.choices();
+    assert!(!choices.contains(&"Restore Sound".into()), "{choices:?}");
+    studio.key("escape");
     let piece = free(&mut studio, 0);
     choose(&mut studio, piece, 210, &LAST);
     clip_menu(&mut studio, 200);
+    studio.pick("Restore Sound");
     assert_eq!(shown(&mut studio), TIED);
     studio.end();
 }

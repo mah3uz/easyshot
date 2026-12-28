@@ -2,14 +2,16 @@ use super::Timeline;
 use super::flags;
 use super::rows::{RULER, TICKS};
 use super::scale::{Ruler, Tick};
+use crate::keys::TRACKS;
 use crate::strings::fl;
 use crate::window::clock;
 use es_ui::a11y::{Accessible, Role};
+use es_ui::components::focus_ring;
 use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
-    AnyElement, Bounds, CursorStyle, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Styled, WeakEntity, canvas, div, fill, point, px,
-    size,
+    AnyElement, Bounds, CursorStyle, FocusHandle, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Styled, WeakEntity, canvas, div,
+    fill, point, prelude::FluentBuilder, px, size,
 };
 
 fn labels(marks: &Ruler, width: f64, handles: [Option<f64>; 2], t: &Tokens) -> Vec<AnyElement> {
@@ -44,11 +46,12 @@ pub fn bar(
     marks: Ruler,
     width: f64,
     handles: [Option<f64>; 2],
+    (focus, has_ring): (&FocusHandle, bool),
     t: &Tokens,
 ) -> impl IntoElement {
     let labels = labels(&marks, width, handles, t);
     let (strong, weak) = (t.text_tertiary, t.separator);
-    let (press, drag) = (timeline.clone(), timeline.clone());
+    let [press, drag, menu] = [(); 3].map(|()| timeline.clone());
     let ticks = canvas(
         |_, _, _| {},
         move |room, (), window, _| {
@@ -91,6 +94,8 @@ pub fn bar(
     div()
         .id("ruler")
         .accessible(Role::Group, fl!("studio-ruler-a11y"))
+        .key_context(TRACKS)
+        .track_focus(focus)
         .relative()
         .flex_none()
         .w_full()
@@ -106,6 +111,13 @@ pub fn bar(
                 }
             });
         })
+        .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+            cx.stop_propagation();
+            let pointer = (event.position, event.modifiers);
+            let _ = menu.update(cx, |timeline, cx| {
+                timeline.open_ruler_menu(Some(pointer), window, cx);
+            });
+        })
         .child(
             ticks
                 .absolute()
@@ -115,4 +127,5 @@ pub fn bar(
                 .h(px(TICKS as f32)),
         )
         .children(labels)
+        .when(has_ring, |d| d.child(focus_ring(t, px(4.))))
 }

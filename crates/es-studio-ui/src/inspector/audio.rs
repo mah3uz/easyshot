@@ -89,6 +89,12 @@ fn sounds(doc: &EditDocument) -> impl Iterator<Item = (String, &SoundTrack)> {
     })
 }
 
+/// With nothing selected the tracks are the first rows of their tab.
+pub(super) fn row_of_track(doc: &EditDocument, track: usize) -> Option<usize> {
+    let track = doc.audio.tracks.get(track)?;
+    sounds(doc).position(|(_, other)| std::ptr::eq(other, track))
+}
+
 fn has_sound(doc: &EditDocument) -> bool {
     sounds(doc).next().is_some()
 }

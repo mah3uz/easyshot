@@ -1,29 +1,61 @@
 use super::Timeline;
-use super::clips::speed_label;
-use super::kinds::PieceKind;
+use super::kinds::{At, PieceKind, Pointer};
 use super::points::Flag;
 use super::rows::RULER;
-use super::sounds::restorable;
 use crate::Item;
 use crate::keys::{Command, Run};
 use crate::strings::fl;
-use es_model::studio::{Clip, ClipId, SpedAudio, Speed, ZoomId};
-use es_studio::ClipEditError;
-use es_studio::ops::{ClipSet, Op};
+use crate::window::clock;
 use es_ui::components::{self, Menu, MenuEntry};
 use es_ui::icons::IconName;
-use gpui::{
-    AnyElement, Context, FocusHandle, Modifiers, MouseDownEvent, Pixels, Point, Window, point, px,
-};
+use gpui::{AnyElement, Context, FocusHandle, Pixels, Point, SharedString, Window, point, px};
 use std::ops::Range;
 
-const SPEEDS: [u32; 7] = [50, 75, 100, 125, 150, 200, 400];
 const WIDTH: Range<Pixels> = px(128.)..px(300.);
-const SPEEDS_WIDTH: Range<Pixels> = px(96.)..px(300.);
 
 pub(super) struct OpenMenu {
     menu: components::OpenMenu,
-    is_a_flags: bool,
+    choices: Vec<(SharedString, bool)>,
+    is_about: FocusHandle,
+}
+
+/// Every menu of the timeline is made of these, which keeps its rows in one order.
+#[derive(Default)]
+pub struct Choices {
+    pub go: Option<MenuEntry>,
+    pub split: Option<MenuEntry>,
+    pub mute: Option<MenuEntry>,
+    pub duplicate: Option<MenuEntry>,
+    pub replace: Option<MenuEntry>,
+    pub own: Vec<Vec<MenuEntry>>,
+    pub settings: Option<MenuEntry>,
+    pub remove: Option<MenuEntry>,
+}
+
+impl Choices {
+    fn menu(self) -> Menu {
+        let first = [self.go, self.split, self.mute, self.duplicate, self.replace];
+        let first: Vec<MenuEntry> = first.into_iter().flatten().collect();
+        let last = [self.settings, self.remove].map(|row| row.into_iter().collect());
+        let groups = [first].into_iter().chain(self.own).chain(last);
+        let groups = groups.filter(|group| !group.is_empty()).enumerate();
+        groups.fold(Menu::new().width(WIDTH), |menu, (i, group)| {
+            let menu = if i > 0 { menu.separator() } else { menu };
+            menu.items(group)
+        })
+    }
+}
+
+pub struct Asked {
+    pub at: At,
+    pub frame: i64,
+    pub is_here: bool,
+}
+
+impl Asked {
+    pub fn pointed_at(&self) -> Option<i64> {
+        self.is_here.then_some(self.frame)
+    }
 }
 
 impl Timeline {
@@ -31,114 +63,96 @@ impl Timeline {
         self.menu.is_some()
     }
 
-    pub(super) fn is_about_a_flag(&self) -> bool {
-        let menu = self.menu.as_ref();
-        self.naming.is_some() || menu.is_some_and(|menu| menu.is_a_flags)
+    pub fn menu_choices(&self) -> &[(SharedString, bool)] {
+        self.menu.as_ref().map_or(&[], |menu| &menu.choices)
     }
 
-    pub(super) fn open_menu(
+    pub(super) fn has_menu_about(&self, focus: &FocusHandle) -> bool {
+        self.menu.as_ref().is_some_and(|m| m.is_about == *focus)
+    }
+
+    pub(super) fn is_about_a_flag(&self) -> bool {
+        self.naming.is_some() || self.has_menu_about(&self.flag_focus)
+    }
+
+    pub(super) fn open_piece_menu(
         &mut self,
-        id: ClipId,
-        pointer: Option<(Point<Pixels>, Modifiers)>,
+        (item, place): At,
+        pointer: Option<Pointer>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.is_dragging() {
+        let Some(kind) = PieceKind::of(item).filter(|_| !self.is_dragging()) else {
             return;
-        }
-        self.focus_piece(Item::Clip(id), window, cx);
-        if !self.selected_clips(cx).contains(&id) {
-            let item = Item::Clip(id);
+        };
+        self.focus_piece(item, window, cx);
+        if !self.selected(kind, cx).contains(&item) {
             self.session.update(cx, |s, cx| s.select([item], cx));
         }
-        let at = pointer.map_or_else(|| self.beside_clip(id), |(at, _)| at);
-        let split_at = match pointer {
-            Some((at, keys)) => self.split_place(at.x, keys),
-            None => self.playback.read(cx).frame(),
+        let at = pointer.map_or_else(|| self.beside(item, cx), |(at, _)| at);
+        let asked = Asked {
+            at: (item, place),
+            frame: pointer.map_or_else(|| self.now(cx), |(at, keys)| self.split_place(at.x, keys)),
+            is_here: pointer.is_some(),
         };
-        let menu = self.clip_menu(pointer.is_some(), split_at, cx);
-        self.show_menu(
-            menu,
-            at,
-            self.focus_of(PieceKind::Clips).clone(),
-            window,
-            cx,
-        );
+        let choices = self.piece_choices(kind, &asked, cx);
+        self.show_menu(choices, at, self.focus_of(kind).clone(), window, cx);
     }
 
-    fn clip_menu(&self, is_here: bool, split_at: i64, cx: &mut Context<Self>) -> Menu {
-        let session = self.session.read(cx);
-        let document = session.document().cloned().unwrap_or_default();
-        let cursor_in_video = session.cursor_in_video();
-        let can_edit = self.can_edit(cx);
-        let chosen = self.selected_clips(cx);
-        let clips = document.clips.iter().filter(|c| chosen.contains(&c.id));
-        let clips: Vec<&Clip> = clips.collect();
-        let first = clips.first().map(|c| c.speed_percent);
-        let shared = first.filter(|speed| clips.iter().all(|c| c.speed_percent == *speed));
-        let mut sped = clips.iter().filter(|c| c.speed_percent != Speed::NORMAL);
-        let has_sped = sped.clone().next().is_some();
-        let is_muted = has_sped && sped.all(|c| c.sped_audio == SpedAudio::Mute);
-        let is_hidden = clips.iter().all(|c| c.hide_cursor);
-        let can_restore_sound = clips.iter().any(|c| !restorable(&document, c).is_empty());
-
-        let split = split_row(is_here)
-            .disabled(!can_edit)
-            .on_click(cx.listener(move |t, _, _, cx| t.split(split_at, cx)));
-        let speeds = SPEEDS.iter().filter_map(|p| Speed::from_percent(*p).ok());
-        let speeds = speeds.map(|speed| {
-            MenuEntry::new(speed_label(speed))
-                .checked(shared == Some(speed))
-                .on_click(cx.listener(move |t, _, _, cx| t.set_speed(speed, cx)))
-        });
-        let speeds = Menu::new().width(SPEEDS_WIDTH).items(speeds);
-        let speed = MenuEntry::submenu(fl!("studio-menu-speed"), speeds)
-            .icon(IconName::Timer)
-            .disabled(!can_edit);
-        let mute = MenuEntry::new(fl!("studio-menu-mute"))
-            .icon(IconName::VolumeOff)
-            .checked(is_muted)
-            .disabled(!can_edit || !has_sped)
-            .on_click(cx.listener(move |t, _, _, cx| t.set_muted(!is_muted, cx)));
-        let restore = can_restore_sound.then(|| {
-            MenuEntry::new(fl!("studio-step-sound-restore"))
-                .icon(IconName::Volume2)
+    fn piece_choices(&self, kind: PieceKind, asked: &Asked, cx: &mut Context<Self>) -> Choices {
+        let (parts, can_edit) = (kind.parts(), self.can_edit(cx));
+        let ((item, place), frame) = (asked.at, asked.frame);
+        let go = MenuEntry::new(fl!("studio-menu-go"))
+            .icon(IconName::SkipForward)
+            .on_click(cx.listener(move |t, _, _, cx| t.go_to(item, place, cx)));
+        let split = parts.can_be_split().then(|| {
+            let words = if asked.is_here {
+                fl!("studio-menu-split-here")
+            } else {
+                fl!("studio-menu-split-playhead")
+            };
+            MenuEntry::new(words)
+                .icon(IconName::Scissors)
                 .disabled(!can_edit)
-                .on_click(cx.listener(|t, _, _, cx| t.restore_sounds(cx)))
+                .on_click(cx.listener(move |t, _, _, cx| kind.parts().split(t, item, frame, cx)))
         });
-        let cursor = if cursor_in_video {
-            fl!("studio-menu-cursor-in-video")
-        } else {
-            fl!("studio-menu-hide-cursor")
-        };
-        let cursor = MenuEntry::new(cursor)
-            .icon(IconName::MousePointer2Off)
-            .checked(is_hidden && !cursor_in_video)
-            .disabled(!can_edit || cursor_in_video)
-            .on_click(cx.listener(move |t, _, _, cx| t.set_cursor_hidden(!is_hidden, cx)));
-        Menu::new()
-            .width(WIDTH)
-            .items([split, self.add_zoom_row(split_at, cx)])
-            .separator()
-            .items([speed, mute])
-            .items(restore)
-            .item(cursor)
-            .separator()
-            .item(self.delete_row(cx))
+        let duplicate = (self.selected(kind, cx).len() == 1).then(|| {
+            MenuEntry::new(fl!("studio-menu-duplicate"))
+                .icon(IconName::Copy)
+                .disabled(!can_edit || parts.copy(self, (item, place), cx).is_none())
+                .on_click(cx.listener(move |t, _, _, cx| t.duplicate((item, place), cx)))
+        });
+        let remove = MenuEntry::removing(self.delete_label(cx))
+            .key(Run(Command::DeleteClips))
+            .disabled(!can_edit)
+            .on_click(cx.listener(|t, _, _, cx| t.delete_selected(cx)));
+        Choices {
+            go: Some(go),
+            split,
+            duplicate,
+            settings: Some(self.settings_row(kind, None, cx)),
+            remove: Some(remove),
+            ..parts.choices(self, asked, cx)
+        }
     }
 
     pub(super) fn show_menu(
         &mut self,
-        menu: Menu,
+        choices: Choices,
         at: Point<Pixels>,
-        focus_after: FocusHandle,
+        is_about: FocusHandle,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let is_a_flags = focus_after == self.flag_focus;
+        let menu = choices.menu();
+        let choices = menu.choices();
         let closed = |this: &mut Self| this.menu = None;
-        let menu = components::OpenMenu::new(menu, at, focus_after, closed, window, cx);
-        self.menu = Some(OpenMenu { menu, is_a_flags });
+        let menu = components::OpenMenu::new(menu, at, is_about.clone(), closed, window, cx);
+        self.menu = Some(OpenMenu {
+            menu,
+            choices,
+            is_about,
+        });
         self.redraw(cx);
     }
 
@@ -164,201 +178,119 @@ impl Timeline {
             .key(Run(Command::DeleteClips))
             .disabled(!can_edit)
             .on_click(cx.listener(move |t, _, _, cx| t.remove_marker(id, cx)));
-        let menu = Menu::new().items([rename, delete]);
-        let at = pointer.unwrap_or(below);
-        self.show_menu(menu, at, self.flag_focus.clone(), window, cx);
-    }
-
-    pub(super) fn open_zoom_lane_menu(
-        &mut self,
-        event: &MouseDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.is_dragging() {
-            return;
-        }
-        let frame = self.split_place(event.position.x, event.modifiers);
-        let menu = Menu::new().item(self.add_zoom_row(frame, cx));
-        self.show_menu(
-            menu,
-            event.position,
-            self.focus_of(PieceKind::Clips).clone(),
-            window,
-            cx,
-        );
-    }
-
-    pub(super) fn open_zoom_menu(
-        &mut self,
-        id: ZoomId,
-        bar: usize,
-        pointer: Option<Point<Pixels>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.is_dragging() {
-            return;
-        }
-        self.focus_piece(Item::Zoom(id), window, cx);
-        if !self.selected_zooms(cx).contains(&id) {
-            let item = Item::Zoom(id);
-            self.session.update(cx, |s, cx| s.select([item], cx));
-        }
-        let zooms = self.zooms().iter();
-        let mut chosen = zooms.filter(|z| self.selected_zooms(cx).contains(&z.cue.id));
-        let is_locked = chosen.all(|z| z.cue.locked);
-        let count = self.selected_zooms(cx).len();
-        let first = self.zooms().iter().find(|z| z.cue.id == id);
-        let first = first.map_or(0, |z| z.stretches[0].frames.start);
-        let below = self.zoom_place(first) + point(px(8.), px(20.));
-        let go =
-            go_row().on_click(cx.listener(move |t, _, _, cx| t.go_to(Item::Zoom(id), bar, cx)));
-        let lock = if is_locked {
-            fl!("studio-step-zoom-unlock", zooms = count)
-        } else {
-            fl!("studio-step-zoom-lock", zooms = count)
+        let choices = Choices {
+            own: vec![vec![rename]],
+            remove: Some(delete),
+            ..Choices::default()
         };
-        let lock = MenuEntry::new(lock)
-            .icon(IconName::Lock)
-            .disabled(!self.can_edit(cx))
-            .on_click(cx.listener(move |t, _, _, cx| t.lock_zooms(!is_locked, cx)));
-        let menu = Menu::new().items([go, lock]).separator();
-        let menu = menu.item(self.delete_row(cx));
         let at = pointer.unwrap_or(below);
-        self.show_menu(
-            menu,
-            at,
-            self.focus_of(PieceKind::Zooms).clone(),
-            window,
-            cx,
-        );
+        self.show_menu(choices, at, self.flag_focus.clone(), window, cx);
+    }
+
+    pub(super) fn open_ruler_menu(
+        &mut self,
+        pointer: Option<Pointer>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_dragging() {
+            return;
+        }
+        let below = |frame| self.place(frame) + point(px(4.), px(12.));
+        let (at, frame) = match pointer {
+            Some((at, keys)) => (at, self.seek_place(at.x, keys)),
+            None => (below(self.now(cx)), self.now(cx)),
+        };
+        let can_edit = self.can_edit(cx) && self.has_clips();
+        let marker = MenuEntry::new(fl!("studio-step-marker-add"))
+            .icon(IconName::Flag)
+            .disabled(!can_edit)
+            .on_click(cx.listener(move |t, _, window, cx| t.add_or_name_marker(frame, window, cx)));
+        let start = MenuEntry::new(fl!("studio-step-range-start"))
+            .icon(IconName::ArrowRightFromLine)
+            .disabled(!can_edit)
+            .on_click(cx.listener(move |t, _, _, cx| t.set_range_start(frame, cx)));
+        let end = MenuEntry::new(fl!("studio-step-range-end"))
+            .icon(IconName::ArrowLeftFromLine)
+            .disabled(!can_edit)
+            .on_click(cx.listener(move |t, _, _, cx| t.set_range_end(frame, cx)));
+        let clear = MenuEntry::new(fl!("studio-step-range-clear"))
+            .icon(IconName::X)
+            .disabled(!can_edit || self.range_now(cx).is_none())
+            .on_click(cx.listener(|t, _, _, cx| t.clear_range(cx)));
+        let choices = Choices {
+            go: pointer.map(|_| self.go_there_row(frame, cx)),
+            own: vec![vec![marker], vec![start, end, clear]],
+            ..Choices::default()
+        };
+        self.show_menu(choices, at, self.ruler_focus.clone(), window, cx);
+    }
+
+    pub(super) fn open_empty_menu(
+        &mut self,
+        (at, keys): Pointer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_dragging() {
+            return;
+        }
+        let frame = self.split_place(at.x, keys);
+        let kinds = match self.row_at(at.y, cx) {
+            Some(row) => vec![PieceKind::of_row(&row)],
+            None => PieceKind::ALL.to_vec(),
+        };
+        let adds = kinds.into_iter();
+        let adds = adds.flat_map(|kind| kind.parts().adds(self, Some(frame), cx));
+        let adds = adds.collect();
+        let all = MenuEntry::new(fl!("studio-menu-select-all"))
+            .icon(IconName::SquareDashed)
+            .key(Run(Command::SelectAll))
+            .disabled(!self.has_clips())
+            .on_click(cx.listener(|t, _, _, cx| t.select_all(cx)));
+        let choices = Choices {
+            go: Some(self.go_there_row(frame, cx)),
+            own: vec![adds, vec![all]],
+            ..Choices::default()
+        };
+        let back = self.focus_of(PieceKind::Clips).clone();
+        self.show_menu(choices, at, back, window, cx);
+    }
+
+    fn go_there_row(&self, frame: i64, cx: &mut Context<Self>) -> MenuEntry {
+        let frame = frame.min(self.map.frames() - 1).max(0);
+        let at = clock(self.map.fps().frame_start(frame));
+        MenuEntry::new(fl!("studio-menu-go-there", at = at))
+            .icon(IconName::SkipForward)
+            .disabled(!self.has_clips())
+            .on_click(cx.listener(move |t, _, _, cx| t.seek(frame, cx)))
     }
 
     pub(crate) fn open_menu_with_a_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(flag) = self.focused_flag(window).cloned() {
             self.open_flag_menu(&flag, None, window, cx);
-        } else if let Some(id) = self.focused_zoom(window) {
-            self.open_zoom_menu(id, 0, None, window, cx);
-        } else if let Some(item) = self.focused_sound(window) {
-            self.open_sound_menu(item, None, window, cx);
-        } else if let Some(id) = self.tab_stop() {
-            self.open_menu(id, None, window, cx);
+        } else if let Some(track) = self.focused_track(window, cx) {
+            self.open_track_menu(track, None, window, cx);
+        } else if self.ruler_focus.is_focused(window) {
+            self.open_ruler_menu(None, window, cx);
+        } else {
+            let kind = self.focused_kind(window).unwrap_or(PieceKind::Clips);
+            if let Some(item) = self.stop(kind) {
+                self.open_piece_menu((item, 0), None, window, cx);
+            }
         }
     }
 
-    fn beside_clip(&self, id: ClipId) -> Point<Pixels> {
-        let clip = self.map.clips().iter().find(|c| c.id == id);
-        let left = clip.map_or(0., |c| self.scale.x(c.first_frame as f64));
-        let left = left.clamp(0., self.scale.width());
-        let down = RULER + self.clips_top + 32.;
-        self.room.origin + point(px(left as f32 + 16.), px(down as f32))
+    fn beside(&self, item: Item, cx: &gpui::App) -> Point<Pixels> {
+        let first = self.piece(item).map_or(0, |piece| piece.first_frame());
+        let first = first.max(self.scale.visible().start);
+        let row = self.row_of(item);
+        let middle = row.and_then(|row| self.middle_of(row, cx));
+        let down = middle.unwrap_or(px(RULER as f32));
+        point(self.place(first).x + px(8.), down + px(8.))
     }
 
     pub(super) fn menu(&self) -> Option<AnyElement> {
         Some(self.menu.as_ref()?.menu.element())
     }
-
-    fn add_zoom_row(&self, frame: i64, cx: &mut Context<Self>) -> MenuEntry {
-        MenuEntry::new(fl!("studio-menu-add-zoom"))
-            .icon(IconName::ZoomIn)
-            .disabled(!self.can_edit(cx))
-            .on_click(cx.listener(move |t, _, window, cx| t.add_zoom(frame, window, cx)))
-    }
-
-    pub(super) fn delete_row(&self, cx: &mut Context<Self>) -> MenuEntry {
-        MenuEntry::removing(self.delete_label(cx))
-            .key(Run(Command::DeleteClips))
-            .disabled(!self.can_edit(cx))
-            .on_click(cx.listener(|t, _, _, cx| t.delete_selected(cx)))
-    }
-
-    fn set_clips(
-        &mut self,
-        label: String,
-        change: impl Fn(&Clip) -> Option<ClipSet>,
-        cx: &mut Context<Self>,
-    ) -> Result<(), crate::EditError> {
-        let Some(document) = self.session.read(cx).document().cloned() else {
-            return Ok(());
-        };
-        let chosen = self.selected_clips(cx);
-        let clips = document.clips.iter().filter(|c| chosen.contains(&c.id));
-        let ops = clips.filter_map(change).map(Op::from).collect();
-        self.edit(label, ops, cx)
-    }
-
-    fn set_speed(&mut self, speed: Speed, cx: &mut Context<Self>) {
-        let set = |clip: &Clip| {
-            (clip.speed_percent != speed).then(|| ClipSet {
-                speed_percent: Some(speed),
-                ..ClipSet::new(clip.id)
-            })
-        };
-        let Err(error) = self.set_clips(fl!("studio-step-speed"), set, cx) else {
-            return;
-        };
-        let document = self.session.read(cx).document().cloned();
-        let is_too_short = document.is_some_and(|document| {
-            self.selected_clips(cx).into_iter().any(|id| {
-                let tried = es_studio::set_speed(&mut (*document).clone(), id, speed);
-                matches!(tried, Err(ClipEditError::TooShort { .. }))
-            })
-        });
-        let why = if is_too_short {
-            let least = es_model::studio::MIN_CLIP.to_seconds();
-            fl!("studio-speed-too-short", seconds = least)
-        } else {
-            error.to_string()
-        };
-        self.refuse(why.into(), cx);
-    }
-
-    fn set_muted(&mut self, is_muted: bool, cx: &mut Context<Self>) {
-        let (label, sped_audio) = if is_muted {
-            (fl!("studio-step-mute"), SpedAudio::Mute)
-        } else {
-            (fl!("studio-step-unmute"), SpedAudio::KeepPitch)
-        };
-        let set = |clip: &Clip| {
-            let is_sped = clip.speed_percent != Speed::NORMAL;
-            (is_sped && clip.sped_audio != sped_audio).then(|| ClipSet {
-                sped_audio: Some(sped_audio),
-                ..ClipSet::new(clip.id)
-            })
-        };
-        if let Err(error) = self.set_clips(label, set, cx) {
-            self.refuse(error.to_string().into(), cx);
-        }
-    }
-
-    fn set_cursor_hidden(&mut self, is_hidden: bool, cx: &mut Context<Self>) {
-        let label = if is_hidden {
-            fl!("studio-step-hide-cursor")
-        } else {
-            fl!("studio-step-show-cursor")
-        };
-        let set = |clip: &Clip| {
-            (clip.hide_cursor != is_hidden).then(|| ClipSet {
-                hide_cursor: Some(is_hidden),
-                ..ClipSet::new(clip.id)
-            })
-        };
-        if let Err(error) = self.set_clips(label, set, cx) {
-            self.refuse(error.to_string().into(), cx);
-        }
-    }
-}
-
-pub(super) fn go_row() -> MenuEntry {
-    MenuEntry::new(fl!("studio-menu-zoom-go")).icon(IconName::SkipForward)
-}
-
-pub(super) fn split_row(is_here: bool) -> MenuEntry {
-    let words = if is_here {
-        fl!("studio-menu-split-here")
-    } else {
-        fl!("studio-menu-split-playhead")
-    };
-    MenuEntry::new(words).icon(IconName::Scissors)
 }

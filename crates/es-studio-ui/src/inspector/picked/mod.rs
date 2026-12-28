@@ -1,10 +1,12 @@
 mod sound;
 mod zoom;
 
+use super::audio::row_of_track;
 use super::{Inspector, Knob, Tab, What, follow};
 use crate::strings::fl;
-use crate::timeline::Sound;
+use crate::timeline::kinds::PieceKind;
 use crate::timeline::kinds::sounds::freed;
+use crate::timeline::{SettingsWanted, Sound};
 use crate::{Changes, Item};
 use es_model::studio::{Ducking, EditDocument, SoundTrack, Speed, ZoomCue};
 use es_studio::ops::Op;
@@ -91,10 +93,15 @@ impl PickedKnob {
 }
 
 fn tab_of(item: Item) -> Option<Tab> {
-    match item {
-        Item::Zoom(_) => Some(Tab::Zoom),
-        Item::TiedSound(..) | Item::FreeSound(_) => Some(Tab::Audio),
-        _ => None,
+    let kind = PieceKind::of(item).filter(|kind| *kind != PieceKind::Clips);
+    kind.map(tab_with)
+}
+
+fn tab_with(kind: PieceKind) -> Tab {
+    match kind {
+        PieceKind::Clips => Tab::Background,
+        PieceKind::Zooms => Tab::Zoom,
+        PieceKind::Sounds => Tab::Audio,
     }
 }
 
@@ -181,6 +188,18 @@ impl Inspector {
             self.scroll_to_top();
             cx.notify();
         }
+    }
+
+    pub(crate) fn show_settings(&mut self, wanted: &SettingsWanted, cx: &mut Context<Self>) {
+        self.show(tab_with(wanted.kind), cx);
+        self.scroll_to_top();
+        let document = self.document(cx);
+        let track = document.zip(wanted.track);
+        if let Some(at) = track.and_then(|(doc, track)| row_of_track(&doc, track)) {
+            let row = at + usize::from(self.why_not(cx).is_some());
+            self.scroll.scroll_to_item(row);
+        }
+        cx.notify();
     }
 
     pub(super) fn slide_picked(&mut self, knob: PickedKnob, value: f64, cx: &mut Context<Self>) {

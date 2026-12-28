@@ -264,6 +264,26 @@ impl Studio {
         }));
     }
 
+    pub fn choices(&mut self) -> Vec<String> {
+        self.timeline(|t, _| {
+            let rows = t.menu_choices().iter().filter(|(_, is_on)| *is_on);
+            rows.map(|(words, _)| words.to_string()).collect()
+        })
+    }
+
+    pub fn pick(&mut self, words: &str) {
+        let choices = self.choices();
+        let at = choices.iter().position(|choice| choice == words);
+        let at = at.unwrap_or_else(|| panic!("no {words} in {choices:?}"));
+        // The first press lands on the first row, also when it cannot be chosen.
+        let is_first_off = self.timeline(|t, _| t.menu_choices().first().is_some_and(|c| !c.1));
+        for _ in 0..=at + usize::from(is_first_off) {
+            self.key("down");
+        }
+        self.key("enter");
+        assert!(!self.timeline(|t, _| t.has_menu()), "it closes");
+    }
+
     pub fn hold(&mut self, position: Point<Pixels>, modifiers: Modifiers) {
         self.send(PlatformInput::MouseMove(MouseMoveEvent {
             position,

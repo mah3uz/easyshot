@@ -269,9 +269,7 @@ impl Look {
                 cx.stop_propagation();
                 let pointer = (event.position, event.modifiers);
                 let _ = menu.update(cx, |timeline, cx| {
-                    if let Some(kind) = kind {
-                        kind.parts().open_menu(timeline, at, pointer, window, cx);
-                    }
+                    timeline.open_piece_menu(at, Some(pointer), window, cx);
                 });
             })
             .on_click(move |event, window, cx| {

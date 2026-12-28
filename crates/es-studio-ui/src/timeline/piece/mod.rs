@@ -27,7 +27,7 @@ impl Piece {
         self.places.iter().any(|p| p.contains(&frame))
     }
 
-    fn first_frame(&self) -> i64 {
+    pub fn first_frame(&self) -> i64 {
         self.places.first().map_or(0, |p| p.start)
     }
 
@@ -74,7 +74,7 @@ impl Timeline {
         &self.stops[kind as usize].pieces
     }
 
-    fn piece(&self, item: Item) -> Option<&Piece> {
+    pub(crate) fn piece(&self, item: Item) -> Option<&Piece> {
         let mut pieces = self.pieces(PieceKind::of(item)?).iter();
         pieces.find(|p| p.item == item)
     }
@@ -223,6 +223,40 @@ impl Timeline {
             self.enter(item, place, cx);
         }
         self.redraw(cx);
+    }
+
+    pub(crate) fn duplicate(&mut self, at: At, cx: &mut Context<Self>) {
+        let Some(parts) = PieceKind::of(at.0).map(PieceKind::parts) else {
+            return;
+        };
+        let Some((label, ops)) = parts.copy(self, at, cx) else {
+            return;
+        };
+        if !self.change_all(label, ops, cx) {
+            return;
+        }
+        let document = self.session.read(cx).document();
+        if let Some(copy) = document.and_then(|doc| parts.newest(doc)) {
+            self.now_chosen(vec![copy], cx);
+            self.bring_later(copy, cx);
+            if parts.brings_the_playhead() {
+                self.enter(copy, 0, cx);
+            }
+        }
+    }
+
+    pub(crate) fn bring_later(&mut self, item: Item, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        // After the timeline has been told of an edit just made.
+        cx.defer(move |cx| {
+            let _ = this.update(cx, |this, cx| {
+                if let Some(first) = this.piece(item).map(Piece::first_frame) {
+                    this.scale.bring(first);
+                    this.bring_row_of(item, cx);
+                    this.redraw(cx);
+                }
+            });
+        });
     }
 
     pub(crate) fn drop_piece(&mut self, dragging: &Dragging, cx: &mut Context<Self>) {

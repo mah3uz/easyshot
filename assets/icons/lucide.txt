@@ -1,5 +1,7 @@
 a-large-small
 app-window
+arrow-left-from-line
+arrow-right-from-line
 arrow-up-down
 arrow-up-right
 audio-lines
@@ -28,6 +30,7 @@ droplet
 eye
 eye-off
 film
+flag
 flip-horizontal-2
 flip-vertical-2
 folder

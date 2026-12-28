@@ -303,9 +303,7 @@ fn the_keyboard_goes_from_zoom_to_zoom_and_moves_one() {
     studio.key("shift-tab");
     assert_eq!(focused(&mut studio), Some(1));
     studio.key("shift-f10");
-    for key in ["down", "down", "enter"] {
-        studio.key(key);
-    }
+    studio.pick("Lock Zoom");
     assert!(cues(&mut studio)[1].locked);
     assert_eq!(undo_label(&mut studio).as_deref(), Some("Lock Zoom"));
     studio.end();
@@ -375,14 +373,11 @@ fn a_double_click_in_the_lane_and_both_menus_add_a_zoom_there() {
 
     let empty = on_zoom(&mut studio, 190);
     studio.right_click(empty);
-    studio.key("down");
-    studio.key("enter");
+    studio.pick("Add Zoom Here");
     assert_eq!(spans(&mut studio)[3], 190..240);
     let clip = on_clip(&mut studio, 10);
     studio.right_click(clip);
-    for key in ["down", "down", "enter"] {
-        studio.key(key);
-    }
+    studio.pick("Add Zoom Here");
     assert_eq!(spans(&mut studio)[4], 10..60);
     studio.end();
 }

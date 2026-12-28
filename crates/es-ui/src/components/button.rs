@@ -99,7 +99,7 @@ pub fn look(
 pub(crate) type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Drawn over the control's own edge, so showing it never moves the layout.
-pub(crate) fn focus_ring(t: &Tokens, radius: Pixels) -> Div {
+pub fn focus_ring(t: &Tokens, radius: Pixels) -> Div {
     div()
         .absolute()
         .inset_0()

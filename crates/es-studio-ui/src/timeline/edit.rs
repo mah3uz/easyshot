@@ -1,6 +1,7 @@
 use super::Timeline;
 use super::kinds::PieceKind;
 use super::layout::same_picture;
+use super::piece::leave;
 use crate::strings::fl;
 use crate::{EditError, Item};
 use es_engine::player::Seek;
@@ -66,13 +67,17 @@ impl Timeline {
         self.scale.snapped(self.along(x), targets)
     }
 
-    pub(super) fn seek_to(&mut self, x: Pixels, keys: Modifiers, cx: &mut Context<Self>) {
-        self.seeking = true;
+    pub(super) fn seek_place(&self, x: Pixels, keys: Modifiers) -> i64 {
         let edges = self.map.clips().iter().map(|c| c.first_frame);
         let is_snapping = self.is_snapping(keys);
         let targets = edges.chain(self.points.frames());
         let targets = targets.filter(|_| is_snapping);
-        let frame = self.scale.snapped(self.along(x), targets);
+        self.scale.snapped(self.along(x), targets)
+    }
+
+    pub(super) fn seek_to(&mut self, x: Pixels, keys: Modifiers, cx: &mut Context<Self>) {
+        self.seeking = true;
+        let frame = self.seek_place(x, keys);
         self.playback.update(cx, |p, cx| p.drag_to(frame, cx));
     }
 
@@ -251,6 +256,14 @@ impl Timeline {
     pub(crate) fn go_to_clip(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         if self.focused_flag(window).is_some() {
             self.go_to_flag(by, window, cx);
+            return;
+        }
+        if self.focused_track(window, cx).is_some() {
+            self.focus_next_track(by, window, cx);
+            return;
+        }
+        if self.ruler_focus.is_focused(window) {
+            leave(by, window, cx);
             return;
         }
         let kind = self.focused_kind(window).unwrap_or(PieceKind::Clips);

@@ -4,13 +4,16 @@ pub mod zooms;
 
 use super::Timeline;
 use super::lanes::{Lanes, View};
+use super::menu::{Asked, Choices};
 use super::piece::Piece;
 use super::piece::bar::{Grip, Held};
 use super::piece::look::Lane;
-use super::rows::{self, Row};
+use super::rows::{self, Kind, Row};
 use crate::Item;
+use es_model::studio::EditDocument;
 use es_studio::ops::Op;
-use gpui::{Context, Modifiers, Pixels, Point, Window};
+use es_ui::components::MenuEntry;
+use gpui::{App, Context, Modifiers, Pixels, Point};
 use std::collections::BTreeSet;
 use std::ops::Range;
 
@@ -61,14 +64,23 @@ pub trait Parts {
 
     fn lane(&self, lanes: &mut Lanes, view: &View, row: &Row, cx: &mut Context<Lanes>) -> Lane;
 
-    fn open_menu(
+    /// Only what the kind has of its own: `Timeline::piece_choices` adds the rest.
+    fn choices(&self, timeline: &Timeline, asked: &Asked, cx: &mut Context<Timeline>) -> Choices;
+
+    fn adds(
         &self,
-        timeline: &mut Timeline,
-        at: At,
-        pointer: Pointer,
-        window: &mut Window,
+        timeline: &Timeline,
+        here: Option<i64>,
         cx: &mut Context<Timeline>,
-    );
+    ) -> Vec<MenuEntry>;
+
+    fn track_mute(&self, _: &Timeline, _: Kind, _: &mut Context<Timeline>) -> Option<MenuEntry> {
+        None
+    }
+
+    fn copy(&self, timeline: &Timeline, at: At, cx: &App) -> Option<(String, Vec<Op>)>;
+
+    fn newest(&self, document: &EditDocument) -> Option<Item>;
 
     fn removal(&self, item: Item) -> Option<Op>;
 
@@ -77,6 +89,10 @@ pub trait Parts {
     /// Whether something else that is selected takes this piece along.
     fn goes_along(&self, _: Item, _: &BTreeSet<Item>) -> bool {
         false
+    }
+
+    fn can_be_split(&self) -> bool {
+        true
     }
 
     fn split(&self, timeline: &mut Timeline, _: Item, frame: i64, cx: &mut Context<Timeline>) {

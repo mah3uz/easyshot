@@ -96,6 +96,7 @@ studio-cancel = Cancel
 ## Timeline
 
 studio-lanes-a11y = Lanes
+studio-tracks-a11y = Tracks
 studio-ruler-a11y = Time ruler
 studio-clips-a11y = Clips
 studio-clip-a11y = Clip { $number } of { $clips }, starts at { $start }, { $length } long, speed { $speed }
@@ -148,9 +149,9 @@ studio-zoom-locked-a11y = locked
 studio-zoom-off-a11y = zooms are hidden
 studio-zoom-locked = Locked: Zoom at Clicks keeps it
 studio-menu-add-zoom = Add Zoom
-studio-menu-zoom-go = Go To
 studio-step-zoom-move = Move Zoom
 studio-step-zoom-length = Change Zoom Length
+studio-step-zoom-duplicate = Duplicate Zoom
 studio-step-zoom-remove = { $zooms ->
     [one] Remove Zoom
    *[other] Remove { $zooms } Zooms
@@ -288,7 +289,20 @@ studio-step-marker-move = Move Marker
 studio-step-marker-rename = Rename Marker
 studio-step-marker-delete = Delete Marker
 
+## The menus of tracks, of their empty parts and of the ruler
+studio-menu-go = Go To
+studio-menu-go-there = Go To { $at }
+studio-menu-add-video = Add Video
+studio-menu-add-video-here = Add Video Here…
+studio-menu-add-sound = Add Sound…
+studio-menu-add-sound-here = Add Sound Here…
+studio-menu-add-music = Add Music…
+studio-menu-add-zoom-here = Add Zoom Here
+studio-menu-select-all = Select All
+studio-menu-select-track = Select All on This Track
+
 ## A clip's menu
+studio-step-duplicate = Duplicate Clip
 studio-menu-split-here = Split Here
 studio-menu-split-playhead = Split at Playhead
 studio-menu-speed = Speed

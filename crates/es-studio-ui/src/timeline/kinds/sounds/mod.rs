@@ -6,12 +6,13 @@ mod options;
 pub(crate) use edits::{mute_label, mute_ops};
 pub(crate) use options::{changed, quieter_ops, repeat_ops};
 
-use super::{At, Parts, Pointer};
+use super::{At, Parts};
 use crate::Item;
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use crate::timeline::lanes::{Lanes, View};
 use crate::timeline::layout::{Part, a_frame};
+use crate::timeline::menu::{Asked, Choices};
 use crate::timeline::piece::Piece;
 use crate::timeline::piece::bar::{Edge, Grip, Held};
 use crate::timeline::piece::look::Lane;
@@ -24,7 +25,8 @@ use es_studio::ops::{
     ClipSoundSet, Op, Ref, SoundFree, SoundMove, SoundRemove, SoundSet, SoundTrim,
 };
 use es_studio::{MappedClip, TimeMap};
-use gpui::{Context, Window};
+use es_ui::components::MenuEntry;
+use gpui::{App, Context};
 use std::collections::BTreeSet;
 use std::ops::Range;
 
@@ -415,15 +417,35 @@ impl Parts for Sounds {
         lane::lane(lanes, view, row, cx)
     }
 
-    fn open_menu(
+    fn choices(&self, timeline: &Timeline, asked: &Asked, cx: &mut Context<Timeline>) -> Choices {
+        menu::choices(timeline, asked, cx)
+    }
+
+    fn adds(
         &self,
-        timeline: &mut Timeline,
-        (item, _): At,
-        pointer: Pointer,
-        window: &mut Window,
+        timeline: &Timeline,
+        here: Option<i64>,
         cx: &mut Context<Timeline>,
-    ) {
-        timeline.open_sound_menu(item, Some(pointer), window, cx);
+    ) -> Vec<MenuEntry> {
+        timeline.add_sounds_rows(here, cx).into()
+    }
+
+    fn track_mute(
+        &self,
+        timeline: &Timeline,
+        track: Kind,
+        cx: &mut Context<Timeline>,
+    ) -> Option<MenuEntry> {
+        menu::track_mute(timeline, track, cx)
+    }
+
+    fn copy(&self, timeline: &Timeline, (item, _): At, cx: &App) -> Option<(String, Vec<Op>)> {
+        let ops = timeline.copy_of(item, cx)?;
+        Some((fl!("studio-step-sound-duplicate"), ops))
+    }
+
+    fn newest(&self, document: &EditDocument) -> Option<Item> {
+        document.audio.pieces.last().map(|p| Item::FreeSound(p.id))
     }
 
     fn removal(&self, item: Item) -> Option<Op> {

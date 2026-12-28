@@ -15,7 +15,8 @@ use es_ui::theme::tokens;
 use es_ui::tokens::Tokens;
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
+    MouseButton, ParentElement, Render, StatefulInteractiveElement, Styled, WeakEntity, Window,
+    div,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
@@ -208,7 +209,10 @@ impl Render for Lanes {
             can_edit: timeline.can_edit(cx),
         };
         let (flags, chosen_flag) = flags::flags(&marked, &t);
-        let timeline = self.timeline.clone();
+        let ruler = &timeline.ruler_focus;
+        let ruler_ring = ruler.is_focused(window) && window.last_input_was_keyboard();
+        let ruler = (ruler, ruler_ring);
+        let [clicked, menu] = [(); 2].map(|()| self.timeline.clone());
         div()
             .relative()
             .size_full()
@@ -219,6 +223,7 @@ impl Render for Lanes {
                 scale::ruler(&scale, map.fps()),
                 scale.width(),
                 flags::handle_places(&marked),
+                ruler,
                 &t,
             ))
             .child(
@@ -230,7 +235,14 @@ impl Render for Lanes {
                     .w_full()
                     .overflow_hidden()
                     .on_click(move |_, _, cx| {
-                        let _ = timeline.update(cx, |timeline, cx| timeline.click_nothing(cx));
+                        let _ = clicked.update(cx, |timeline, cx| timeline.click_nothing(cx));
+                    })
+                    .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                        cx.stop_propagation();
+                        let pointer = (event.position, event.modifiers);
+                        let _ = menu.update(cx, |timeline, cx| {
+                            timeline.open_empty_menu(pointer, window, cx);
+                        });
                     })
                     .children(lanes)
                     .children(marks.into_iter().flatten()),

@@ -13,7 +13,7 @@ pub mod value_format;
 pub mod zoom_capsule;
 
 pub use bar_slider::BarSlider;
-pub use button::{ButtonKind, EditorButton, Interaction};
+pub use button::{ButtonKind, EditorButton, Interaction, focus_ring};
 pub use capsule::Capsule;
 pub use icon_button::IconButton;
 pub use segmented::{Segment, Segmented};

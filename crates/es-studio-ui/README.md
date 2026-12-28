@@ -23,6 +23,11 @@ Each kind has a folder in `kinds` with what the `Parts` trait asks for: its piec
 edits, its menu and what is drawn inside the outline. A new kind is a folder there, a `PieceKind` and
 its row in `rows`. Clips push each other, so they move and trim in a way of their own.
 
+Every menu of the timeline is made of `Choices` in `menu`, which puts the rows in one order. Going there,
+splitting, duplicating, the settings and removing are added for every kind; a kind names only its own
+rows, what can be added to its tracks and the edits of a copy. `tracks` holds the names beside the lanes,
+which take the focus and have a menu each, as do the ruler and the empty parts of the lanes.
+
 A lane above the clips shows the zooms, when there are any. `stretch` says where a part of a source
 plays, how much room it has there and which part it is after a move.
 

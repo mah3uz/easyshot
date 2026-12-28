@@ -9,8 +9,9 @@ pub const CONTEXT: &str = "StudioWindow";
 pub(crate) const CHOICE: &str = "StudioChoice";
 pub(crate) const PIECES: &str = "StudioPieces";
 pub(crate) const MARKERS: &str = "StudioMarkers";
+pub(crate) const TRACKS: &str = "StudioTracks";
 pub(crate) const PANEL: &str = "StudioPanel";
-const ANY_LANE: &str = "StudioPieces || StudioMarkers";
+const ANY_LANE: &str = "StudioPieces || StudioMarkers || StudioTracks";
 const NOT_IN_A_PANEL: &str = "StudioWindow && !StudioPanel && !Input";
 const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice && !StudioPanel && !Input";
 

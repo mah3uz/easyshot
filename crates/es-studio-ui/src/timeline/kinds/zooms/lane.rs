@@ -12,8 +12,8 @@ use es_ui::components::Tip;
 use es_ui::icons::IconName;
 use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
-    AnyElement, App, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+    AnyElement, App, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::Icon;
 use std::collections::BTreeSet;
@@ -186,14 +186,8 @@ pub fn lane(lanes: &Lanes, view: &View, row: &Row, cx: &App) -> Lane {
         look.draw(row, view)
     });
     let bars: Vec<_> = bars.collect();
-    let [menu, click] = [(); 2].map(|()| view.timeline.downgrade());
+    let click = view.timeline.downgrade();
     look::lane(row, "zooms", fl!("studio-zooms-a11y"))
-        .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-            cx.stop_propagation();
-            let _ = menu.update(cx, |timeline, cx| {
-                timeline.open_zoom_lane_menu(event, window, cx);
-            });
-        })
         .on_click(move |event, window, cx| {
             if event.click_count() != 2 {
                 return;

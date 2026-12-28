@@ -245,7 +245,7 @@ impl Sources {
     fn asked(&mut self, event: &Incoming, cx: &mut Context<Self>) {
         match event {
             Incoming::Videos(spot) => self.choose_videos(*spot, cx),
-            Incoming::Sounds => self.choose_sounds(cx),
+            Incoming::Sounds(frame) => self.choose(Wanted::Sounds, Spot::End, *frame, cx),
             Incoming::Music => self.choose_music(cx),
             Incoming::Dropped(files, spot, frame) => {
                 self.take(files.clone(), Wanted::Videos, *spot, *frame, cx);
@@ -255,18 +255,18 @@ impl Sources {
     }
 
     pub fn choose_videos(&mut self, spot: Spot, cx: &mut Context<Self>) {
-        self.choose(Wanted::Videos, spot, cx);
+        self.choose(Wanted::Videos, spot, None, cx);
     }
 
     pub fn choose_sounds(&mut self, cx: &mut Context<Self>) {
-        self.choose(Wanted::Sounds, Spot::End, cx);
+        self.choose(Wanted::Sounds, Spot::End, None, cx);
     }
 
-    fn choose(&mut self, wanted: Wanted, spot: Spot, cx: &mut Context<Self>) {
+    fn choose(&mut self, wanted: Wanted, spot: Spot, frame: Option<i64>, cx: &mut Context<Self>) {
         if self.why_no_more(cx).is_some() {
             return;
         }
-        let frame = self.playback.read(cx).frame();
+        let frame = frame.unwrap_or_else(|| self.playback.read(cx).frame());
         let choosing = (self.chooser)(wanted, cx);
         cx.spawn(async move |this, cx| {
             let files = choosing.await;

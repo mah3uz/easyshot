@@ -67,14 +67,12 @@ impl Timeline {
         self.session.read(cx).document()?.range
     }
 
-    pub(crate) fn set_range_start(&mut self, cx: &mut Context<Self>) {
-        let frame = self.playback.read(cx).frame();
+    pub(crate) fn set_range_start(&mut self, frame: i64, cx: &mut Context<Self>) {
         let range = points::with_start(&self.map, self.range_now(cx), frame);
         self.set_range(fl!("studio-step-range-start"), range, cx);
     }
 
-    pub(crate) fn set_range_end(&mut self, cx: &mut Context<Self>) {
-        let frame = self.playback.read(cx).frame();
+    pub(crate) fn set_range_end(&mut self, frame: i64, cx: &mut Context<Self>) {
         let range = points::with_end(&self.map, self.range_now(cx), frame + 1);
         self.set_range(fl!("studio-step-range-end"), range, cx);
     }
@@ -108,8 +106,12 @@ impl Timeline {
         }
     }
 
-    pub(crate) fn add_or_name_marker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let frame = self.playback.read(cx).frame();
+    pub(crate) fn add_or_name_marker(
+        &mut self,
+        frame: i64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(time) = points::marker_time(&self.map, frame) else {
             return;
         };

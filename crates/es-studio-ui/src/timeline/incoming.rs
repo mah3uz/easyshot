@@ -2,6 +2,7 @@ use super::clips::landing;
 use super::gesture::Gesture;
 use super::kinds::PieceKind;
 use super::layout::same_picture;
+use super::menu::Choices;
 use super::rows::RULER;
 use super::{NAMES, Timeline};
 use crate::strings::fl;
@@ -38,7 +39,7 @@ pub enum Spot {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
     Videos(Spot),
-    Sounds,
+    Sounds(Option<i64>),
     Music,
     Dropped(Vec<PathBuf>, Spot, i64),
     Replacement(Item),
@@ -326,14 +327,7 @@ impl Timeline {
         self.edit(fl!("studio-step-add-music"), ops, cx)?;
         if let Some(music) = self.newest_sound(cx) {
             self.now_chosen(vec![music], cx);
-            let this = cx.weak_entity();
-            // After the timeline has been told of the edit.
-            cx.defer(move |cx| {
-                let _ = this.update(cx, |this, cx| {
-                    this.bring_row_of(music, cx);
-                    this.redraw(cx);
-                });
-            });
+            self.bring_later(music, cx);
         }
         Ok(())
     }
@@ -355,14 +349,10 @@ impl Timeline {
         let (at, keys) = (event.event.position, event.event.modifiers);
         let is_over = event.bounds.contains(&at) && self.why_no_more.is_none();
         let are_sounds = look_like_sounds(event.drag(cx).paths());
-        let arriving = is_over.then(|| {
-            let clips = self.map.clips().iter();
-            let middle = |c: &es_studio::MappedClip| c.first_frame as f64 + c.frames as f64 / 2.;
-            Arriving {
-                gap: landing(clips.map(|c| self.scale.x(middle(c))), self.across(at.x)),
-                frame: self.split_place(at.x, keys),
-                are_sounds,
-            }
+        let arriving = is_over.then(|| Arriving {
+            gap: self.nearest_join(self.scale.frame(self.across(at.x))),
+            frame: self.split_place(at.x, keys),
+            are_sounds,
         });
         if arriving != self.arriving {
             self.arriving = arriving;
@@ -370,10 +360,20 @@ impl Timeline {
         }
     }
 
+    fn nearest_join(&self, frame: f64) -> usize {
+        let clips = self.map.clips().iter();
+        let middles = clips.map(|c| c.first_frame as f64 + c.frames as f64 / 2.);
+        landing(middles, frame)
+    }
+
+    fn spot_at(&self, join: usize) -> Spot {
+        let clip = self.map.clips().get(join);
+        clip.map_or(Spot::End, |clip| Spot::Before(clip.id))
+    }
+
     pub(super) fn drop_files(&mut self, files: &ExternalPaths, cx: &mut Context<Self>) {
         let arriving = self.arriving.take();
-        let clip = arriving.and_then(|a| self.map.clips().get(a.gap));
-        let spot = clip.map_or(Spot::End, |clip| Spot::Before(clip.id));
+        let spot = arriving.map_or(Spot::End, |a| self.spot_at(a.gap));
         let frame = arriving.map_or(self.frame, |a| a.frame);
         cx.emit(Incoming::Dropped(files.paths().to_vec(), spot, frame));
         self.redraw(cx);
@@ -383,44 +383,82 @@ impl Timeline {
         if self.is_dragging() || self.why_no_more.is_some() {
             return;
         }
-        let playhead = self.playhead_spot(cx);
         let below = self.room.origin + point(px(8.) - NAMES, px(RULER as f32 - 4.));
-        let row = |label: String, icon: IconName, wanted: Option<Incoming>| {
-            MenuEntry::new(label)
-                .icon(icon)
-                .disabled(wanted.is_none())
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    if let Some(wanted) = wanted.clone() {
-                        cx.emit(wanted);
-                    }
-                }))
-        };
-        let end = Some(Incoming::Videos(Spot::End));
-        let end = row(fl!("studio-add-at-end"), IconName::SkipForward, end);
-        let here = fl!("studio-add-at-playhead");
-        let here = row(
-            here,
-            IconName::UnfoldVertical,
-            playhead.map(Incoming::Videos),
-        );
-        let sound = Some(Incoming::Sounds);
-        let sound = row(fl!("studio-add-sound"), IconName::AudioLines, sound);
-        let music = Some(Incoming::Music);
-        let music = row(fl!("studio-add-music"), IconName::Music, music);
-        let videos = Menu::new().items([end, here]);
+        let videos = self.videos_menu(cx);
         let video = MenuEntry::submenu(fl!("studio-add-video"), videos).icon(IconName::Film);
+        let sound = Incoming::Sounds(None);
+        let sound = self.files_row(fl!("studio-add-sound"), IconName::AudioLines, sound, cx);
+        let music = self.files_row(
+            fl!("studio-add-music"),
+            IconName::Music,
+            Incoming::Music,
+            cx,
+        );
         let zoom = MenuEntry::new(fl!("studio-add-zoom"))
             .icon(IconName::ZoomIn)
             .disabled(!self.has_clips())
             .on_click(cx.listener(|this, _, window, cx| this.add_zoom_here(window, cx)));
-        let menu = Menu::new().items([video, sound, music, zoom]);
-        self.show_menu(
-            menu,
-            below,
-            self.focus_of(PieceKind::Clips).clone(),
-            window,
-            cx,
-        );
+        let choices = Choices {
+            own: vec![vec![video, sound, music, zoom]],
+            ..Choices::default()
+        };
+        let back = self.focus_of(PieceKind::Clips).clone();
+        self.show_menu(choices, below, back, window, cx);
+    }
+
+    fn files_row(
+        &self,
+        words: String,
+        icon: IconName,
+        wanted: Incoming,
+        cx: &mut Context<Self>,
+    ) -> MenuEntry {
+        MenuEntry::new(words)
+            .icon(icon)
+            .disabled(self.why_no_more.is_some())
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(wanted.clone())))
+    }
+
+    fn videos_menu(&self, cx: &mut Context<Self>) -> Menu {
+        let end = fl!("studio-add-at-end");
+        let end = self.files_row(end, IconName::SkipForward, Incoming::Videos(Spot::End), cx);
+        let playhead = self.playhead_spot(cx);
+        let here = Incoming::Videos(playhead.unwrap_or(Spot::End));
+        let words = fl!("studio-add-at-playhead");
+        let here = self.files_row(words, IconName::UnfoldVertical, here, cx);
+        let here = if playhead.is_none() {
+            here.disabled(true)
+        } else {
+            here
+        };
+        Menu::new().items([end, here])
+    }
+
+    pub(super) fn add_videos_row(&self, here: Option<i64>, cx: &mut Context<Self>) -> MenuEntry {
+        if let Some(frame) = here {
+            let spot = self.spot_at(self.nearest_join(frame as f64));
+            let words = fl!("studio-menu-add-video-here");
+            return self.files_row(words, IconName::Film, Incoming::Videos(spot), cx);
+        }
+        MenuEntry::submenu(fl!("studio-menu-add-video"), self.videos_menu(cx))
+            .icon(IconName::Film)
+            .disabled(self.why_no_more.is_some())
+    }
+
+    pub(super) fn add_sounds_rows(
+        &self,
+        here: Option<i64>,
+        cx: &mut Context<Self>,
+    ) -> [MenuEntry; 2] {
+        let words = if here.is_some() {
+            fl!("studio-menu-add-sound-here")
+        } else {
+            fl!("studio-menu-add-sound")
+        };
+        let sound = self.files_row(words, IconName::AudioLines, Incoming::Sounds(here), cx);
+        let music = fl!("studio-menu-add-music");
+        let music = self.files_row(music, IconName::Music, Incoming::Music, cx);
+        [sound, music]
     }
 
     pub(super) fn add_button(&self, cx: &mut Context<Self>) -> impl IntoElement {

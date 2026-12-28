@@ -27,6 +27,13 @@ impl Kind {
     fn is_sound(self) -> bool {
         matches!(self, Kind::Sound(_) | Kind::More(..) | Kind::Files(_))
     }
+
+    pub fn track(self) -> Option<usize> {
+        match self {
+            Kind::Sound(index) | Kind::More(index, _) => Some(index),
+            Kind::Zooms | Kind::Clips | Kind::Files(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -132,10 +139,14 @@ pub fn rows_of(doc: &EditDocument, sounds: &[Sound]) -> Vec<Row> {
     }
     let files = kinds.into_iter();
     for kind in files.filter(|kind| matches!(kind, Kind::Files(_))) {
+        let mut here = sounds.iter().filter(|s| s.row == kind);
         rows.push(Row {
             kind,
             name: files_name(sounds, kind),
-            icon: IconName::Music,
+            icon: match here.all(|s| s.is_muted) {
+                true => IconName::VolumeOff,
+                false => IconName::Music,
+            },
             is_off: false,
             top: next(&rows),
             height: SOUND,

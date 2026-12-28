@@ -138,11 +138,12 @@ impl StudioWindow {
             cx.subscribe_in(
                 &timeline,
                 window,
-                |this, _, _: &SettingsWanted, window, cx| {
+                |this, _, wanted: &SettingsWanted, window, cx| {
                     if !this.is_open(Place::Inspector) {
                         this.toggle(Place::Inspector, window, cx);
                     }
-                    this.inspector_view.update(cx, |i, cx| i.show_picked(cx));
+                    this.inspector_view
+                        .update(cx, |i, cx| i.show_settings(wanted, cx));
                 },
             ),
             cx.on_focus_lost(window, |this, window, cx| {
@@ -267,10 +268,12 @@ impl StudioWindow {
             Command::PreviousClip => timeline.update(cx, |t, cx| t.go_to_clip(-1, window, cx)),
             Command::MoveClipEarlier => timeline.update(cx, |t, cx| t.move_focused(-1, window, cx)),
             Command::MoveClipLater => timeline.update(cx, |t, cx| t.move_focused(1, window, cx)),
-            Command::RangeStart => timeline.update(cx, |t, cx| t.set_range_start(cx)),
-            Command::RangeEnd => timeline.update(cx, |t, cx| t.set_range_end(cx)),
+            Command::RangeStart => timeline.update(cx, |t, cx| t.set_range_start(t.now(cx), cx)),
+            Command::RangeEnd => timeline.update(cx, |t, cx| t.set_range_end(t.now(cx), cx)),
             Command::ClearRange => timeline.update(cx, |t, cx| t.clear_range(cx)),
-            Command::Marker => timeline.update(cx, |t, cx| t.add_or_name_marker(window, cx)),
+            Command::Marker => {
+                timeline.update(cx, |t, cx| t.add_or_name_marker(t.now(cx), window, cx))
+            }
             Command::AddZoom => timeline.update(cx, |t, cx| t.add_zoom_here(window, cx)),
             Command::PreviousEdit => timeline.update(cx, |t, cx| t.go_to_edit(false, cx)),
             Command::NextEdit => timeline.update(cx, |t, cx| t.go_to_edit(true, cx)),

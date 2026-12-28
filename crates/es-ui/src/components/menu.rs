@@ -65,6 +65,14 @@ impl Menu {
         self
     }
 
+    pub fn choices(&self) -> Vec<(SharedString, bool)> {
+        let items = self.rows.iter().filter_map(|row| match row {
+            Row::Item(item) => Some((item.label.clone(), !item.disabled)),
+            _ => None,
+        });
+        items.collect()
+    }
+
     fn fill(self, menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
         let items = || {
             self.rows.iter().filter_map(|row| match row {

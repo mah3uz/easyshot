@@ -15,6 +15,7 @@ mod rows;
 mod ruler;
 mod scale;
 mod slide;
+mod tracks;
 
 pub use edit::Tool;
 pub(crate) use incoming::look_like_sounds;
@@ -32,9 +33,7 @@ use es_model::studio::{ClipId, MarkerId};
 use es_project::Lost;
 use es_studio::TimeMap;
 use es_ui::a11y::{Accessible, Role};
-use es_ui::components::Tip;
 use es_ui::theme::tokens;
-use es_ui::tokens::{Tokens, Typeset};
 use gesture::Gesture;
 use gpui::{
     AppContext, Bounds, Context, CursorStyle, Entity, EventEmitter, ExternalPaths, FocusHandle,
@@ -42,7 +41,6 @@ use gpui::{
     Render, ScrollEvent, SharedString, StatefulInteractiveElement, StyleRefinement, Styled,
     Subscription, Task, Window, canvas, div, point, prelude::FluentBuilder, px,
 };
-use gpui_component::Icon;
 use incoming::Arriving;
 use kinds::{PieceKind, clips, sounds, zooms};
 use lanes::Lanes;
@@ -55,7 +53,10 @@ use rows::{RULER, Row, TICKS};
 use scale::Scale;
 use std::collections::HashSet;
 
-pub struct SettingsWanted;
+pub struct SettingsWanted {
+    pub(crate) kind: PieceKind,
+    pub(crate) track: Option<usize>,
+}
 
 impl EventEmitter<SettingsWanted> for Timeline {}
 
@@ -93,6 +94,9 @@ pub struct Timeline {
     points: Points,
     is_range_lost: bool,
     flag_focus: FocusHandle,
+    ruler_focus: FocusHandle,
+    track_focus: FocusHandle,
+    current_track: Option<Kind>,
     current_flag: Option<(MarkerId, ClipId)>,
     naming: Option<Naming>,
     refused: Option<SharedString>,
@@ -149,6 +153,9 @@ impl Timeline {
             points: Points::default(),
             is_range_lost: false,
             flag_focus: cx.focus_handle().tab_stop(true),
+            ruler_focus: cx.focus_handle().tab_stop(true),
+            track_focus: cx.focus_handle().tab_stop(true),
+            current_track: None,
             current_flag: None,
             naming: None,
             refused: None,
@@ -283,15 +290,27 @@ impl Timeline {
         self.down.clamp(0., hidden)
     }
 
+    pub(crate) fn now(&self, cx: &gpui::App) -> i64 {
+        self.playback.read(cx).frame()
+    }
+
+    fn row_of(&self, item: Item) -> Option<Kind> {
+        match PieceKind::of(item)? {
+            PieceKind::Clips => Some(Kind::Clips),
+            PieceKind::Zooms => Some(Kind::Zooms),
+            PieceKind::Sounds => self.sound(item).map(|s| s.row),
+        }
+    }
+
     fn bring_row_of(&mut self, item: Item, cx: &gpui::App) {
-        let kind = match PieceKind::of(item) {
-            Some(PieceKind::Clips) => Some(Kind::Clips),
-            Some(PieceKind::Zooms) => Some(Kind::Zooms),
-            Some(PieceKind::Sounds) => self.sound(item).map(|s| s.row),
-            None => None,
-        };
+        if let Some(kind) = self.row_of(item) {
+            self.bring_row(kind, cx);
+        }
+    }
+
+    fn bring_row(&mut self, kind: Kind, cx: &gpui::App) {
         let rows = self.rows(cx);
-        if let Some(row) = rows.iter().find(|row| Some(row.kind) == kind) {
+        if let Some(row) = rows.iter().find(|row| row.kind == kind) {
             let room = f64::from(self.room.size.height) - RULER;
             let least = row.top + row.height - room;
             self.down = self.down(&rows).max(least).min(row.top);
@@ -356,57 +375,10 @@ impl Timeline {
             self.playhead.update(cx, |_, cx| cx.notify());
         }
     }
-
-    fn names(&self, t: &Tokens, rows: &[Row], down: f64) -> impl IntoElement {
-        let names = rows.iter().enumerate().map(|(i, row)| {
-            let is_more = matches!(row.kind, Kind::More(..));
-            let colour = if row.is_off || is_more {
-                t.text_tertiary
-            } else {
-                t.text_secondary
-            };
-            div()
-                .id(("lane-name", i))
-                .absolute()
-                .left_0()
-                .right_0()
-                .top(px((row.top - down) as f32))
-                .h(px(row.height as f32))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .px(px(12.))
-                .text_color(colour)
-                .typeset(t.type_scale.label)
-                .tip(row.name.clone())
-                .child(match is_more {
-                    true => div().w(px(14.)).flex_none().into_any_element(),
-                    false => Icon::new(row.icon)
-                        .size(px(14.))
-                        .flex_none()
-                        .into_any_element(),
-                })
-                .child(
-                    div()
-                        .id("name")
-                        .accessible(Role::Label, row.name.clone())
-                        .min_w_0()
-                        .truncate()
-                        .child(row.name.clone()),
-                )
-        });
-        div()
-            .relative()
-            .w_full()
-            .flex_1()
-            .min_h_0()
-            .overflow_hidden()
-            .children(names)
-    }
 }
 
 impl Render for Timeline {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx).clone();
         let rows = self.rows(cx);
         let down = self.down(&rows);
@@ -445,7 +417,7 @@ impl Render for Timeline {
                     .border_color(t.border)
                     .child(self.add_button(cx)),
             )
-            .child(self.names(&t, &rows, down));
+            .child(self.names(&t, &rows, down, window, cx));
         let lanes = div()
             .id("lanes")
             .accessible(Role::Group, fl!("studio-lanes-a11y"))

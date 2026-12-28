@@ -1,10 +1,12 @@
 mod lane;
+mod menu;
 mod stretch;
 
-use super::{At, Parts, PieceKind, Pointer};
+use super::{At, Parts, PieceKind};
 use crate::Item;
 use crate::strings::fl;
 use crate::timeline::lanes::{Lanes, View};
+use crate::timeline::menu::{Asked, Choices};
 use crate::timeline::piece::Piece;
 use crate::timeline::piece::bar::{Dragging, Edge, Grip, Held};
 use crate::timeline::piece::look::Lane;
@@ -13,7 +15,8 @@ use crate::timeline::{Timeline, Tool};
 use es_model::studio::{EditDocument, FrameRate, SourceSpan, Ticks, ZoomCue, ZoomId};
 use es_studio::TimeMap;
 use es_studio::ops::{Op, ZoomAdd, ZoomMove, ZoomRemove, ZoomSet};
-use gpui::{ClickEvent, Context, Pixels, Point, Window, point, px};
+use es_ui::components::MenuEntry;
+use gpui::{App, ClickEvent, Context, Pixels, Point, Window, point, px};
 use std::ops::Range;
 use stretch::{Stretch, stretches};
 
@@ -80,17 +83,29 @@ impl Parts for Zooms {
         lane::lane(lanes, view, row, cx)
     }
 
-    fn open_menu(
+    fn choices(&self, timeline: &Timeline, _: &Asked, cx: &mut Context<Timeline>) -> Choices {
+        menu::choices(timeline, cx)
+    }
+
+    fn adds(
         &self,
-        timeline: &mut Timeline,
-        (item, place): At,
-        (at, _): Pointer,
-        window: &mut Window,
+        timeline: &Timeline,
+        here: Option<i64>,
         cx: &mut Context<Timeline>,
-    ) {
-        if let Some(id) = zoom_of(item) {
-            timeline.open_zoom_menu(id, place, Some(at), window, cx);
-        }
+    ) -> Vec<MenuEntry> {
+        vec![menu::add(timeline, here, cx)]
+    }
+
+    fn copy(&self, timeline: &Timeline, at: At, _: &App) -> Option<(String, Vec<Op>)> {
+        menu::copy(timeline, at)
+    }
+
+    fn newest(&self, document: &EditDocument) -> Option<Item> {
+        document.zoom.cues.last().map(|z| Item::Zoom(z.id))
+    }
+
+    fn can_be_split(&self) -> bool {
+        false
     }
 
     fn removal(&self, item: Item) -> Option<Op> {
@@ -225,7 +240,7 @@ impl Timeline {
         if !self.has_clips() || !self.can_edit(cx) {
             return;
         }
-        let range = match self.room_for_a_zoom(frame) {
+        let range = match self.room_for_a_zoom(frame, frames(self.map.fps(), LENGTH)) {
             Ok(range) => range,
             Err(why) => return self.refuse(why.into(), cx),
         };
@@ -240,8 +255,7 @@ impl Timeline {
             return;
         }
         let document = self.session.read(cx).document();
-        let added = document.and_then(|doc| doc.zoom.cues.last()).map(|z| z.id);
-        if let Some(item) = added.map(Item::Zoom) {
+        if let Some(item) = document.and_then(|doc| Zooms.newest(doc)) {
             self.focus_piece(item, window, cx);
             self.session.update(cx, |s, cx| s.select([item], cx));
             self.enter(item, 0, cx);
@@ -263,7 +277,7 @@ impl Timeline {
         }
     }
 
-    fn room_for_a_zoom(&self, frame: i64) -> Result<SourceSpan, String> {
+    fn room_for_a_zoom(&self, frame: i64, length: i64) -> Result<SourceSpan, String> {
         let nothing = || fl!("studio-zoom-outside");
         let (_, moment) = self.map.source_at(frame).ok_or_else(nothing)?;
         if self.pieces(PieceKind::Zooms).iter().any(|z| z.is_at(frame)) {
@@ -272,7 +286,7 @@ impl Timeline {
         let fps = self.map.fps();
         let others = self.other_zooms(None);
         let room = stretch::room(&self.map, frame, moment.at, &others);
-        let end = room.end.min(frame + frames(fps, LENGTH));
+        let end = room.end.min(frame + length);
         if end - frame < frames(fps, LEAST) {
             let seconds = LEAST.to_seconds();
             return Err(if room.end < stretch::run(&self.map, frame).end {

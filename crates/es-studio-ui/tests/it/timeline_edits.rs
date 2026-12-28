@@ -437,8 +437,10 @@ fn a_cursor_that_is_part_of_the_video_cannot_be_hidden() {
     let (_recording, mut studio) = four_clips();
     let at = on_clip(&mut studio, 90);
     studio.right_click(at);
-    // Neither muting at normal speed nor hiding can be reached, so the fourth is Delete.
-    choose(&mut studio, &["down", "down", "down", "down", "enter"]);
+    let choices = studio.choices();
+    let hide = choices.iter().any(|choice| choice.contains("Hide Cursor"));
+    assert!(!hide, "{choices:?}");
+    studio.pick("Delete Clip");
     assert_eq!(spans(&mut studio), [FOUR[0], FOUR[2], FOUR[3]]);
     assert!(clips(&mut studio).iter().all(|c| !c.hide_cursor));
     studio.end();
@@ -461,7 +463,7 @@ fn a_menu_on_another_clip_selects_it_and_splits_under_the_pointer() {
     assert!(!studio.timeline(|t, _| t.has_menu()));
     assert_eq!(selected(&mut studio).len(), 1, "Esc closes only the menu");
     studio.right_click(at);
-    choose(&mut studio, &["down", "enter"]);
+    studio.pick("Split Here");
     assert_eq!(spans(&mut studio)[2], (120, 150));
 
     studio.right_click(first);
