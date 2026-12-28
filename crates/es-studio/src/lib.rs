@@ -12,7 +12,7 @@ mod words;
 pub use clips::{
     ClipEditError, append_clip, cut, delete_clip, move_clip, set_speed, split, trim_end, trim_start,
 };
-pub use frame_plan::{Planner, frame_size};
+pub use frame_plan::{Planner, frame_size, image_rect};
 pub use silence::{Part, Silence, SoundLevels, plan_silence, review};
 pub use sound_plan::{
     FreeSound, Heard, MUSIC_FADE_OUT, TiedSound, TrackGain, length_in_video, music_as_piece,

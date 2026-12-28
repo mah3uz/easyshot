@@ -1,0 +1,112 @@
+{
+  "format": "easyshot.edit-history",
+  "version": 4,
+  "current": {
+    "rev": 2,
+    "next_id": 4,
+    "timebase": 90000,
+    "fps": {
+      "num": 60,
+      "den": 1
+    },
+    "sources": [],
+    "clips": []
+  },
+  "undo": [
+    {
+      "document": {
+        "rev": 1,
+        "next_id": 4,
+        "timebase": 90000,
+        "fps": {
+          "num": 60,
+          "den": 1
+        },
+        "sources": [],
+        "clips": [],
+        "audio": {
+          "tracks": [],
+          "denoise": false,
+          "mono": false,
+          "loudness": {
+            "enabled": false,
+            "target_lufs": -16.0
+          },
+          "files": [
+            {
+              "id": "file_1",
+              "path": "/music/door.wav",
+              "duration": 270000
+            }
+          ],
+          "pieces": [
+            {
+              "id": "sound_2",
+              "media": {
+                "type": "file",
+                "file": "file_1"
+              },
+              "start": 45000,
+              "end": 225000,
+              "speed_percent": 100,
+              "at": 9017,
+              "volume": 1.0,
+              "mute": false,
+              "fade_in": 0,
+              "fade_out": 0,
+              "repeat": {
+                "type": "to_end"
+              },
+              "ducking": {
+                "enabled": true,
+                "ratio": 8.0,
+                "threshold": 0.05
+              }
+            }
+          ]
+        },
+        "images": [
+          {
+            "id": "image_3",
+            "path": "/pictures/logo.png",
+            "width": 800,
+            "height": 600,
+            "at": 9017,
+            "length": 270000,
+            "place": {
+              "type": "free",
+              "x": 0.5,
+              "y": 0.5,
+              "width": 0.5
+            },
+            "opacity": 1.0,
+            "corners": 0.0,
+            "fade_in": 18000,
+            "fade_out": 18000
+          }
+        ]
+      },
+      "label": "tidy up",
+      "client_id": null,
+      "time": "2026-02-03T04:05:06Z"
+    }
+  ],
+  "redo": [
+    {
+      "document": {
+        "rev": 3,
+        "next_id": 4,
+        "timebase": 90000,
+        "fps": {
+          "num": 60,
+          "den": 1
+        },
+        "sources": [],
+        "clips": []
+      },
+      "label": null,
+      "client_id": "claude",
+      "time": "2026-02-03T04:06:00Z"
+    }
+  ]
+}

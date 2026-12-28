@@ -108,7 +108,10 @@ impl EditLock {
         if let Some(version) = self.read()?.and_then(|f| f.newer) {
             return Err(Error::NewerVersion { version });
         }
-        let bytes = json_bytes(&Envelope::new(FormatKind::Edit, document))?;
+        let bytes = json_bytes(&Envelope {
+            version: document.format_version(),
+            ..Envelope::new(FormatKind::Edit, document)
+        })?;
         // JSON has no NaN: it is written as null, and the file would never open again.
         parse_envelope::<EditDocument>(FormatKind::Edit, &String::from_utf8_lossy(&bytes))?;
         replace_atomic(&self.dir.join(EDIT), &bytes)

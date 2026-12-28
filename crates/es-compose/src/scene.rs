@@ -33,6 +33,7 @@ pub(crate) fn draw_order(plan: &FramePlan) -> Result<Vec<Step<'_>>, ComposeError
         annotations,
         cursor,
         camera,
+        images: _,
         keys,
         captions,
         title,

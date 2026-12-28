@@ -1,3 +1,4 @@
+use super::image_cases::image_cases;
 use super::sound_cases::sound_cases;
 use super::{apply, editor, saved};
 use es_model::studio::{EditDocument, Music};
@@ -429,6 +430,7 @@ pub fn cases() -> Vec<Case> {
     cases.extend(lane_cases());
     cases.extend(setting_cases());
     cases.extend(sound_cases());
+    cases.extend(image_cases());
     cases
 }
 

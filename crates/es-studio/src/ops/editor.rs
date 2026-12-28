@@ -249,6 +249,7 @@ fn as_op_error(error: &CheckError, edit: &Edit, op: &Op) -> OpError {
         Some(rest) => [
             ("span", "range"),
             ("focus", "focus.pinned"),
+            ("place", "place.free"),
             ("repeat.length", "repeat.for"),
             ("effect.amount", "effect.blur.amount"),
             ("effect.block", "effect.pixelate.block"),

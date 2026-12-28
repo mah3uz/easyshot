@@ -101,6 +101,25 @@ pub(super) fn outline(dir: &Path, project: &Project, detail: Detail) -> String {
         });
         list("Sound pieces, in seconds of the video", pieces.collect());
     }
+    if !doc.images.is_empty() {
+        let images = doc.images.iter().map(|i| {
+            let name = data(&i.path.to_string_lossy());
+            let (from, to) = (secs(i.at), secs(i.at + i.length));
+            let place = match i.place {
+                ImagePlace::Free { x, y, width } => format!("at {x},{y} width {width}"),
+                ImagePlace::Fit => "fit".to_owned(),
+                ImagePlace::Fill => "fill".to_owned(),
+            };
+            let size = format!("{}x{}", i.width, i.height);
+            let mut text = format!("{} {name} {size} {from}-{to} {place}", i.id);
+            if i.opacity < 1.0 {
+                text += &format!(" opacity {}", i.opacity);
+            }
+            text
+        });
+        let title = "Images, in seconds of the video, a later one over an earlier one";
+        list(title, images.collect());
+    }
     let zooms = doc.zoom.cues.iter().map(|z| {
         let focus = match z.focus {
             ZoomFocus::Pointer => "pointer".to_owned(),

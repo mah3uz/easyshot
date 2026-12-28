@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub const MIN_CLIP: Ticks = Ticks::from_millis(120);
-const DEFAULT_FADE: Ticks = Ticks::from_millis(200);
+pub(super) const DEFAULT_FADE: Ticks = Ticks::from_millis(200);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

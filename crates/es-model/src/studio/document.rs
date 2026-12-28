@@ -1,11 +1,12 @@
 use super::ids::{IdCounter, SourceId};
+use super::image::ImagePiece;
 use super::look::{CameraStyle, VideoStyle};
 use super::output::{Audio, Captions, ExportSettings};
 use super::time::{FrameRate, Ticks};
 use super::timeline::{
     Annotation, Clip, EditRange, Marker, Mask, Scene, Source, SourceTime, TitleCard, UnitRect, Zoom,
 };
-use crate::format::Envelope;
+use crate::format::{Envelope, FormatKind};
 use schemars::{JsonSchema, Schema, schema_for};
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +61,9 @@ pub struct EditDocument {
     pub audio: Audio,
     #[serde(default)]
     pub captions: Captions,
+    /// A later one lies over an earlier one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ImagePiece>,
     #[serde(default)]
     pub markers: Vec<Marker>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -73,6 +77,15 @@ pub struct EditDocument {
 impl EditDocument {
     pub fn source(&self, id: SourceId) -> Option<&Source> {
         self.sources.iter().find(|s| s.id == id)
+    }
+
+    /// Version 3 knows no images and would drop them; without any it is still the whole document.
+    pub fn format_version(&self) -> u32 {
+        if self.images.is_empty() {
+            3
+        } else {
+            FormatKind::Edit.version()
+        }
     }
 
     pub fn json_schema() -> Schema {

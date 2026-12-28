@@ -280,6 +280,15 @@ fn a_path_in_an_op_stays_in_the_project_or_names_a_real_file() {
                 "duration": 1}),
             "ops[0].path:",
         ),
+        (
+            json!({"op": "image_add", "path": "link.png", "width": 2, "height": 2, "at": 0}),
+            "ops[0].path:",
+        ),
+        (
+            json!({"op": "image_replace", "id": "image_1", "path": "../outside.png",
+                "width": 2, "height": 2}),
+            "ops[0].path:",
+        ),
     ] {
         let (code, reply) = f.apply(json!([op]), true, None);
         let message = reply["error"]["message"].as_str().unwrap();
@@ -370,6 +379,35 @@ fn the_outline_names_sound_pieces_and_changed_clip_sound_when_there_are_any() {
     let to_end = format!("{song} \"song.ogg\" 0.5-2 80% muted repeats quieter under speech");
     let outline = f.describe(Detail::Summary);
     assert!(outline.contains(&to_end), "{to_end}\n{outline}");
+}
+
+#[test]
+fn the_outline_names_images_when_there_are_any() {
+    let f = Fixture::new();
+    fs::write(f.dir.join("logo.png"), "x").unwrap();
+    let plain = f.describe(Detail::Summary);
+    assert!(!plain.contains("Images"), "{plain}");
+    let add = |at| {
+        json!({"op": "image_add", "path": "logo.png", "width": 400, "height": 100,
+        "at": at, "length": 1})
+    };
+    let mut over = add(1.0);
+    over["place"] = json!("fill");
+    let (code, reply) = f.apply(json!([add(0.5), over]), false, None);
+    assert_eq!(code, 0, "{reply}");
+    let id = |op: usize| reply["ops"][op]["added"][0].as_str().unwrap();
+    let faint = json!({"op": "image_set", "id": id(1), "opacity": 0.4});
+    assert_eq!(f.apply(json!([faint]), false, None).0, 0);
+    let line = format!(
+        "Images, in seconds of the video, a later one over an earlier one (2): \
+         {} \"logo.png\" 400x100 0.5-1.5 at 0.5,0.5 width 0.5 | \
+         {} \"logo.png\" 400x100 1-2 fill opacity 0.4",
+        id(0),
+        id(1)
+    );
+    let outline = f.describe(Detail::Summary);
+    assert!(outline.lines().any(|l| l == line), "{line}\n{outline}");
+    assert_eq!(outline.lines().count(), plain.lines().count() + 1);
 }
 
 #[test]

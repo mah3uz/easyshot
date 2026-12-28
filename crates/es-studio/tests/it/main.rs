@@ -1,6 +1,7 @@
 mod clips;
 mod follow;
 mod frame_plan;
+mod frame_plan_images;
 mod motion;
 mod motion_cursor;
 mod motion_zoom;

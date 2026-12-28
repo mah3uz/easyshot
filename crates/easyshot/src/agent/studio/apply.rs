@@ -82,6 +82,8 @@ fn check_ops(dir: &Path, batch: &Batch) -> Result<(), Failure> {
             }
             Op::SoundAdd(add) => vec![("path", &add.path)],
             Op::SoundReplace(replace) => vec![("path", &replace.path)],
+            Op::ImageAdd(add) => vec![("path", &add.path)],
+            Op::ImageReplace(replace) => vec![("path", &replace.path)],
             Op::StyleSet(set) => match &set.background {
                 Some(BackgroundStyle::Wallpaper { path }) => {
                     vec![("background.wallpaper.path", path)]

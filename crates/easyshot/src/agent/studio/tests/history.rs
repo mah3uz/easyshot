@@ -1,5 +1,5 @@
 use super::*;
-use es_model::studio::{EditDocument, Music, SoundFile};
+use es_model::studio::{EditDocument, ImagePiece, Music, SoundFile};
 
 impl Fixture {
     fn step(&self, undo: bool, steps: u32, base_rev: Option<u64>) -> (i32, Value) {
@@ -263,6 +263,15 @@ fn a_step_may_not_bring_a_path_out_of_the_folder() {
     let expected = "cannot undo: audio.files.path:";
     assert!(message(&reply).starts_with(expected), "{reply}");
     f.forge(|doc| doc.audio.files.clear());
+    let id = "image_1".parse().unwrap();
+    let at = es_model::studio::Ticks::ZERO;
+    let image = ImagePiece::new(id, "../outside.png".into(), (2, 2), at, 1.0);
+    f.forge(|doc| doc.images = vec![image]);
+    let (code, reply) = f.undo();
+    assert_eq!(code, 4, "{reply}");
+    let expected = "cannot undo: images.path:";
+    assert!(message(&reply).starts_with(expected), "{reply}");
+    f.forge(|doc| doc.images.clear());
     for bad in ["../outside.png", "none.png"] {
         f.forge(|doc| {
             doc.style.background = es_model::BackgroundStyle::Wallpaper { path: bad.into() }

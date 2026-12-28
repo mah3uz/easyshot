@@ -1,4 +1,4 @@
-use super::ids::{AnnotationId, SourceId};
+use super::ids::{AnnotationId, ImageId, SourceId};
 use super::time::Ticks;
 use super::timeline::UnitRect;
 use crate::background::{Alignment, BackgroundStyle};
@@ -18,6 +18,7 @@ pub struct FramePlan {
     pub annotations: Vec<AnnotationLayer>,
     pub cursor: Option<CursorLayer>,
     pub camera: Vec<VideoLayer>,
+    pub images: Vec<ImageLayer>,
     pub keys: Option<KeysLayer>,
     pub captions: Option<CaptionLayer>,
     pub title: Option<TitleLayer>,
@@ -104,6 +105,17 @@ pub struct RippleLayer {
 pub struct Anchor {
     pub point: Point,
     pub at: Alignment,
+}
+
+/// `crop` is the part of the image that fills all of `place`, which can leave the frame.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImageLayer {
+    pub id: ImageId,
+    pub image: PathBuf,
+    pub crop: UnitRect,
+    pub place: Rect,
+    pub corner_radius: f64,
+    pub opacity: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]

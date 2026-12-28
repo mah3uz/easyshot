@@ -10,6 +10,14 @@ pub struct EditHistory {
     pub redo: Vec<HistoryStep>,
 }
 
+impl EditHistory {
+    pub fn format_version(&self) -> u32 {
+        let steps = self.undo.iter().chain(&self.redo);
+        let steps = steps.map(|step| step.document.format_version());
+        steps.fold(self.current.format_version(), u32::max)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HistoryStep {
     pub document: EditDocument,

@@ -2,6 +2,7 @@ mod check;
 mod document;
 mod history;
 mod ids;
+mod image;
 mod look;
 mod output;
 mod plan;
@@ -15,9 +16,10 @@ pub use check::{CheckError, Problem};
 pub use document::{EditDocument, Timebase};
 pub use history::{EditHistory, HistoryStep};
 pub use ids::{
-    AnnotationId, ClipId, IdCounter, IdError, ItemId, MarkerId, MaskId, SceneId, SoundFileId,
-    SoundId, SourceId, TitleId, WordId, ZoomId,
+    AnnotationId, ClipId, IdCounter, IdError, ImageId, ItemId, MarkerId, MaskId, SceneId,
+    SoundFileId, SoundId, SourceId, TitleId, WordId, ZoomId,
 };
+pub use image::{ImagePiece, ImagePlace};
 pub use look::{
     CameraShape, CameraStyle, Corner, CursorStyle, KeysStyle, Layout, Ripple, Smoothing,
     VideoAspect, VideoFit, VideoStyle, Watermark,
@@ -28,8 +30,8 @@ pub use output::{
 };
 pub use plan::{
     Anchor, AnnotationLayer, CaptionLayer, CaptionWord, CursorLayer, FramePlan, HighlightLayer,
-    KeysLayer, MaskLayer, MaskPaint, MotionBlur, RippleLayer, ShadowLayer, TitleLayer, VideoLayer,
-    WatermarkLayer,
+    ImageLayer, KeysLayer, MaskLayer, MaskPaint, MotionBlur, RippleLayer, ShadowLayer, TitleLayer,
+    VideoLayer, WatermarkLayer,
 };
 pub use preset::{Look, PresetContent, StudioDefault, StudioPreset, ZoomFeel};
 pub use sound::{ClipTrack, Repeat, SoundFile, SoundMedia, SoundPiece};

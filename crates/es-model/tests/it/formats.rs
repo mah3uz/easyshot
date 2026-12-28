@@ -441,6 +441,7 @@ fn an_edit_history_of_any_version_opens_and_keeps_its_sound_pieces() {
         ("v1.json", 0, false),
         ("v2.json", 1, false),
         ("v3.json", 1, true),
+        ("v4.json", 1, true),
     ] {
         let value: serde_json::Value =
             serde_json::from_str(&fixture("edit-history", file)).unwrap();
@@ -454,6 +455,7 @@ fn an_edit_history_of_any_version_opens_and_keeps_its_sound_pieces() {
         assert_eq!(undo.audio.pieces.len(), pieces);
         let to_end = |p: &SoundPiece| p.repeat == Repeat::ToEnd && p.is_ducked();
         assert_eq!(undo.audio.pieces.iter().any(to_end), repeats);
+        assert_eq!(undo.images.len(), usize::from(file == "v4.json"));
         undo.check().unwrap();
         let written = serde_json::to_string(&history).unwrap();
         let again: Envelope<EditHistory> = serde_json::from_str(&written).unwrap();

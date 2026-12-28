@@ -1,5 +1,6 @@
 use super::document::EditDocument;
 use super::ids::{IdCounter, ItemId, SoundFileId, SourceId};
+use super::image::ImagePlace;
 use super::look::VideoStyle;
 use super::output::{Ducking, SoundTrack};
 use super::sound::{Repeat, SoundMedia};
@@ -73,7 +74,7 @@ pub enum Problem {
     },
     #[error("the sound is {length} long; the shortest is {min}", min = MIN_CLIP)]
     SoundTooShort { length: Ticks },
-    #[error("the fades are longer than the sound, which plays for {length}")]
+    #[error("the fades are longer than the piece, which lasts {length}")]
     FadesTooLong { length: Ticks },
 }
 
@@ -97,11 +98,13 @@ impl EditDocument {
         c.ids("markers", self.markers.iter().map(|x| x.id));
         c.ids("audio.files", self.audio.files.iter().map(|x| x.id));
         c.ids("audio.pieces", self.audio.pieces.iter().map(|x| x.id));
+        c.ids("images", self.images.iter().map(|x| x.id));
         c.timeline(self);
         c.look(self);
         c.sound(self);
         c.clip_sounds(self);
         c.pieces(self);
+        c.images(self);
         if c.errors.is_empty() {
             Ok(())
         } else {
@@ -302,6 +305,17 @@ impl Checker {
         }
     }
 
+    fn fades_fit(&mut self, path: &str, fade_in: Ticks, fade_out: Ticks, length: Ticks) {
+        if fade_in + fade_out > length {
+            let last = if fade_in > length {
+                "fade_in"
+            } else {
+                "fade_out"
+            };
+            self.fail(format!("{path}.{last}"), Problem::FadesTooLong { length });
+        }
+    }
+
     fn scenes(&mut self, doc: &EditDocument) {
         let mut sound: Vec<usize> = Vec::new();
         for (i, scene) in doc.scenes.iter().enumerate() {
@@ -494,13 +508,32 @@ impl Checker {
             }
             // The video may get shorter than the fades of a piece that lasts as long as it.
             let length = piece.own_length().unwrap_or(Ticks::MAX);
-            if are_times && piece.fade_in + piece.fade_out > length {
-                let last = if piece.fade_in > length {
-                    "fade_in"
-                } else {
-                    "fade_out"
-                };
-                self.fail(format!("{path}.{last}"), Problem::FadesTooLong { length });
+            if are_times {
+                self.fades_fit(&path, piece.fade_in, piece.fade_out, length);
+            }
+        }
+    }
+
+    fn images(&mut self, doc: &EditDocument) {
+        for (i, image) in doc.images.iter().enumerate() {
+            let path = format!("images[{i}]");
+            self.number(format!("{path}.width"), image.width.into(), 1.0, 32768.0);
+            self.number(format!("{path}.height"), image.height.into(), 1.0, 32768.0);
+            self.time(format!("{path}.at"), image.at, Ticks::ZERO, Ticks::MAX);
+            if let ImagePlace::Free { x, y, width } = image.place {
+                let (min, max) = (ImagePlace::MIN_WIDTH, ImagePlace::MAX_WIDTH);
+                self.number(format!("{path}.place.x"), x, 0.0, 1.0);
+                self.number(format!("{path}.place.y"), y, 0.0, 1.0);
+                self.number(format!("{path}.place.width"), width, min, max);
+            }
+            self.number(format!("{path}.opacity"), image.opacity, 0.0, 1.0);
+            self.number(format!("{path}.corners"), image.corners, 0.0, 0.5);
+            let before = self.errors.len();
+            let length = image.length;
+            self.time(format!("{path}.length"), length, MIN_CLIP, Ticks::MAX);
+            self.fades(&path, image.fade_in, image.fade_out);
+            if self.errors.len() == before {
+                self.fades_fit(&path, image.fade_in, image.fade_out, length);
             }
         }
     }

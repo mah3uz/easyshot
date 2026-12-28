@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 const FIXTURE: &str = include_str!("../../../../tests/fixtures/formats/edit/v1.json");
 const V2: &str = include_str!("../../../../tests/fixtures/formats/edit/v2.json");
 const V3: &str = include_str!("../../../../tests/fixtures/formats/edit/v3.json");
+const V4: &str = include_str!("../../../../tests/fixtures/formats/edit/v4.json");
 const NEWER: &str = include_str!("../../../../tests/fixtures/formats/edit/newer.json");
 
 fn ms(ms: i64) -> Ticks {
@@ -176,6 +177,7 @@ pub fn full() -> EditDocument {
             style: CaptionStyle::highlight(),
             word_list: vec!["easyshot".into(), "Hyprland".into()],
         },
+        images: Vec::new(),
         markers: vec![Marker {
             id: ids.mint(),
             time: at(screen, 14_200),
@@ -253,6 +255,39 @@ pub fn with_repeats() -> EditDocument {
     doc
 }
 
+pub fn with_images() -> EditDocument {
+    let mut doc = with_repeats();
+    let (under, over) = (doc.next_id.mint(), doc.next_id.mint());
+    let under = ImagePiece::new(
+        under,
+        "/pictures/logo.png".into(),
+        (800, 600),
+        ms(4_000),
+        1.5,
+    );
+    let over = ImagePiece::new(over, "assets/end.webp".into(), (900, 1600), Ticks(17), 1.5);
+    doc.images = vec![
+        ImagePiece {
+            place: ImagePlace::Free {
+                x: 0.75,
+                y: 0.25,
+                width: 0.4,
+            },
+            opacity: 0.8,
+            corners: 0.05,
+            fade_out: ms(1_000),
+            ..under
+        },
+        ImagePiece {
+            place: ImagePlace::Fill,
+            length: ms(9_000),
+            fade_in: Ticks::ZERO,
+            ..over
+        },
+    ];
+    doc
+}
+
 fn opened(text: &str, version: u32) -> EditDocument {
     let value: Value = serde_json::from_str(text).expect("JSON");
     assert_eq!(value["version"], version);
@@ -267,8 +302,20 @@ fn opened(text: &str, version: u32) -> EditDocument {
 }
 
 fn written(document: EditDocument) -> Value {
-    let text = serde_json::to_string(&Envelope::new(FormatKind::Edit, document)).expect("JSON");
+    let envelope = Envelope {
+        version: document.format_version(),
+        ..Envelope::new(FormatKind::Edit, document)
+    };
+    let text = serde_json::to_string(&envelope).expect("JSON");
     serde_json::from_str(&text).expect("JSON")
+}
+
+#[test]
+fn the_v4_fixture_keeps_images_with_their_place_and_look() {
+    let document = opened(V4, 4);
+    assert_eq!(document, with_images());
+    let same: Value = serde_json::from_str(V4).unwrap();
+    assert_eq!(written(document), same);
 }
 
 #[test]
@@ -288,11 +335,30 @@ fn the_v2_fixture_opens_with_pieces_that_play_once_and_only_its_version_changes(
     assert_eq!(written(document), expected);
 }
 
-/// An older easyshot would drop `repeat` and `ducking`, so it must see their file as newer.
+/// An older easyshot would drop the images, so it must see their file as newer, and only theirs.
 #[test]
-fn files_with_sounds_that_repeat_are_newer_than_the_second_version() {
-    assert_eq!(FormatKind::Edit.version(), 3);
-    assert_eq!(FormatKind::EditHistory.version(), 3);
+fn only_files_with_images_are_newer_than_the_third_version() {
+    assert_eq!(FormatKind::Edit.version(), 4);
+    assert_eq!(FormatKind::EditHistory.version(), 4);
+    let step = |document| HistoryStep {
+        document,
+        label: None,
+        client_id: None,
+        time: time::OffsetDateTime::UNIX_EPOCH,
+    };
+    let plain = EditHistory {
+        current: with_repeats(),
+        undo: vec![step(full())],
+        redo: vec![step(with_sounds())],
+    };
+    assert_eq!(plain.format_version(), 3);
+    let [mut current, mut undo, mut redo] = [(); 3].map(|()| plain.clone());
+    current.current = with_images();
+    undo.undo.push(step(with_images()));
+    redo.redo.push(step(with_images()));
+    for history in [current, undo, redo] {
+        assert_eq!(history.format_version(), 4);
+    }
 }
 
 #[test]
@@ -461,7 +527,7 @@ fn undescribed(root: &Value, schemas: &[&Value], value: &Value, path: &str) -> V
 #[test]
 fn the_schema_describes_every_field_the_file_has() {
     let schema = serde_json::to_value(EditDocument::json_schema()).unwrap();
-    let file: Value = serde_json::from_str(V3).unwrap();
+    let file: Value = serde_json::from_str(V4).unwrap();
     assert_eq!(undescribed(&schema, &[&schema], &file, "$"), [""; 0]);
 
     let defs = &schema["$defs"];

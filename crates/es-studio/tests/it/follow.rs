@@ -24,6 +24,12 @@ fn put(doc: &mut EditDocument, at: Ticks) {
     doc.audio.pieces.push(piece);
 }
 
+fn put_image(doc: &mut EditDocument, at: Ticks) {
+    let id = doc.next_id.mint();
+    let image = ImagePiece::new(id, "logo.png".into(), (400, 100), at, 1.5);
+    doc.images.push(image);
+}
+
 /// Three clips of 10 s in 30 fps: src_1 from 0, src_2 from 0 and src_1 from 12.
 fn video() -> EditDocument {
     let mut doc = empty(FrameRate::FPS_30);
@@ -43,6 +49,9 @@ fn places(doc: &EditDocument) -> Vec<i64> {
         assert_eq!(p.at.0 % 3000, FINE, "the part finer than a frame is kept");
         p.at.0 / 3000
     };
+    let images: Vec<Ticks> = doc.images.iter().map(|i| i.at).collect();
+    let sounds: Vec<Ticks> = doc.audio.pieces.iter().map(|p| p.at).collect();
+    assert_eq!(images, sounds, "an image goes where a sound goes");
     doc.audio.pieces.iter().map(of).collect()
 }
 
@@ -51,6 +60,7 @@ fn followed(doc: EditDocument, frames: &[i64], ops: &Value) -> Vec<i64> {
     let mut doc = doc;
     for frame in frames {
         put(&mut doc, Ticks(frame * 3000 + FINE));
+        put_image(&mut doc, Ticks(frame * 3000 + FINE));
     }
     let mut editor = Editor::new(doc).expect("a sound document");
     assert!(try_apply(&mut editor, ops));
@@ -196,6 +206,20 @@ fn the_last_tick_of_a_long_frame_does_not_become_the_next_picture() {
     assert!(try_apply(&mut editor, &json!([cut(0.0, one_frame)])));
     let at = editor.document().audio.pieces[0].at;
     assert_eq!(at, fps.frame_start(2) - Ticks(1));
+}
+
+#[test]
+fn images_follow_a_video_without_sounds() {
+    let mut doc = video();
+    put_image(&mut doc, Ticks(450 * 3000));
+    let (id, before) = (doc.images[0].id.to_string(), doc.images[0].clone());
+    let first = doc.clips[0].id.to_string();
+    let mut editor = Editor::new(doc).expect("a sound document");
+    let batch = Batch::from_value(json!({"ops": [cut(1.0, 3.0)]})).expect("a batch");
+    let answer = editor.apply(&batch).expect("the cut is made");
+    assert_eq!(answer.ops[0].changed, [first, id]);
+    let at = Ticks(390 * 3000);
+    assert_eq!(editor.document().images, [ImagePiece { at, ..before }]);
 }
 
 #[test]

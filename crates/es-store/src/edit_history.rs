@@ -81,7 +81,10 @@ impl EditLock {
             let comma = usize::from(list.len() > 1);
             size -= bytes(&list.remove(0))?.len() + comma;
         }
-        let envelope = Envelope::new(FormatKind::EditHistory, &*history);
+        let envelope = Envelope {
+            version: history.format_version(),
+            ..Envelope::new(FormatKind::EditHistory, &*history)
+        };
         replace_atomic(&path, &bytes(&envelope)?)
     }
 }

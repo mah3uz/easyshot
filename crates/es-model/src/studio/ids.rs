@@ -125,6 +125,7 @@ ids! {
     WordId, "w";
     SoundId, "sound";
     SoundFileId, "file";
+    ImageId, "image";
 }
 
 #[cfg(test)]

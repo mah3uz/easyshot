@@ -20,6 +20,7 @@ bitflags::bitflags! {
         const EXPORT = 1 << 14;
         const RANGE = 1 << 15;
         const FPS = 1 << 16;
+        const IMAGES = 1 << 17;
     }
 }
 
@@ -57,6 +58,7 @@ impl Changes {
             camera,
             audio,
             captions,
+            images,
             markers,
             cover_frame,
             export,
@@ -80,6 +82,7 @@ impl Changes {
             (Changes::CAMERA, *camera != after.camera),
             (Changes::AUDIO, is_moved || *audio != after.audio),
             (Changes::CAPTIONS, *captions != after.captions),
+            (Changes::IMAGES, *images != after.images),
             (Changes::MARKERS, *markers != after.markers),
             (Changes::COVER_FRAME, *cover_frame != after.cover_frame),
             (Changes::EXPORT, *export != after.export),

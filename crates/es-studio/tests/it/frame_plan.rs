@@ -1,3 +1,4 @@
+use crate::frame_plan_images::image;
 use crate::motion::{close, cue};
 use crate::motion_zoom::*;
 use es_geom::Point;
@@ -304,6 +305,7 @@ fn a_720p_plan_is_the_4k_plan_scaled() {
     );
     note(&mut doc, 0, 2000);
     card(&mut doc, 0, 2000, "Hello");
+    image(&mut doc, 0, ImagePlace::Fit).corners = 0.1;
     doc.style.watermark = Some(Watermark::new("assets/logo.png".into()));
     zoomed(&mut doc, 0, 2000, 0.4, 0.4);
     let small = planner(&doc, (1280, 720)).plan(60);
@@ -323,6 +325,9 @@ fn a_720p_plan_is_the_4k_plan_scaled() {
     close(l.page_origin.x, s.page_origin.x * 3.0, 1e-6);
     let (s, l) = (small.title.expect("title"), large.title.expect("title"));
     close(l.text_scale, s.text_scale * 3.0, 1e-9);
+    let (s, l) = (&small.images[0], &large.images[0]);
+    close(l.place.x1, s.place.x1 * 3.0, 1e-6);
+    close(l.corner_radius, s.corner_radius * 3.0, 1e-9);
     let mark = small.watermark.expect("watermark");
     assert_eq!(mark.image, Path::new("/project/assets/logo.png"));
     close(mark.width, 0.15 * 720.0, 1e-9);

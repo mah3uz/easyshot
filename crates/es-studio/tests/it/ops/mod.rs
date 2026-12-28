@@ -1,6 +1,8 @@
 mod batch;
 mod each;
 mod editor;
+mod image;
+mod image_cases;
 mod json;
 mod random;
 mod sound;

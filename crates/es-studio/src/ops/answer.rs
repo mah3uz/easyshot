@@ -100,6 +100,7 @@ impl OpAnswer {
         answer.items::<Marker>(before, after)?;
         answer.items::<SoundFile>(before, after)?;
         answer.items::<SoundPiece>(before, after)?;
+        answer.items::<ImagePiece>(before, after)?;
 
         fn look(doc: &EditDocument) -> VideoStyle {
             VideoStyle {

@@ -1,7 +1,10 @@
 use super::DuckingChange;
 use super::change::Change;
 use super::edit::{Edit, Result, fail};
-use super::wire::{As, Given, Nullable, OutputSpan, Ref, Secs, Wire};
+use super::piece::{
+    Piece, cut_of, fit_fades, halves, move_to, put, reach, set_fades, tell_place, trimmed,
+};
+use super::wire::{As, Given, Nullable, Ref, Secs, Wire};
 use crate::sound_plan::{NEAR, length_in_video, set_duration};
 use crate::time_map::TimeMap;
 use es_model::studio::*;
@@ -125,16 +128,6 @@ fn shortest(speed: Speed) -> Ticks {
     Ticks(div_round(MIN_CLIP.0 * percent(speed).max(100), 100))
 }
 
-fn reach(path: &str, at: Ticks, first: Ticks, last: Ticks) -> Result<Ticks> {
-    // A limit echoed in milliseconds can be a hair past the real one.
-    let hair = Ticks::from_millis(1);
-    if first <= last && first - hair < at && at < last + hair {
-        return Ok(at.max(first).min(last));
-    }
-    let range = format!("use a time from {first} to {last}");
-    fail(path, format!("{at} is out of reach; {range}"))
-}
-
 fn ends(
     (start, end): (Option<Ticks>, Option<Ticks>),
     now: (Ticks, Ticks),
@@ -149,28 +142,23 @@ fn ends(
     Ok((start, end.transpose()?.unwrap_or(now.1)))
 }
 
-fn room_for_fades(piece: &SoundPiece) -> Ticks {
-    // The plan fits those of a piece to the end, so that a longer video brings them back.
-    piece.own_length().unwrap_or(Ticks::MAX)
-}
-
-fn fit_fades(piece: &mut SoundPiece) {
-    let length = room_for_fades(piece);
-    piece.fade_in = piece.fade_in.min(length);
-    piece.fade_out = piece.fade_out.min(length - piece.fade_in);
-}
-
-fn tell_place(edit: &mut Edit, piece: &SoundPiece) {
-    let length = length_in_video(&edit.doc, piece);
-    let end = Ticks(piece.at.0.saturating_add(length.0));
-    let start = piece.at;
-    edit.times.output = vec![OutputSpan { start, end }];
-}
-
-fn put(edit: &mut Edit, index: usize, piece: SoundPiece) {
-    tell_place(edit, &piece);
-    edit.place = format!("audio.pieces[{index}]");
-    edit.doc.audio.pieces[index] = piece;
+impl Piece for SoundPiece {
+    fn at(&self) -> Ticks {
+        self.at
+    }
+    fn at_mut(&mut self) -> &mut Ticks {
+        &mut self.at
+    }
+    fn fades_mut(&mut self) -> (&mut Ticks, &mut Ticks) {
+        (&mut self.fade_in, &mut self.fade_out)
+    }
+    fn length_in(&self, doc: &EditDocument) -> Ticks {
+        length_in_video(doc, self)
+    }
+    fn room_for_fades(&self) -> Ticks {
+        // The plan fits those of a piece to the end, so that a longer video brings them back.
+        self.own_length().unwrap_or(Ticks::MAX)
+    }
 }
 
 fn media_duration(doc: &EditDocument, media: SoundMedia) -> Ticks {
@@ -336,11 +324,7 @@ impl SoundReplace {
 
 impl SoundMove {
     pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
-        let index = edit.find::<SoundPiece>("id", &self.id)?;
-        let mut piece = edit.doc.audio.pieces[index].clone();
-        piece.at = self.at;
-        put(edit, index, piece);
-        Ok(())
+        move_to::<SoundPiece>(edit, &self.id, self.at)
     }
 }
 
@@ -350,24 +334,14 @@ fn set_begin(piece: &mut SoundPiece, moment: Ticks) {
 
 fn trim_rounds(
     piece: &mut SoundPiece,
-    (start, end): (Option<Ticks>, Option<Ticks>),
+    given: (Option<Ticks>, Option<Ticks>),
     length: Ticks,
 ) -> Result<()> {
-    let mut stays = piece.at + length;
-    if let Some(start) = start {
-        let last = match end {
-            Some(_) => Ticks::MAX,
-            None => (stays - MIN_CLIP).max(Ticks::ZERO),
-        };
-        let at = reach("start", start, Ticks::ZERO, last)?;
-        set_begin(piece, piece.moment_after(at - piece.at));
-        piece.at = at;
-    }
-    if let Some(end) = end {
-        stays = reach("end", end, piece.at + MIN_CLIP, piece.at + Ticks::MAX)?;
-    }
-    if end.is_some() || piece.repeat != Repeat::ToEnd {
-        piece.repeat = Repeat::For(stays - piece.at);
+    let (start, end) = trimmed(piece.at, length, given)?;
+    set_begin(piece, piece.moment_after(start - piece.at));
+    piece.at = start;
+    if given.1.is_some() || piece.repeat != Repeat::ToEnd {
+        piece.repeat = Repeat::For(end - start);
     }
     fit_fades(piece);
     Ok(())
@@ -419,19 +393,12 @@ impl SoundSplit {
         } else {
             (first.at + MIN_CLIP, first.at + length - MIN_CLIP)
         };
-        if latest < earliest {
-            let id = first.id;
-            let message = format!("{id} is {length} long, too short to divide");
-            let rule = format!("each half needs {}", earliest - first.at);
-            return fail("id", format!("{message}; {rule}"));
-        }
-        let cut = reach("output_at", self.output_at, earliest, latest)?;
+        let cut = cut_of(&first, length, (earliest, latest), self.output_at)?;
         let middle = first.moment_after(cut - first.at);
 
         let mut second = SoundPiece {
             id: edit.mint()?,
             at: cut,
-            fade_in: Ticks::ZERO,
             ..first.clone()
         };
         match first.repeat {
@@ -444,12 +411,7 @@ impl SoundSplit {
                 }
             }
         }
-        first.fade_out = Ticks::ZERO;
-        fit_fades(&mut first);
-        fit_fades(&mut second);
-        put(edit, index, first);
-        edit.times.output.clear();
-        edit.times.output_at = Some(cut);
+        let second = halves(edit, index, first, second);
         edit.add(&self.r#as, second)
     }
 }
@@ -474,16 +436,7 @@ impl SoundSet {
             Some(None) => piece.ducking = None,
             None => {}
         }
-        fit_fades(&mut piece);
-        let length = room_for_fades(&piece);
-        if let Some(fade_in) = self.fade_in {
-            let taken = self.fade_out.map_or(piece.fade_out, |_| Ticks::ZERO);
-            piece.fade_in = reach("fade_in", fade_in, Ticks::ZERO, length - taken)?;
-        }
-        if let Some(fade_out) = self.fade_out {
-            let room = length - piece.fade_in;
-            piece.fade_out = reach("fade_out", fade_out, Ticks::ZERO, room)?;
-        }
+        set_fades(&mut piece, (self.fade_in, self.fade_out))?;
         put(edit, index, piece);
         Ok(())
     }

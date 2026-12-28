@@ -72,6 +72,7 @@ items! {
     Marker, MarkerId, "marker", "markers", markers;
     SoundFile, SoundFileId, "sound file", "audio.files", audio.files;
     SoundPiece, SoundId, "sound", "audio.pieces", audio.pieces;
+    ImagePiece, ImageId, "image", "images", images;
 }
 
 pub(super) struct Edit {
@@ -147,10 +148,14 @@ impl Edit {
     }
 
     pub fn add<T: Item>(&mut self, name: &Option<String>, item: T) -> Result<()> {
+        let last = T::all(&self.doc).len();
+        self.insert(name, last, item)
+    }
+
+    pub fn insert<T: Item>(&mut self, name: &Option<String>, index: usize, item: T) -> Result<()> {
         self.name(name, item.id())?;
-        let list = T::all_mut(&mut self.doc);
-        self.place = format!("{}[{}]", T::LIST, list.len());
-        list.push(item);
+        self.place = format!("{}[{index}]", T::LIST);
+        T::all_mut(&mut self.doc).insert(index, item);
         Ok(())
     }
 
@@ -308,6 +313,7 @@ fn looks_like_an_id(name: &str) -> bool {
         MarkerId::PREFIX,
         SoundFileId::PREFIX,
         SoundId::PREFIX,
+        ImageId::PREFIX,
     ]
     .iter()
     .filter_map(|prefix| name.strip_prefix(prefix)?.strip_prefix('_'))

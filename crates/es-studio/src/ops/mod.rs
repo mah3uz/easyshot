@@ -4,9 +4,11 @@ mod answer;
 mod clips;
 mod edit;
 mod editor;
+mod image;
 mod lanes;
 mod look;
 mod output;
+mod piece;
 mod scenes;
 mod shape;
 mod sound;
@@ -16,6 +18,10 @@ pub use answer::{Answer, OpAnswer, Times, Warning};
 pub use clips::{ClipAdd, ClipMove, ClipSet, Cut, DeleteClip, SetSpeed, Split, Trim};
 pub use edit::OpError;
 pub use editor::{ApplyError, Editor, MAX_UNDO, StepInfo};
+pub use image::{
+    ImageAdd, ImageDuplicate, ImageMove, ImageOrder, ImageRemove, ImageReplace, ImageSet,
+    ImageSplit, ImageTrim, Order,
+};
 pub use lanes::{
     AnnotationAdd, AnnotationRemove, AnnotationSet, AutoCue, AutoZoom, MarkerAdd, MarkerRemove,
     MarkerSet, MaskAdd, MaskRemove, MaskSet, TitleCardAdd, TitleCardRemove, TitleCardSet, ZoomAdd,
@@ -138,6 +144,15 @@ ops! {
     "sound_set": SoundSet,
     "sound_duplicate": SoundDuplicate,
     "sound_remove": SoundRemove,
+    "image_add": ImageAdd,
+    "image_replace": ImageReplace,
+    "image_move": ImageMove,
+    "image_trim": ImageTrim,
+    "image_split": ImageSplit,
+    "image_set": ImageSet,
+    "image_duplicate": ImageDuplicate,
+    "image_order": ImageOrder,
+    "image_remove": ImageRemove,
     "captions_enable": CaptionsEnable,
     "caption_style": CaptionStyleSet,
     "word_list_set": WordListSet,

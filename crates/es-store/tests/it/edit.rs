@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::print_stdout)]
-use es_model::studio::EditDocument;
+use es_model::studio::{EditDocument, EditHistory, HistoryStep, ImagePiece, Ticks};
 use es_store::Error;
 use es_store::edit::{self, EDIT, EditLock, HeldBy, Holder, LOCK, LockAttempt};
+use es_store::edit_history::{self, EDIT_HISTORY};
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -47,6 +48,52 @@ fn a_document_is_written_whole_in_its_envelope_and_reads_back_the_same() {
         (Some("easyshot.edit"), Some(3))
     );
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+}
+
+/// An easyshot that knows no images opens version 3 and leaves a newer file alone.
+#[test]
+fn only_an_edit_or_a_history_with_images_is_written_as_version_4() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = take(dir.path(), HeldBy::Window);
+    let version = |file: &str| {
+        let text = fs::read(dir.path().join(file)).unwrap();
+        let raw: serde_json::Value = serde_json::from_slice(&text).unwrap();
+        (raw["version"].as_u64(), raw.get("images").is_some())
+    };
+    let plain = fixture();
+    let mut with_image = plain.clone();
+    let id = with_image.next_id.mint();
+    let image = ImagePiece::new(id, "logo.png".into(), (8, 6), Ticks::ZERO, 1.5);
+    with_image.images.push(image);
+    for (document, expected) in [
+        (&plain, (Some(3), false)),
+        (&with_image, (Some(4), true)),
+        (&plain, (Some(3), false)),
+    ] {
+        lock.write(document).unwrap();
+        assert_eq!(version(EDIT), expected);
+        let read = edit::read(dir.path()).unwrap().unwrap();
+        assert_eq!((&read.document, read.newer), (document, None));
+    }
+
+    let step = HistoryStep {
+        document: with_image,
+        label: None,
+        client_id: None,
+        time: OffsetDateTime::UNIX_EPOCH,
+    };
+    let mut history = EditHistory {
+        current: plain,
+        undo: vec![step],
+        redo: Vec::new(),
+    };
+    lock.write_history(&mut history).unwrap();
+    assert_eq!(version(EDIT_HISTORY).0, Some(4));
+    let read = edit_history::read(dir.path()).unwrap().unwrap();
+    assert_eq!((&read.history, read.newer), (&history, None));
+    history.undo.clear();
+    lock.write_history(&mut history).unwrap();
+    assert_eq!(version(EDIT_HISTORY).0, Some(3));
 }
 
 #[test]

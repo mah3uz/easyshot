@@ -142,5 +142,6 @@ fn paths(doc: &EditDocument) -> Vec<(&'static str, &PathBuf)> {
             .iter()
             .map(|f| ("audio.files.path", &f.path)),
     );
+    paths.extend(doc.images.iter().map(|i| ("images.path", &i.path)));
     paths
 }

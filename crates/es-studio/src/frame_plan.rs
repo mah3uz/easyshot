@@ -3,9 +3,9 @@ use crate::motion::{Motion, REFERENCE_SHORT_SIDE, SourceRecords, ramp};
 use es_geom::{Point, Rect};
 use es_model::background::Alignment;
 use es_model::studio::{
-    Anchor, Annotation, AnnotationLayer, EditDocument, FramePlan, FrameRate, HighlightLayer, Mask,
-    MaskEffect, MaskLayer, MaskPaint, SourceSpan, Ticks, TitleCard, TitleLayer, UnitRect,
-    VideoLayer, Watermark, WatermarkLayer,
+    Anchor, Annotation, AnnotationLayer, EditDocument, FramePlan, FrameRate, HighlightLayer,
+    ImageLayer, ImagePiece, ImagePlace, Mask, MaskEffect, MaskLayer, MaskPaint, SourceSpan, Ticks,
+    TitleCard, TitleLayer, UnitRect, VideoLayer, Watermark, WatermarkLayer,
 };
 use es_render::effects::effective_sigma;
 use std::ops::Range;
@@ -14,15 +14,45 @@ use std::path::Path;
 const LONG_SIDE_CAP: f64 = 4096.0;
 const WATERMARK_MARGIN: f64 = 40.0;
 
-pub fn frame_size(doc: &EditDocument, short_side: u32) -> (u32, u32) {
+pub(crate) fn frame_ratio(doc: &EditDocument) -> f64 {
     let crop = doc.crop.unwrap_or(UnitRect::FULL);
     let first = doc.sources.first();
-    let ratio = doc
-        .style
+    doc.style
         .aspect
         .value()
         .or_else(|| first.map(|s| f64::from(s.width) * crop.w / (f64::from(s.height) * crop.h)))
-        .unwrap_or(16.0 / 9.0);
+        .unwrap_or(16.0 / 9.0)
+}
+
+/// The rectangle an image takes in a frame of this size, and the part of the image that fills it.
+pub fn image_rect(image: &ImagePiece, frame: (u32, u32)) -> (Rect, UnitRect) {
+    let (width, height) = (f64::from(frame.0), f64::from(frame.1));
+    let whole = Rect::new(0.0, 0.0, width, height);
+    let ratio = image.ratio();
+    let to_frame = ratio * height / width;
+    let around = |x: f64, y: f64, w: f64, h: f64| {
+        Rect::new(x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0)
+    };
+    match image.place {
+        ImagePlace::Free { x, y, width: part } => {
+            let w = part * width;
+            (around(x * width, y * height, w, w / ratio), UnitRect::FULL)
+        }
+        ImagePlace::Fit => {
+            let w = width * to_frame.min(1.0);
+            let place = around(width / 2.0, height / 2.0, w, w / ratio);
+            (place, UnitRect::FULL)
+        }
+        ImagePlace::Fill => {
+            let (w, h) = ((1.0 / to_frame).min(1.0), to_frame.min(1.0));
+            let (x, y) = ((1.0 - w) / 2.0, (1.0 - h) / 2.0);
+            (whole, UnitRect { x, y, w, h })
+        }
+    }
+}
+
+pub fn frame_size(doc: &EditDocument, short_side: u32) -> (u32, u32) {
+    let ratio = frame_ratio(doc);
     let stretch = ratio.max(1.0 / ratio);
     let short = f64::from(short_side).min(LONG_SIDE_CAP / stretch);
     let even = |v: f64| ((v / 2.0).round() as u32 * 2).max(2);
@@ -58,6 +88,19 @@ fn timed<T: Clone>(map: &TimeMap, items: &[T], span: impl Fn(&T) -> SourceSpan) 
         .collect()
 }
 
+/// Halves that meet inside a frame share it out: the frame is in one of them, never in both.
+fn images(fps: FrameRate, doc: &EditDocument, folder: &Path) -> Vec<Timed<ImagePiece>> {
+    let images = doc.images.iter().cloned().map(|mut item| {
+        item.path = folder.join(&item.path);
+        let frames = fps.nearest_frame(item.at)..fps.nearest_frame(item.at + item.length);
+        Timed {
+            item,
+            stretches: vec![frames],
+        }
+    });
+    images.collect()
+}
+
 impl<T> Timed<T> {
     fn stretch(&self, frame: i64) -> Option<&Range<i64>> {
         self.stretches.iter().find(|s| s.contains(&frame))
@@ -86,6 +129,7 @@ pub struct Planner {
     masks: Vec<Timed<Mask>>,
     annotations: Vec<Timed<Annotation>>,
     titles: Vec<Timed<TitleCard>>,
+    images: Vec<Timed<ImagePiece>>,
 }
 
 impl Planner {
@@ -113,6 +157,7 @@ impl Planner {
             masks: timed(&map, &doc.masks, |m| m.span),
             annotations: timed(&map, &doc.annotations, |a| a.span),
             titles: timed(&map, &doc.title_cards, |t| t.span),
+            images: images(map.fps(), doc, folder),
             map,
         }
     }
@@ -125,6 +170,7 @@ impl Planner {
             self.masks(frame, &screen, &mut plan);
             self.annotations(frame, &screen, &mut plan);
         }
+        plan.images = self.images(frame);
         plan.title = self.title(frame);
         plan.watermark = self.watermark();
         plan
@@ -203,6 +249,26 @@ impl Planner {
                 })
             })
             .collect();
+    }
+
+    fn images(&self, frame: i64) -> Vec<ImageLayer> {
+        let short = f64::from(self.size.0.min(self.size.1));
+        let shown = self.images.iter().filter_map(|timed| {
+            let stretch = timed.stretch(frame)?;
+            let item = &timed.item;
+            let (place, crop) = image_rect(item, self.size);
+            let roundest = place.width().min(place.height()) / 2.0;
+            let fade = faded(self.map.fps(), stretch, frame, item.fade_in, item.fade_out);
+            Some(ImageLayer {
+                id: item.id,
+                image: item.path.clone(),
+                crop,
+                place,
+                corner_radius: (item.corners * short).min(roundest),
+                opacity: item.opacity * fade,
+            })
+        });
+        shown.collect()
     }
 
     fn title(&self, frame: i64) -> Option<TitleLayer> {
