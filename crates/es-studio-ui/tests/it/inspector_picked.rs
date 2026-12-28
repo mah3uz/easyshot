@@ -51,6 +51,10 @@ fn focus_amount(studio: &mut Studio) {
     studio.inspector(|i, window, cx| window.focus(&i.picked_amount().focus_handle(cx), cx));
 }
 
+fn amount_shown(studio: &mut Studio) -> String {
+    studio.inspector(|i, _, cx| i.picked_amount().read(cx).shown().to_string())
+}
+
 fn tabs(studio: &mut Studio, times: usize) {
     for _ in 0..times {
         studio.key("tab");
@@ -116,13 +120,16 @@ fn several_selected_zooms_change_together_in_one_step() {
     }
     let before = cues(&mut studio);
     assert_eq!(scales(&mut studio), [3.5, 1.8]);
+    assert_eq!(amount_shown(&mut studio), "Mixed");
     drag_amount(&mut studio, &[0.2, 0.5]);
     let after = cues(&mut studio);
     assert_eq!(after[0].scale, after[1].scale);
+    assert_ne!(amount_shown(&mut studio), "Mixed");
     assert!(after.iter().all(|cue| cue.locked));
     assert_eq!(undo_steps(&mut studio), 3);
     studio.key("ctrl-z");
     assert_eq!(cues(&mut studio), before);
+    assert_eq!(amount_shown(&mut studio), "Mixed");
 
     focus_amount(&mut studio);
     tabs(&mut studio, 2);

@@ -2,9 +2,9 @@ use std::ops::RangeInclusive;
 
 use es_model::{BackgroundSettings, Swatch};
 use es_ui::{
-    components::{InspectorSlider, SwatchPick, SwatchStrip, ValueFormat},
+    components::{InspectorSlider, SwatchPick, SwatchStrip, ValueFormat, rows},
     theme::tokens,
-    tokens::{Tokens, Typeset},
+    tokens::Tokens,
 };
 use gpui::{
     App, AppContext, Context, Div, Entity, Hsla, IntoElement, ParentElement, Render, SharedString,
@@ -52,13 +52,8 @@ pub(super) fn sync_slider(
 
 /// The section's label with the picked colour's name across from it.
 pub(super) fn colour_row(t: &Tokens, label: String, picked: Option<String>) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .typeset(t.type_scale.label)
-        .child(div().text_color(t.text_secondary).child(label))
-        .children(picked.map(|name| div().text_color(t.text_tertiary).child(name)))
+    let picked = picked.map(|name| rows::label(name, t).text_color(t.text_tertiary));
+    rows::beside(label, div().children(picked), t)
 }
 
 /// Toggled on from the section header; until then the controls are shown dimmed and inert.

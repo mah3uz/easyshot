@@ -1,4 +1,4 @@
-use super::rows::{beside, column, group, heading, label, reason};
+use super::rows::{beside, choice_row, column, heading, label, reason};
 use super::{Inspector, Knob};
 use crate::strings::fl;
 use es_engine::player::Seek;
@@ -167,16 +167,15 @@ impl Inspector {
             fl!("studio-zoom-balanced"),
             fl!("studio-zoom-intense"),
         ];
-        let pick = cx.listener(|this, i: &usize, _, cx| {
-            this.zooms.strength = STRENGTHS[*i];
-            cx.notify();
-        });
         let at = STRENGTHS.iter().position(|s| *s == self.zooms.strength);
         let names = names.map(Segment::text);
         let strength = Segmented::new("zoom-strength", fl!("studio-zoom-strength"), names)
             .selected(at.unwrap_or(0))
             .disabled(!can_make)
-            .on_select(move |i, window, cx| pick(&i, window, cx));
+            .on_select(cx.processor(|this, i: usize, _, cx| {
+                this.zooms.strength = STRENGTHS[i];
+                cx.notify();
+            }));
         let make = EditorButton::new("zoom-at-clicks")
             .kind(ButtonKind::Bordered)
             .icon(IconName::ZoomIn)
@@ -184,7 +183,7 @@ impl Inspector {
             .disabled(!can_make)
             .on_click(cx.listener(|this, _, _, cx| this.zoom_at_clicks(cx)));
         column(t.metrics.row_spacing)
-            .child(group(fl!("studio-zoom-strength"), t).child(strength))
+            .child(choice_row(strength, t))
             .child(div().flex().child(make))
             .into_any_element()
     }
@@ -201,25 +200,19 @@ impl Inspector {
             fl!("studio-zoom-normal"),
             fl!("studio-zoom-fast"),
         ];
-        let pick = cx.listener(|this, i: &usize, _, cx| {
-            let op = ZoomApplyAll {
-                speed: Some(SPEEDS[*i]),
-                ..ALL_AS_THEY_ARE
-            };
-            this.change(fl!("studio-step-zoom-speed"), op, cx);
-        });
         let at = SPEEDS.iter().position(|s| *s == chosen);
-        let speed = Segmented::new(
-            "zoom-speed",
-            fl!("studio-zoom-speed"),
-            names.map(Segment::text),
-        )
-        .selected(at.unwrap_or(0))
-        .disabled(!can_change)
-        .on_select(move |i, window, cx| pick(&i, window, cx));
-        group(fl!("studio-zoom-speed"), t)
-            .child(speed)
-            .into_any_element()
+        let names = names.map(Segment::text);
+        let speed = Segmented::new("zoom-speed", fl!("studio-zoom-speed"), names)
+            .selected(at.unwrap_or(0))
+            .disabled(!can_change)
+            .on_select(cx.processor(|this, i: usize, _, cx| {
+                let op = ZoomApplyAll {
+                    speed: Some(SPEEDS[i]),
+                    ..ALL_AS_THEY_ARE
+                };
+                this.change(fl!("studio-step-zoom-speed"), op, cx);
+            }));
+        choice_row(speed, t).into_any_element()
     }
 
     fn amount_row(&self, doc: &EditDocument, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
@@ -280,7 +273,7 @@ impl Inspector {
             .label(fl!("studio-step-no-zooms"))
             .disabled(!(can_edit && has_zooms))
             .on_click(cx.listener(|this, _, _, cx| this.remove_zooms(cx)));
-        let mut rows = self.picked_rows(doc, t, cx);
+        let mut rows = self.picked_zoom_rows(doc, t, cx);
         rows.extend([
             show.into_any_element(),
             self.found_row(doc, t, cx),

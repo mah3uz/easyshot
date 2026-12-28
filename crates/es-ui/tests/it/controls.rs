@@ -366,3 +366,43 @@ fn segmented_selects_by_click_and_by_arrow_keys() {
     key(&mut app, "down");
     assert_eq!(selected(&mut app), 1, "Down moves forward");
 }
+
+#[test]
+fn a_slider_of_things_that_differ_shows_no_one_value_until_it_is_changed() {
+    let (mut app, host) = slider(0.2, 0.0..=1.0, ValueFormat::percent());
+    let slider = app.cx.update(|cx| host.read(cx).slider.clone());
+    let set = |app: &mut App, values: &[f64]| {
+        let handle = app.window.into();
+        app.cx
+            .update_window(handle, |_, window, cx| {
+                slider.update(cx, |s, cx| s.set_values(values, window, cx))
+            })
+            .expect("window is open");
+        app.settle();
+    };
+    let shown = |app: &mut App| app.cx.update(|cx| slider.read(cx).shown());
+    let (x, y) = field_centre(&mut app);
+
+    set(&mut app, &[0.2, 0.7, 0.4]);
+    assert_eq!(shown(&mut app), "Mixed");
+    click(&mut app, x, y);
+    key(&mut app, "enter");
+    assert_eq!(shown(&mut app), "Mixed", "nothing was typed");
+    assert!(take_events(&mut app, &host).is_empty());
+
+    click(&mut app, x, y);
+    type_text(&mut app, "20");
+    key(&mut app, "enter");
+    assert_eq!(
+        take_events(&mut app, &host),
+        [SliderEvent::Changed(0.2)],
+        "the first had this value, the others did not"
+    );
+    assert_eq!(shown(&mut app), "20%");
+
+    set(&mut app, &[0.2, 0.7]);
+    set(&mut app, &[0.4, 0.4]);
+    assert_eq!(shown(&mut app), "40%", "they are the same again");
+    set(&mut app, &[0.4, 0.401]);
+    assert_eq!(shown(&mut app), "40%", "no one could tell them apart");
+}

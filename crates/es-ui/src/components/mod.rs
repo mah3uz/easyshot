@@ -43,6 +43,7 @@ pub mod gallery_panels;
 pub mod menu;
 pub mod popover;
 pub mod preset_bar;
+pub mod rows;
 pub mod share_popover;
 pub mod toast;
 pub mod tooltip;

@@ -1,4 +1,4 @@
-use super::rows::{DIMMED, beside, column, group, heading, reason};
+use super::rows::{DIMMED, beside, choice_row, column, heading, reason};
 use super::{Inspector, Knob, What};
 use crate::strings::fl;
 use es_geom::Rgba;
@@ -80,22 +80,19 @@ impl Inspector {
             fl!("studio-smoothing-mellow"),
             fl!("studio-smoothing-fast"),
         ];
-        let pick = cx.listener(|this, i: &usize, _, cx| {
-            let cursor = CursorSet {
-                smoothing: Some(SMOOTHINGS[*i]),
-                ..CursorSet::default()
-            };
-            this.set_cursor(fl!("studio-step-smoothing"), cursor, cx);
-        });
         let at = SMOOTHINGS.iter().position(|s| *s == chosen);
         let names = names.map(Segment::text);
         let choice = Segmented::new("smoothing", fl!("studio-smoothing"), names)
             .selected(at.unwrap_or(0))
             .disabled(!can_change)
-            .on_select(move |i, window, cx| pick(&i, window, cx));
-        group(fl!("studio-smoothing"), t)
-            .child(choice)
-            .into_any_element()
+            .on_select(cx.processor(|this, i: usize, _, cx| {
+                let cursor = CursorSet {
+                    smoothing: Some(SMOOTHINGS[i]),
+                    ..CursorSet::default()
+                };
+                this.set_cursor(fl!("studio-step-smoothing"), cursor, cx);
+            }));
+        choice_row(choice, t).into_any_element()
     }
 
     fn ring(&self, ring: &Ripple, can_change: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -106,11 +103,10 @@ impl Inspector {
             .into_iter()
             .map(|(colour, name)| (hsla(colour), name.into()))
             .collect();
-        let pick = cx.listener(|this, pick: &SwatchPick, _, cx| this.pick_ring(*pick, cx));
         let strip = SwatchStrip::new("ring-color", fl!("studio-ring-color"), presets)
             .selected(chosen)
             .when(can_change, |strip| {
-                strip.on_select(move |picked, window, cx| pick(&picked, window, cx))
+                strip.on_select(cx.processor(|this, pick, _, cx| this.pick_ring(pick, cx)))
             });
         div()
             .when(!can_change, |d| d.opacity(DIMMED))
@@ -204,17 +200,16 @@ impl Inspector {
             };
             this.change(step, keys, cx);
         });
-        let pick = cx.listener(|this, at: &Alignment, _, cx| {
-            let keys = KeysSet {
-                placement: Some(*at),
-                ..KeysSet::default()
-            };
-            this.change(fl!("studio-step-keys-place"), keys, cx);
-        });
         let place = AlignmentPad::new("keys-place", fl!("studio-keys-place"))
             .selected(keys.placement)
             .disabled(!is_shown)
-            .on_select(move |at, window, cx| pick(&at, window, cx));
+            .on_select(cx.processor(|this, at: Alignment, _, cx| {
+                let keys = KeysSet {
+                    placement: Some(at),
+                    ..KeysSet::default()
+                };
+                this.change(fl!("studio-step-keys-place"), keys, cx);
+            }));
         let why = (self.has_cursor(cx) && !has_keys).then(|| reason(fl!("studio-no-keys"), t));
         let mut rows = vec![heading(fl!("studio-keys"), t)];
         rows.extend(why);

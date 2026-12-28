@@ -474,7 +474,6 @@ studio-zoom-selected = { $zooms ->
    *[other] { $zooms } Selected Zooms
 }
 studio-zoom-selected-off = Zooms are hidden. Turn on “Show zooms” to change them.
-studio-zoom-mixed = Mixed, { $least } to { $most }
 studio-zoom-follow = Follow
 studio-zoom-smart = Smart
 studio-zoom-smart-help = Stays still while the pointer works in one area, and moves when it goes to another.

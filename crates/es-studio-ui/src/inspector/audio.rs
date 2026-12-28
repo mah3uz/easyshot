@@ -10,11 +10,11 @@ use es_studio::ops::{
     SourceOffset,
 };
 use es_ui::a11y::{Accessible, Role};
-use es_ui::components::{InspectorSlider, SliderEvent, ValueFormat};
+use es_ui::components::{InspectorSlider, ValueFormat};
 use es_ui::tokens::Tokens;
 use gpui::{
-    AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Pixels, Styled, Subscription, Window, prelude::FluentBuilder, px,
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Styled,
+    Subscription, Window, prelude::FluentBuilder, px,
 };
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
@@ -154,15 +154,8 @@ impl Inspector {
                           default: f64,
                           range: RangeInclusive<f64>,
                           format: ValueFormat| {
-            let slider = cx.new(|cx| {
-                InspectorSlider::new(label, default, range, format, window, cx)
-                    .with_default(default)
-            });
-            subscriptions.push(
-                cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
-                    this.slid(what, event, cx);
-                }),
-            );
+            let (slider, slid) = Self::slider_for(what, label, default, range, format, window, cx);
+            subscriptions.push(slid);
             slider
         };
         let volume = slider(
@@ -211,7 +204,7 @@ impl Inspector {
             ];
             for (slider, value) in values {
                 if let Some(slider) = slider {
-                    follow(slider, value, can_edit && !track.mute, window, cx);
+                    follow(slider, &[value], can_edit && !track.mute, window, cx);
                 }
             }
             self.faders.push(fader);

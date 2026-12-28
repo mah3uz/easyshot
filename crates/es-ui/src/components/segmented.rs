@@ -10,7 +10,10 @@ use gpui_component::Icon;
 
 use crate::{
     a11y::{Accessible, Role},
-    components::button::{Interaction, focus_halo, keyed_focus, shows_focus},
+    components::{
+        button::{Interaction, focus_halo, keyed_focus, shows_focus},
+        rows::DIMMED,
+    },
     icons::IconName,
     motion::{THUMB_GLIDE, tween},
     theme::tokens,
@@ -92,6 +95,10 @@ impl Segmented {
             preview: None,
             on_select: None,
         }
+    }
+
+    pub(crate) fn label(&self) -> &SharedString {
+        &self.label
     }
 
     pub fn selected(mut self, index: usize) -> Self {
@@ -231,7 +238,7 @@ impl RenderOnce for Segmented {
             .bg(t.segment_track)
             .typeset(t.type_scale.segmented)
             .accessible(Role::RadioGroup, self.label)
-            .when(self.disabled, |d| d.opacity(0.48))
+            .when(self.disabled, |d| d.opacity(DIMMED))
             .when(!self.disabled, |d| d.track_focus(&focus).tab_index(0))
             .when_some(on_key, |d, on_select| {
                 d.on_key_down(move |event: &KeyDownEvent, window, cx| {

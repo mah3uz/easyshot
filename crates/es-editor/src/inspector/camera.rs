@@ -1,15 +1,17 @@
 use std::{cell::RefCell, collections::HashMap, hash::Hash, ops::RangeInclusive, rc::Rc};
 
 use es_model::BackgroundSettings;
-use es_ui::components::Tip;
 use es_ui::{
-    components::{InspectorSlider, ValueFormat},
+    components::{
+        InspectorSlider, Tip, ValueFormat,
+        rows::{column, label},
+    },
     theme::tokens,
-    tokens::{Tokens, Typeset},
+    tokens::Tokens,
 };
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, SharedString, Styled, Subscription, Window, canvas, div,
+    ParentElement, Pixels, Render, Styled, Subscription, Window, canvas, div,
 };
 
 use crate::session::look::LookModel;
@@ -118,23 +120,13 @@ pub(super) fn group(
     t: &Tokens,
     id: &'static str,
     title: String,
-    help: Option<SharedString>,
+    help: String,
     rows: impl IntoIterator<Item = AnyElement>,
 ) -> AnyElement {
-    let m = t.metrics;
-    let mut caption = div()
-        .id(id)
-        .typeset(t.type_scale.label)
-        .text_color(t.text_secondary)
-        .child(title);
-    if let Some(help) = help {
-        caption = caption.tip(help);
-    }
-    div()
-        .flex()
-        .flex_col()
-        .child(div().flex().pb(m.group_label_spacing).child(caption))
-        .child(div().flex().flex_col().gap(m.row_spacing).children(rows))
+    let caption = label(title, t).id(id).tip(help);
+    column(t.metrics.group_label_spacing)
+        .child(div().flex().child(caption))
+        .child(column(t.metrics.row_spacing).children(rows))
         .into_any_element()
 }
 
@@ -308,12 +300,8 @@ impl Render for CameraBody {
                         .row(c, || c.field(), c.get(&settings), false, window, cx)
                 })
                 .collect();
-            group(&t, id, title, Some(help.into()), rows)
+            group(&t, id, title, help, rows)
         });
-        div()
-            .flex()
-            .flex_col()
-            .gap(t.metrics.section_padding)
-            .children(groups)
+        column(t.metrics.section_padding).children(groups)
     }
 }

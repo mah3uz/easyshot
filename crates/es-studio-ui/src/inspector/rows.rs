@@ -1,88 +1,25 @@
 use super::{Inspector, Knob, Wanted};
 use crate::strings::fl;
 use es_ui::a11y::{Accessible, Role};
+use es_ui::components::rows;
+pub(super) use es_ui::components::rows::{
+    DIMMED, GAP, beside, choice_row, column, group, heading, label, note, reason, title,
+};
 use es_ui::components::{ButtonKind, EditorButton, IconButton, Tip};
 use es_ui::icons::IconName;
 use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
-    AnyElement, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels,
-    SharedString, Styled, div, prelude::FluentBuilder, px,
+    AnyElement, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
+    SharedString, Styled, div, px,
 };
-use gpui_component::{Disableable, Icon, Sizable, switch::Switch};
+use gpui_component::Icon;
 use std::path::Path;
 
-pub(super) const GAP: Pixels = px(14.);
-pub(super) const DIMMED: f32 = 0.48;
-const LEADING: Pixels = px(16.);
-const SWITCH_ROW: Pixels = px(20.);
-
-pub(super) fn label(text: String, t: &Tokens) -> Div {
-    div()
-        .typeset(t.type_scale.label)
-        .text_color(t.text_secondary)
-        .child(text)
-}
-
-pub(super) fn group(name: String, t: &Tokens) -> Div {
-    column(t.metrics.group_label_spacing).child(label(name, t))
-}
-
-pub(super) fn beside(name: String, control: impl IntoElement, t: &Tokens) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(label(name, t))
-        .child(control)
-}
-
-pub(super) fn column(gap: Pixels) -> Div {
-    div().flex().flex_col().gap(gap)
-}
-
-pub(super) fn title(name: String, t: &Tokens) -> AnyElement {
-    div()
-        .typeset(t.type_scale.title)
-        .child(name)
-        .into_any_element()
-}
-
-pub(super) fn heading(name: String, t: &Tokens) -> AnyElement {
-    div()
-        .mx(-t.metrics.inspector_padding)
-        .px(t.metrics.inspector_padding)
-        .pt(GAP)
-        .border_t(t.metrics.hairline)
-        .border_color(t.separator)
-        .typeset(t.type_scale.title)
-        .child(name)
-        .into_any_element()
-}
-
-pub(super) fn note(text: impl Into<SharedString>, t: &Tokens) -> Div {
-    div()
-        .typeset(t.type_scale.footer)
-        .line_height(LEADING)
-        .text_color(t.text_secondary)
-        .child(text.into())
-}
-
-pub(super) fn reason(why: impl Into<SharedString>, t: &Tokens) -> AnyElement {
-    let why = why.into();
-    note(why.clone(), t)
-        .id("inspector-reason")
-        .accessible(Role::Status, why)
-        .into_any_element()
-}
-
 pub(super) fn refused(why: SharedString, t: &Tokens) -> AnyElement {
-    div()
-        .id("inspector-refusal")
-        .accessible(Role::Alert, why.clone())
-        .typeset(t.type_scale.footer)
-        .line_height(LEADING)
+    note(why.clone(), t)
         .text_color(t.destructive)
-        .child(why)
+        .id("inspector-refusal")
+        .accessible(Role::Alert, why)
         .into_any_element()
 }
 
@@ -94,33 +31,14 @@ impl Inspector {
     pub(super) fn switch_row(
         &self,
         id: impl Into<ElementId>,
-        (name, is_on): (String, bool),
+        named: (String, bool),
         can_change: bool,
         t: &Tokens,
         cx: &Context<Self>,
         turn: impl Fn(&mut Self, bool, &mut Context<Self>) + 'static,
     ) -> Div {
-        let switch = Switch::new(id)
-            .checked(is_on)
-            .small()
-            .disabled(!can_change)
-            .accessibility_label(name.clone())
-            .on_click(cx.listener(move |this, on: &bool, _, cx| turn(this, *on, cx)));
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(8.))
-            .h(SWITCH_ROW)
-            .typeset(t.type_scale.footer)
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .when(!can_change, |d| d.opacity(DIMMED))
-                    .child(name.clone()),
-            )
-            .child(switch)
+        let turn = cx.listener(move |this, on: &bool, _, cx| turn(this, *on, cx));
+        rows::switch_row(id, named, can_change, t, turn)
     }
 
     pub(super) fn add_row(&self, wanted: Wanted, cx: &mut Context<Self>) -> AnyElement {

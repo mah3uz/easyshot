@@ -1,4 +1,4 @@
-use super::rows::{DIMMED, beside, column, group, label};
+use super::rows::{DIMMED, beside, choice_row, column, group};
 use super::thumbs::{Source, Thumb};
 use super::{Inspector, Knob, Wanted, What};
 use crate::strings::fl;
@@ -260,15 +260,14 @@ impl Inspector {
             Tile::new(id, colour_name(&c.id)).fill(colour_of(c))
         };
         let tiles: Vec<Tile> = presets.iter().map(tile).collect();
-        let pick = cx.listener(move |this, i: &usize, _, cx| {
-            if let Some(colour) = presets.get(*i) {
-                this.set_background(BackgroundStyle::Solid(colour.clone()), cx);
-            }
-        });
         let grid = TileGrid::new("colors", fl!("studio-fill-color"), tiles)
             .selected(chosen)
             .when(can_edit, |grid| {
-                grid.on_select(move |i, window, cx| pick(&i, window, cx))
+                grid.on_select(cx.processor(move |this, i: usize, _, cx| {
+                    if let Some(colour) = presets.get(i) {
+                        this.set_background(BackgroundStyle::Solid(colour.clone()), cx);
+                    }
+                }))
             });
         let well = custom.map(|c| {
             div()
@@ -313,15 +312,14 @@ impl Inspector {
                 None => tile,
             }
         });
-        let pick = cx.listener(|this, i: &usize, _, cx| {
-            if let Some((gradient, _)) = this.fills.gradients.get(*i).cloned() {
-                this.set_background(BackgroundStyle::Gradient(gradient), cx);
-            }
-        });
         TileGrid::new("gradients", fl!("studio-fill-gradient"), tiles)
             .selected(chosen)
             .when(self.can_edit(cx), |grid| {
-                grid.on_select(move |i, window, cx| pick(&i, window, cx))
+                grid.on_select(cx.processor(|this, i: usize, _, cx| {
+                    if let Some((gradient, _)) = this.fills.gradients.get(i).cloned() {
+                        this.set_background(BackgroundStyle::Gradient(gradient), cx);
+                    }
+                }))
             })
             .into_any_element()
     }
@@ -347,7 +345,6 @@ impl Inspector {
     ) -> AnyElement {
         let can_edit = self.can_edit(cx);
         let built_in = self.fills.built_in;
-        let pick_source = cx.listener(|this, i: &usize, _, cx| this.show_built_in(*i == 0, cx));
         let from = Segmented::new(
             "wallpapers-from",
             fl!("studio-wallpapers-from"),
@@ -357,7 +354,7 @@ impl Inspector {
             ],
         )
         .selected(usize::from(!built_in))
-        .on_select(move |i, window, cx| pick_source(&i, window, cx));
+        .on_select(cx.processor(|this, i, _, cx| this.show_built_in(i == 0, cx)));
 
         let sources: Vec<Source> = match built_in {
             true => (0..BUILT_IN.len()).map(Source::BuiltIn).collect(),
@@ -378,7 +375,7 @@ impl Inspector {
             .iter()
             .map(|source| wallpaper_tile(source, self.thumbs.get(source), t))
             .collect();
-        let pick = cx.listener(move |this, i: &usize, _, cx| match sources.get(*i) {
+        let pick = cx.processor(move |this, i: usize, _, cx| match sources.get(i) {
             Some(Source::BuiltIn(i)) => this.pick_built_in(*i, cx),
             Some(Source::File(path)) => {
                 let path = path.clone();
@@ -395,7 +392,7 @@ impl Inspector {
             .spacing(px(7.))
             .selected(chosen)
             .when(can_edit, |grid| {
-                let grid = grid.on_select(move |i, window, cx| pick(&i, window, cx));
+                let grid = grid.on_select(pick);
                 match built_in {
                     true => grid,
                     false => grid.trailing(self.add_tile(t, cx)),
@@ -446,7 +443,6 @@ impl Inspector {
     ) -> AnyElement {
         let can_edit = self.can_edit(cx);
         let open = self.fills.library;
-        let show = cx.listener(|this, i: &usize, _, cx| this.show_library(LIBRARIES[*i], cx));
         let library = Segmented::new(
             "fill",
             fl!("studio-fill"),
@@ -457,7 +453,7 @@ impl Inspector {
             ],
         )
         .selected(LIBRARIES.iter().position(|l| *l == open).unwrap_or(0))
-        .on_select(move |i, window, cx| show(&i, window, cx));
+        .on_select(cx.processor(|this, i: usize, _, cx| this.show_library(LIBRARIES[i], cx)));
         let choices = match open {
             Library::Color => self.colours(style, t, cx),
             Library::Gradient => self.gradients(style, t, cx),
@@ -467,8 +463,7 @@ impl Inspector {
         let choices = div()
             .opacity(if can_edit { shown } else { DIMMED })
             .child(choices);
-        group(fl!("studio-fill"), t)
-            .child(library)
+        choice_row(library, t)
             .child(div().pt(px(4.)).child(choices))
             .children(self.refusal(Wanted::Wallpaper, t))
             .into_any_element()
@@ -483,21 +478,18 @@ impl Inspector {
             fl!("studio-shape-4-5"),
             fl!("studio-shape-4-3"),
         ];
-        let pick = cx.listener(|this, i: &usize, _, cx| {
-            let op = StyleSet {
-                aspect: Some(ASPECTS[*i]),
-                ..StyleSet::default()
-            };
-            this.change(fl!("studio-step-shape"), op, cx);
-        });
         let chosen = ASPECTS.iter().position(|a| *a == style.aspect);
         let choice = Segmented::new("shape", fl!("studio-shape"), names.map(Segment::text))
             .selected(chosen.unwrap_or(0))
             .disabled(!self.can_edit(cx))
-            .on_select(move |i, window, cx| pick(&i, window, cx));
-        group(fl!("studio-shape"), t)
-            .child(choice)
-            .into_any_element()
+            .on_select(cx.processor(|this, i: usize, _, cx| {
+                let op = StyleSet {
+                    aspect: Some(ASPECTS[i]),
+                    ..StyleSet::default()
+                };
+                this.change(fl!("studio-step-shape"), op, cx);
+            }));
+        choice_row(choice, t).into_any_element()
     }
 
     fn fit(&self, style: &VideoStyle, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
@@ -505,19 +497,18 @@ impl Inspector {
             Segment::text(fl!("studio-fit-fit")).help(fl!("studio-fit-fit-help")),
             Segment::text(fl!("studio-fit-fill")).help(fl!("studio-fit-fill-help")),
         ];
-        let pick = cx.listener(|this, i: &usize, _, cx| {
-            let op = StyleSet {
-                fit: Some(FITS[*i]),
-                ..StyleSet::default()
-            };
-            this.change(fl!("studio-step-fit"), op, cx);
-        });
         // Following the pointer fills the shape too.
         let chosen = usize::from(style.fit != VideoFit::Fit);
         let choice = Segmented::new("fit", fl!("studio-fit"), segments)
             .selected(chosen)
             .disabled(!self.can_edit(cx))
-            .on_select(move |i, window, cx| pick(&i, window, cx));
+            .on_select(cx.processor(|this, i: usize, _, cx| {
+                let op = StyleSet {
+                    fit: Some(FITS[i]),
+                    ..StyleSet::default()
+                };
+                this.change(fl!("studio-step-fit"), op, cx);
+            }));
         beside(fl!("studio-fit"), div().w(FIT_WIDTH).child(choice), t).into_any_element()
     }
 
@@ -553,8 +544,7 @@ impl Inspector {
             self.look_row(document, t, cx),
             div().flex().child(none).into_any_element(),
             self.fill(&style.background, t, window, cx),
-            column(t.metrics.group_label_spacing)
-                .child(label(fl!("studio-layout"), t))
+            group(fl!("studio-layout"), t)
                 .child(layout)
                 .into_any_element(),
             self.shape(style, t, cx),

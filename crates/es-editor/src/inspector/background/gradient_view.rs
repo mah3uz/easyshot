@@ -3,18 +3,19 @@ use es_model::{
     background::{MAX_GRADIENT_STOPS, MIN_GRADIENT_STOPS},
 };
 use es_render::beautify::gradients::PRESETS;
-use es_ui::components::Tip;
 use es_ui::{
     a11y::{Accessible, Role},
-    components::{ButtonKind, EditorButton, IconButton, Segment, Segmented, Tile, TileGrid},
+    components::{
+        ButtonKind, EditorButton, IconButton, Segment, Segmented, Tile, TileGrid, Tip,
+        rows::{self, column, group, label},
+    },
     icons::IconName,
     motion::{FILL_SWITCH, since_change},
-    tokens::{Tokens, Typeset},
+    tokens::Tokens,
 };
 use gpui::{
-    AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div, img,
-    px,
+    AnyElement, App, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div, img, px,
 };
 use gpui_component::{
     Icon, Sizable, WindowExt, button::ButtonVariant, color_picker::ColorPicker, input::Input,
@@ -25,13 +26,6 @@ use super::gradient_editor::{QUICK_ANGLES, display_name};
 use crate::strings::fl;
 
 const STOP_REMOVE: gpui::Pixels = px(18.);
-
-fn label(t: &Tokens, text: String) -> gpui::Div {
-    div()
-        .typeset(t.type_scale.label)
-        .text_color(t.text_secondary)
-        .child(text)
-}
 
 fn confirm_delete(
     body: WeakEntity<BackgroundBody>,
@@ -129,10 +123,7 @@ impl BackgroundBody {
             window,
             cx,
         );
-        div()
-            .flex()
-            .flex_col()
-            .gap(t.metrics.row_spacing)
+        column(t.metrics.row_spacing)
             .child(grid)
             .children(below.map(|b| div().opacity(shown).child(b)))
             .into_any_element()
@@ -170,7 +161,7 @@ impl BackgroundBody {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(label(t, name).flex_1().min_w_0().truncate())
+                .child(label(name, t).flex_1().min_w_0().truncate())
                 .children(delete)
                 .child(
                     EditorButton::new("bg-gradient-edit")
@@ -290,34 +281,17 @@ impl BackgroundBody {
                         let _ = escape.update(cx, |b, cx| b.cancel_gradient(cx));
                     }
                 })
+                .child(rows::title(title, t))
+                .child(group(fl!("editor-gradient-name"), t).child(Input::new(&draft.name).small()))
                 .child(
-                    div()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(t.metrics.group_label_spacing)
-                        .child(label(t, fl!("editor-gradient-name")))
-                        .child(Input::new(&draft.name).small()),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(t.metrics.group_label_spacing)
-                        .child(label(t, fl!("editor-gradient-colors")))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .children(stops)
-                                .children(add),
-                        ),
+                    group(fl!("editor-gradient-colors"), t).child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .children(stops)
+                            .children(add),
+                    ),
                 )
                 .child(draft.angle.clone())
                 .child(quick)

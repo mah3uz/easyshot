@@ -5,15 +5,18 @@ use es_model::{
 use es_ui::{
     a11y::{Accessible, Role},
     background_names::colour_name,
-    components::{AlignmentPad, ButtonKind, EditorButton, Segment, Segmented, Tile, TileGrid},
+    components::{
+        AlignmentPad, ButtonKind, EditorButton, Segment, Segmented, Tile, TileGrid,
+        rows::{beside, choice_row, column, group},
+    },
     icons::IconName,
     motion::{FILL_SWITCH, since_change},
     theme::tokens,
-    tokens::{Tokens, Typeset},
+    tokens::Tokens,
 };
 use gpui::{
-    AnyElement, Context, Div, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    Render, Rgba, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
+    AnyElement, Context, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render,
+    Rgba, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
     prelude::FluentBuilder, px, white,
 };
 use gpui_component::{Icon, color_picker::ColorPicker};
@@ -39,22 +42,6 @@ pub(super) fn hsla(c: &BackgroundColor) -> Hsla {
 fn file_stem(path: &std::path::Path) -> String {
     path.file_stem()
         .map_or_else(String::new, |s| s.to_string_lossy().into_owned())
-}
-
-fn group_label(t: &Tokens, text: String) -> Div {
-    div()
-        .typeset(t.type_scale.label)
-        .text_color(t.text_secondary)
-        .child(text)
-}
-
-fn group(t: &Tokens, label: String, body: impl IntoElement) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(t.metrics.group_label_spacing)
-        .child(group_label(t, label))
-        .child(body)
 }
 
 fn thumb_tile(t: &Tokens, id: SharedString, label: String, thumb: Thumb) -> Tile {
@@ -99,29 +86,20 @@ impl BackgroundBody {
             BackgroundStyle::Solid(c) if c.id == "custom" => Some(hsla(c)),
             _ => None,
         };
-        div()
-            .flex()
-            .flex_col()
-            .gap(t.metrics.row_spacing)
+        column(t.metrics.row_spacing)
             .child(grid)
             .child(
-                div()
-                    .id("bg-custom")
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .h(px(24.))
-                    .child(group_label(t, fl!("editor-bg-custom")))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .when_some(custom, |d, c| {
-                                d.child(div().size(px(18.)).rounded(px(4.)).bg(c))
-                            })
-                            .children(picker),
-                    ),
+                beside(
+                    fl!("editor-bg-custom"),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .children(custom.map(|c| div().size(px(18.)).rounded(px(4.)).bg(c)))
+                        .children(picker),
+                    t,
+                )
+                .h(px(24.)),
             )
             .into_any_element()
     }
@@ -155,10 +133,7 @@ impl BackgroundBody {
             WallpaperTab::BuiltIn => self.built_in_grid(t, cx),
         };
         let shown = since_change("bg-wallpaper-switch", tab, FILL_SWITCH, window, cx);
-        div()
-            .flex()
-            .flex_col()
-            .gap(t.metrics.row_spacing)
+        column(t.metrics.row_spacing)
             .child(tabs)
             .child(div().opacity(shown).child(grid))
             .into_any_element()
@@ -252,10 +227,7 @@ impl BackgroundBody {
         let s = self.settings(cx).clone();
         let this = cx.entity().downgrade();
         let sliders = self.controls.as_ref().map(|c| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(t.metrics.row_spacing)
+            column(t.metrics.row_spacing)
                 .child(c.padding.clone())
                 .child(c.shadow.clone())
                 .child(c.corners.clone())
@@ -337,33 +309,19 @@ impl BackgroundBody {
             .on_select(move |alignment, _, cx| {
                 let _ = this.update(cx, |this, cx| this.set_alignment(alignment, cx));
             });
-        div()
-            .flex()
-            .flex_col()
-            .gap(GROUP_GAP)
+        column(GROUP_GAP)
             .when(shape_on, |d| {
-                d.child(track(
-                    &self.shape_drawn,
-                    (),
-                    group(t, fl!("editor-bg-canvas-shape"), shape),
-                ))
+                d.child(track(&self.shape_drawn, (), choice_row(shape, t)))
             })
-            .child(group(t, fl!("editor-bg-layout"), div().children(sliders)))
-            .child(group(
-                t,
-                fl!("editor-bg-shadow-style"),
-                div()
-                    .when(s.shadow == 0.0, |d| d.opacity(0.45))
-                    .child(shadow_style),
-            ))
+            .child(group(fl!("editor-bg-layout"), t).child(div().children(sliders)))
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(group_label(t, fl!("editor-bg-alignment")))
-                    .child(pad),
+                group(fl!("editor-bg-shadow-style"), t).child(
+                    div()
+                        .when(s.shadow == 0.0, |d| d.opacity(0.45))
+                        .child(shadow_style),
+                ),
             )
+            .child(beside(fl!("editor-bg-alignment"), pad, t))
             .into_any_element()
     }
 }
@@ -415,21 +373,15 @@ impl Render for BackgroundBody {
             Library::Wallpaper => self.wallpaper_picker(&t, window, cx),
         };
         let shown = since_change("bg-fill-switch", self.library, FILL_SWITCH, window, cx);
-        div()
-            .flex()
-            .flex_col()
-            .gap(GROUP_GAP)
+        column(GROUP_GAP)
             .child(div().flex().child(no_background))
-            .child(group(
-                &t,
-                fl!("editor-bg-fill-library"),
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .child(library)
-                    .child(div().opacity(shown).child(picker)),
-            ))
+            .child(
+                group(fl!("editor-bg-fill-library"), &t).child(
+                    column(px(12.))
+                        .child(library)
+                        .child(div().opacity(shown).child(picker)),
+                ),
+            )
             .child(div().h(t.metrics.hairline).bg(t.separator.opacity(0.45)))
             .child(self.layout(&t, cx))
     }

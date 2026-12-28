@@ -34,6 +34,8 @@ transfer-dismiss = Dismiss
 ## Controls
 controls-slider-value = { $title } value
 controls-slider-value-help = Enter an exact value for { $title }
+controls-slider-mixed = Mixed
+controls-slider-mixed-range = Mixed, { $least } to { $most }
 controls-slider-hint = Drag horizontally to adjust, or edit the value field
 controls-unit-percent = %
 controls-unit-pixels = px

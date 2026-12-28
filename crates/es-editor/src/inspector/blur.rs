@@ -1,7 +1,10 @@
 use es_model::{BlurEdgeMode, BlurMode, ProgressiveBlurSettings};
 use es_ui::components::Tip;
 use es_ui::{
-    components::{FocusPad, InspectorSlider, Segment, Segmented, ValueFormat},
+    components::{
+        FocusPad, InspectorSlider, Segment, Segmented, ValueFormat,
+        rows::{beside, label},
+    },
     motion::{SECTION_EXPAND, since_change},
     theme::tokens,
     tokens::{Tokens, Typeset},
@@ -187,12 +190,9 @@ impl BlurBody {
             .flex()
             .flex_col()
             .child(
-                div()
+                label(title, &t)
                     .pb(t.metrics.group_label_spacing)
-                    .typeset(t.type_scale.label)
-                    .text_color(t.text_secondary)
-                    .when(!on, |d| d.opacity(DIMMED))
-                    .child(title),
+                    .when(!on, |d| d.opacity(DIMMED)),
             )
             .child(self.sliders.recorded(control, control_el))
             .into_any_element()
@@ -434,19 +434,13 @@ impl Render for BlurBody {
                     let _ = ending_out.update(cx, |body, cx| body.live_adjust(false, cx));
                 })
             });
-        let position = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .pb(m.group_label_spacing)
-            .typeset(t.type_scale.label)
-            .text_color(t.text_secondary)
-            .child(fl!("editor-blur-focus-position"))
-            .child(div().typeset(t.type_scale.value).child(fl!(
-                "editor-blur-focus-readout",
-                x = x,
-                y = y
-            )));
+        let readout = label(fl!("editor-blur-focus-readout", x = x, y = y), &t);
+        let position = beside(
+            fl!("editor-blur-focus-position"),
+            readout.typeset(t.type_scale.value),
+            &t,
+        )
+        .pb(m.group_label_spacing);
         let focus = div()
             .flex()
             .flex_col()

@@ -2,7 +2,10 @@ use es_anno::{CurrentStyle, StylePatch};
 use es_model::{Swatch, TextBorder};
 use es_ui::{
     a11y::{Accessible, Role},
-    components::StrokeDots,
+    components::{
+        StrokeDots,
+        rows::{beside, column},
+    },
     theme::tokens,
     tokens::Typeset,
 };
@@ -10,7 +13,7 @@ use gpui::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
-use super::{Control, ToolOptions, swatches::swatch_strip};
+use super::{Control, LABEL_GAP, ToolOptions, swatches::swatch_strip};
 use crate::strings::fl;
 use crate::toolbar::track;
 
@@ -51,21 +54,6 @@ fn none_pill(
     track(&page.drawn, control, pill)
 }
 
-fn heading(label: String, none: Div, cx: &Context<ToolOptions>) -> Div {
-    let t = tokens(cx);
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(
-            div()
-                .text_color(t.text_secondary)
-                .typeset(t.type_scale.label)
-                .child(label),
-        )
-        .child(none)
-}
-
 pub(super) fn fill(page: &ToolOptions, style: &CurrentStyle, cx: &mut Context<ToolOptions>) -> Div {
     let weak = cx.entity().downgrade();
     let none = none_pill(
@@ -76,11 +64,8 @@ pub(super) fn fill(page: &ToolOptions, style: &CurrentStyle, cx: &mut Context<To
         page,
         cx,
     );
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .child(heading(fl!("editor-text-background"), none, cx))
+    column(LABEL_GAP)
+        .child(beside(fl!("editor-text-background"), none, tokens(cx)))
         .child(swatch_strip(
             "text-fill",
             fl!("editor-text-background"),
@@ -138,11 +123,8 @@ pub(super) fn border(
             });
         track(&page.drawn, Control::TextBorderWidth, dots).w_full()
     });
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .child(heading(fl!("editor-text-border"), none, cx))
+    column(LABEL_GAP)
+        .child(beside(fl!("editor-text-border"), none, tokens(cx)))
         .child(strip)
         .children(widths)
 }

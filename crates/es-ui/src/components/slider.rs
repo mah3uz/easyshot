@@ -1,12 +1,14 @@
+mod paint;
+
 use std::{cell::Cell, ops::RangeInclusive, rc::Rc};
 
 use crate::components::Tip;
 use gpui::{
-    AccessibleAction, App, AppContext, Bounds, Context, Corners, CursorStyle, DispatchPhase,
-    Entity, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div,
-    fill, point, prelude::FluentBuilder, px, size,
+    AccessibleAction, App, AppContext, Bounds, Context, CursorStyle, DispatchPhase, Entity,
+    EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Render,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::input::{Escape, Input, InputEvent, InputState, MoveDown, MoveUp};
 
@@ -14,18 +16,18 @@ use crate::{
     a11y::{Accessible, Range, Role},
     components::{
         button::{Interaction, focus_ring},
+        rows::DIMMED,
         value_format::ValueFormat,
     },
     fl,
     motion::{SLIDER_MARKERS, animate},
     theme::tokens,
-    tokens::{Tokens, Typeset},
+    tokens::Typeset,
 };
 
 const DETENT: f32 = 3.;
 const GAP: Pixels = px(7.);
 const LABEL_INSET: Pixels = px(10.);
-const TICKS: usize = 7;
 
 /// Drags arrive as `DragStarted`, `Changed`…, `DragEnded`, so a caller can fold one drag into one undo step;
 /// a `Changed` outside that pair is a single keyboard or typed edit.
@@ -42,6 +44,8 @@ pub struct InspectorSlider {
     label: SharedString,
     label_in_track: bool,
     value: f64,
+    /// The least and the most, while the slider stands for things that differ.
+    mixed: Option<[f64; 2]>,
     range: RangeInclusive<f64>,
     format: ValueFormat,
     default: Option<f64>,
@@ -110,6 +114,7 @@ impl InspectorSlider {
             label: label.into(),
             label_in_track: true,
             value: value.clamp(*range.start(), *range.end()),
+            mixed: None,
             range,
             format,
             default: None,
@@ -158,11 +163,31 @@ impl InspectorSlider {
 
     /// Sets the value from the model; it emits nothing, so it cannot echo back as an edit.
     pub fn set_value(&mut self, value: f64, window: &mut Window, cx: &mut Context<Self>) {
-        let value = value.clamp(*self.range.start(), *self.range.end());
-        if value.is_finite() && value != self.value {
-            self.value = value;
+        self.set_values(&[value], window, cx);
+    }
+
+    pub fn set_values(&mut self, values: &[f64], window: &mut Window, cx: &mut Context<Self>) {
+        let clamped = |value: &f64| value.clamp(*self.range.start(), *self.range.end());
+        let finite = values.iter().filter(|value| value.is_finite());
+        let values: Vec<f64> = finite.map(clamped).collect();
+        let Some(&value) = values.first() else {
+            return;
+        };
+        let least = values.iter().copied().fold(value, f64::min);
+        let most = values.iter().copied().fold(value, f64::max);
+        let differ = self.format.display(least) != self.format.display(most);
+        let mixed = differ.then_some([least, most]);
+        if (value, mixed) != (self.value, self.mixed) {
+            (self.value, self.mixed) = (value, mixed);
             self.sync_field(window, cx);
             cx.notify();
+        }
+    }
+
+    pub fn shown(&self) -> SharedString {
+        match self.mixed {
+            Some(_) => fl!("controls-slider-mixed").into(),
+            None => self.format.display(self.value),
         }
     }
 
@@ -191,10 +216,11 @@ impl InspectorSlider {
             return false;
         }
         let value = value.clamp(*self.range.start(), *self.range.end());
-        if value == self.value {
+        if value == self.value && self.mixed.is_none() {
             return false;
         }
         self.value = value;
+        self.mixed = None;
         cx.emit(SliderEvent::Changed(value));
         cx.notify();
         true
@@ -202,11 +228,14 @@ impl InspectorSlider {
 
     fn sync_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let editing = self.field_focused(window, cx);
-        self.baseline = self.format.editing(self.value);
-        let text: SharedString = if editing {
+        self.baseline = match self.mixed {
+            Some(_) => String::new(),
+            None => self.format.editing(self.value),
+        };
+        let text = if editing {
             self.baseline.clone().into()
         } else {
-            self.format.display(self.value)
+            self.shown()
         };
         if self.field.read(cx).value() != text {
             self.field.update(cx, |field, cx| {
@@ -288,6 +317,7 @@ impl InspectorSlider {
     fn reset(&mut self, value: f64, window: &mut Window, cx: &mut Context<Self>) {
         self.end_drag(cx);
         self.value = value;
+        self.mixed = None;
         self.sync_field(window, cx);
         cx.emit(SliderEvent::Reset(value));
         cx.notify();
@@ -301,67 +331,14 @@ impl InspectorSlider {
         }
     }
 
-    fn progress(&self) -> f32 {
+    fn along(&self, value: f64) -> f32 {
         let (lo, hi) = (*self.range.start(), *self.range.end());
         let span = hi - lo;
         if !(span.is_finite() && span > 0.) {
             return 0.;
         }
-        (((self.value - lo) / span).clamp(0., 1.)) as f32
+        (((value - lo) / span).clamp(0., 1.)) as f32
     }
-}
-
-fn tick(
-    window: &mut Window,
-    bounds: Bounds<Pixels>,
-    x: f32,
-    height: f32,
-    width: f32,
-    colour: Hsla,
-) {
-    let centre = bounds.center().y;
-    let origin = point(bounds.left() + px(x - width / 2.), centre - px(height / 2.));
-    window.paint_quad(
-        fill(Bounds::new(origin, size(px(width), px(height))), colour).corner_radii(px(width / 2.)),
-    );
-}
-
-fn paint_markers(
-    window: &mut Window,
-    bounds: Bounds<Pixels>,
-    progress: f32,
-    zero: Option<f64>,
-    t: &Tokens,
-) {
-    let w = f32::from(bounds.size.width);
-    let lead = (w * 0.34).max(68.).min(w - 40.);
-    let trail = lead.max(w - 12.);
-    let (minor, zero_colour, marker) =
-        (t.text_tertiary, t.text.opacity(0.42), t.text.opacity(0.74));
-    match zero {
-        Some(zero) => {
-            let spacing = ((trail - lead) / (TICKS - 1) as f32).max(8.);
-            let zero_x = (zero as f32 * w).clamp(4., w - 4.);
-            for direction in [-1., 1.] {
-                for n in 1..=32 {
-                    let x = zero_x + direction * n as f32 * spacing;
-                    if !(lead..=trail).contains(&x) {
-                        break;
-                    }
-                    tick(window, bounds, x, 10., 1., minor);
-                }
-            }
-            tick(window, bounds, zero_x, 14., 1.5, zero_colour);
-        }
-        None => {
-            for n in 0..TICKS {
-                let x = lead + n as f32 / (TICKS - 1) as f32 * (trail - lead);
-                tick(window, bounds, x, 10., 1., minor);
-            }
-        }
-    }
-    let current = (progress * w).clamp(4., w - 4.);
-    tick(window, bounds, current, 18., 3., marker);
 }
 
 impl Render for InspectorSlider {
@@ -381,9 +358,18 @@ impl Render for InspectorSlider {
         self.revealed = reveal;
         let field_ring =
             !disabled && (self.field_focused(window, cx) || self.preview == Interaction::Focused);
-        let progress = self.progress();
+        let progress = self.along(self.value);
+        let mixed = self.mixed.map(|ends| ends.map(|value| self.along(value)));
         let zero = zero_fraction(&self.range);
-        let display = self.format.display(self.value);
+        let differs = self.mixed.map(|ends| {
+            let [least, most] = ends.map(|value| self.format.display(value).to_string());
+            SharedString::from(fl!(
+                "controls-slider-mixed-range",
+                least = least,
+                most = most
+            ))
+        });
+        let spoken = differs.clone().unwrap_or_else(|| self.shown());
         let fill_colour = if pressed { t.accent_tint } else { t.fill };
         let entity = cx.entity();
         let track = self.track.clone();
@@ -392,30 +378,9 @@ impl Render for InspectorSlider {
         let base = canvas(
             move |bounds, _, _| track.set(bounds),
             move |bounds, (), window, _| {
-                let w = bounds.size.width * progress;
-                let right = (radius - (bounds.size.width - w)).max(px(0.));
-                // A fill narrower than the corner would poke out of the track's rounding, so it shrinks to the
-                // corner's chord at its own width.
-                let cut = (w < radius).then(|| {
-                    let r = f32::from(radius);
-                    let dx = r - f32::from(w);
-                    px(r - (r * r - dx * dx).sqrt())
-                });
-                let inset = cut.unwrap_or(px(0.));
-                let left = if cut.is_some() { w } else { radius };
-                let corners = Corners {
-                    top_left: left,
-                    bottom_left: left,
-                    top_right: right,
-                    bottom_right: right,
-                };
-                if w > px(0.) {
-                    let origin = point(bounds.left(), bounds.top() + inset);
-                    let height = bounds.size.height - inset * 2.;
-                    window.paint_quad(
-                        fill(Bounds::new(origin, size(w, height)), fill_colour)
-                            .corner_radii(corners),
-                    );
+                match mixed {
+                    Some(ends) => paint::mixed(window, bounds, ends, radius, fill_colour),
+                    None => paint::filled(window, bounds, progress, radius, fill_colour),
                 }
                 if dragging {
                     let moving = entity.clone();
@@ -444,7 +409,8 @@ impl Render for InspectorSlider {
                     canvas(
                         |_, _, _| (),
                         move |bounds, (), window, _| {
-                            paint_markers(window, bounds, progress, zero, &t)
+                            let current = mixed.is_none().then_some(progress);
+                            paint::markers(window, bounds, current, zero, &t)
                         },
                     )
                     .size_full(),
@@ -472,10 +438,11 @@ impl Render for InspectorSlider {
             .bg(t.track)
             .accessible(Role::Slider, self.label.clone())
             .range(range)
-            .aria_value(display)
+            .aria_value(spoken)
             .aria_description(fl!("controls-slider-hint"))
             .child(base)
             .children(markers)
+            .when_some(differs, |d, differs| d.tip(differs))
             .when(self.label_in_track, |d| {
                 let default = self.default.filter(|_| !disabled);
                 let label =
@@ -582,7 +549,7 @@ impl Render for InspectorSlider {
             .w_full()
             .h(m.slider_height)
             .gap(GAP)
-            .when(disabled, |d| d.opacity(0.48))
+            .when(disabled, |d| d.opacity(DIMMED))
             .child(track_el)
             .child(field_el)
     }

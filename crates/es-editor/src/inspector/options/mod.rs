@@ -10,7 +10,7 @@ use es_anno::{GestureId, StylePatch};
 use es_model::Tool;
 use es_ui::{
     a11y::{Accessible, Role},
-    components::{EditorButton, InspectorSlider, SliderEvent, ValueFormat},
+    components::{EditorButton, InspectorSlider, SliderEvent, ValueFormat, rows},
     icons::IconName,
     theme::tokens,
     tokens::{Tokens, Typeset},
@@ -267,16 +267,8 @@ impl ToolOptions {
 
 /// A labelled row of the page, in the inspector's label style.
 pub(super) fn section(label: String, control: impl IntoElement, t: &Tokens) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(LABEL_GAP)
-        .child(
-            div()
-                .text_color(t.text_secondary)
-                .typeset(t.type_scale.label)
-                .child(label),
-        )
+    rows::column(LABEL_GAP)
+        .child(rows::label(label, t))
         .child(control)
 }
 

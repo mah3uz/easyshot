@@ -25,7 +25,7 @@ use es_model::studio::EditDocument;
 use es_store::Paths;
 use es_studio::ops::{Batch, Op};
 use es_ui::a11y::{Accessible, Role};
-use es_ui::components::{InspectorSlider, SliderEvent};
+use es_ui::components::{InspectorSlider, SliderEvent, ValueFormat};
 use es_ui::icons::IconName;
 use es_ui::theme::tokens;
 use es_ui::tokens::{Tokens, Typeset};
@@ -38,8 +38,9 @@ use gpui::{
 };
 use gpui_component::Icon;
 use looks::Looks;
-use picked::Picked;
+use picked::{Picked, PickedKnob};
 use std::array::from_fn;
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 use std::sync::Arc;
 use thumbs::Thumbs;
@@ -86,7 +87,7 @@ impl Tab {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum What {
     Knob(Knob),
-    Picked,
+    Picked(PickedKnob),
     Volume(Sound),
     Offset(Sound),
     Fill,
@@ -96,7 +97,7 @@ enum What {
 impl What {
     fn change(self, value: f64) -> Option<(String, Op)> {
         match self {
-            What::Knob(Knob::ZoomAmount) | What::Picked | What::Fill | What::Ring => None,
+            What::Knob(Knob::ZoomAmount) | What::Picked(_) | What::Fill | What::Ring => None,
             What::Knob(knob) => Some((knob.step(), knob.op(value))),
             What::Volume(sound) => Some(sound.volume(value)),
             What::Offset(sound) => sound.offset(value),
@@ -137,13 +138,13 @@ pub struct Inspector {
 
 fn follow(
     slider: &Entity<InspectorSlider>,
-    value: f64,
+    values: &[f64],
     is_on: bool,
     window: &mut Window,
     cx: &mut App,
 ) {
     slider.update(cx, |slider, cx| {
-        slider.set_value(value, window, cx);
+        slider.set_values(values, window, cx);
         if slider.is_disabled() == is_on {
             slider.set_disabled(!is_on, window, cx);
         }
@@ -159,13 +160,6 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> Self {
         let plain = EditDocument::default();
-        let sliders = Knob::ALL.map(|knob| {
-            let value = knob.read(&plain);
-            cx.new(|cx| {
-                InspectorSlider::new(knob.label(), value, knob.range(), knob.format(), window, cx)
-                    .with_default(value)
-            })
-        });
         let mut subscriptions = vec![cx.subscribe_in(
             &session,
             window,
@@ -178,13 +172,19 @@ impl Inspector {
                 _ => {}
             },
         )];
-        for (knob, slider) in Knob::ALL.into_iter().zip(&sliders) {
-            subscriptions.push(
-                cx.subscribe(slider, move |this, _, event: &SliderEvent, cx| {
-                    this.slid(What::Knob(knob), event, cx);
-                }),
+        let sliders = Knob::ALL.map(|knob| {
+            let (slider, slid) = Self::slider_for(
+                What::Knob(knob),
+                knob.label(),
+                knob.read(&plain),
+                knob.range(),
+                knob.format(),
+                window,
+                cx,
             );
-        }
+            subscriptions.push(slid);
+            slider
+        });
         let (fills, picker) = Fills::new(&paths, window, cx);
         subscriptions.push(picker);
         let mut this = Inspector {
@@ -211,6 +211,24 @@ impl Inspector {
         };
         this.follow(Changes::all(), window, cx);
         this
+    }
+
+    fn slider_for(
+        what: What,
+        label: String,
+        default: f64,
+        range: RangeInclusive<f64>,
+        format: ValueFormat,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<InspectorSlider>, Subscription) {
+        let slider = cx.new(|cx| {
+            InspectorSlider::new(label, default, range, format, window, cx).with_default(default)
+        });
+        let slid = cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
+            this.slid(what, event, cx);
+        });
+        (slider, slid)
     }
 
     pub fn tab(&self) -> Tab {
@@ -313,7 +331,7 @@ impl Inspector {
                 true => slider.read(cx).value(),
                 false => knob.read(&document),
             };
-            follow(slider, value, is_on, window, cx);
+            follow(slider, &[value], is_on, window, cx);
         }
         if changes.contains(Changes::CLIPS) {
             self.clips_changed();
@@ -345,8 +363,8 @@ impl Inspector {
     }
 
     fn slid_to(&mut self, what: What, value: f64, cx: &mut Context<Self>) {
-        if what == What::Picked {
-            let (step, ops) = self.picked.change(value);
+        if let What::Picked(knob) = what {
+            let (step, ops) = self.picked.change(knob, value);
             self.keep_changing(what, step, ops, cx);
         } else if let Some((step, op)) = what.change(value) {
             self.keep_changing(what, step, [op], cx);
