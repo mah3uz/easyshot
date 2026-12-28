@@ -1,9 +1,9 @@
 use crate::tool::file;
 use es_model::AudioTrack;
-use es_model::studio::{Audio, Music, Offsets, SoundTrack, Ticks};
-use es_studio::SAMPLE_RATE;
+use es_model::studio::{Audio, Ducking, Music, Offsets, SoundTrack, Ticks};
+use es_studio::{MUSIC_FADE_OUT, SAMPLE_RATE};
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const SAMPLES: &str = "aformat=sample_fmts=fltp:channel_layouts=mono|stereo";
 // ffmpeg's own mono to stereo is 3 dB quieter, and its stereo to mono 3 dB louder.
@@ -11,7 +11,6 @@ const TO_STEREO: &str = "pan=stereo|FL=FL+FC|FR=FR+FC";
 const TO_MONO: &str = "pan=mono|FC=FC+0.5*FL+0.5*FR";
 const DENOISE_DELAY: u32 = 480;
 const DENOISE_BLOCK: u32 = 480;
-const FADE: i64 = 2 * SAMPLE_RATE as i64;
 
 pub(super) struct Track {
     index: u32,
@@ -93,38 +92,84 @@ pub(super) fn prepare_args(
     args
 }
 
-pub(super) fn music(music: &Music, samples: i64) -> String {
-    let fade = FADE.min(samples);
-    let bed = format!(
-        "[1:a:0]aresample={SAMPLE_RATE},{SAMPLES},{TO_STEREO},volume={},asetpts=N/SR/TB,\
-         atrim=end_sample={samples},afade=t=out:ss={}:ns={fade}[bed]",
-        music.volume,
-        samples - fade
-    );
-    let mix = "amix=inputs=2:normalize=0:duration=first[out]";
-    let ducking = &music.ducking;
-    if !ducking.enabled {
-        return format!("{bed};[0:a][bed]{mix}");
-    }
-    // Unequal blocks of the two inputs would change the result from run to run.
-    format!(
-        "{bed};[0:a]asplit[voice][key];[bed]asetnsamples=1024[b];[key]asetnsamples=1024[k];\
-         [b][k]sidechaincompress=threshold={}:ratio={}:attack=20:release=400[duck];\
-         [voice][duck]{mix}",
-        ducking.threshold, ducking.ratio
-    )
+/// ffmpeg's `pan` takes 64 channels: two of what is not ducked, and two for each ducking.
+pub(super) const MOST_DUCKINGS: usize = 31;
+
+fn labels(name: &str, count: usize) -> String {
+    (0..count).map(|i| format!("[{name}{i}]")).collect()
 }
 
-pub(super) fn finish_args(music: Option<&(PathBuf, String)>, out: &str) -> Vec<OsString> {
+/// Input 0 is what is not ducked and then what has each of `duckings`; input 1 is the music.
+pub(super) fn finish(duckings: &[Ducking], music: Option<&Music>, samples: i64) -> Option<String> {
+    let mut beds: Vec<Option<&Ducking>> = duckings.iter().map(Some).collect();
+    let mut graph = String::new();
+    let mut main = "[0:a]";
+    if !duckings.is_empty() {
+        let count = duckings.len() + 1;
+        graph += &format!("[0:a]asplit={count}{};", labels("in", count));
+        graph += "[in0]pan=stereo|c0=c0|c1=c1[main];";
+        for i in 0..duckings.len() {
+            let (from, left, right) = (i + 1, 2 * i + 2, 2 * i + 3);
+            graph += &format!("[in{from}]pan=stereo|c0=c{left}|c1=c{right}[bed{i}];");
+        }
+        main = "[main]";
+    }
+    if let Some(music) = music {
+        let fade = samples_in(MUSIC_FADE_OUT).min(samples);
+        graph += &format!(
+            "[1:a:0]aresample={SAMPLE_RATE},{SAMPLES},{TO_STEREO},volume={},asetpts=N/SR/TB,\
+             atrim=end_sample={samples},afade=t=out:ss={}:ns={fade}[bed{}];",
+            music.volume,
+            samples - fade,
+            beds.len()
+        );
+        beds.push(Some(&music.ducking).filter(|d| d.enabled));
+    }
+    if beds.is_empty() {
+        return None;
+    }
+
+    let keys = beds.iter().flatten().count();
+    graph += &format!("{main}asplit={}[voice]{};", keys + 1, labels("key", keys));
+    let mut heard = "[voice]".to_owned();
+    let mut key = 0;
+    for (i, ducking) in beds.iter().enumerate() {
+        let Some(ducking) = ducking else {
+            heard += &format!("[bed{i}]");
+            continue;
+        };
+        // Unequal blocks of the two inputs would change the result from run to run.
+        graph += &format!(
+            "[bed{i}]asetnsamples=1024[b{i}];[key{key}]asetnsamples=1024[k{i}];\
+             [b{i}][k{i}]sidechaincompress=threshold={}:ratio={}:attack=20:release=400[duck{i}];",
+            ducking.threshold, ducking.ratio
+        );
+        heard += &format!("[duck{i}]");
+        key += 1;
+    }
+    let count = beds.len() + 1;
+    Some(graph + &format!("{heard}amix=inputs={count}:normalize=0:duration=first[out]"))
+}
+
+pub(super) fn finish_args(
+    duckings: &[Ducking],
+    music: Option<&Path>,
+    graph: Option<&str>,
+    out: &str,
+) -> Vec<OsString> {
     let rate = SAMPLE_RATE.to_string();
-    let mut args: Vec<OsString> = ["-f", "f32le", "-ar", &rate, "-ac", "2", "-i", "pipe:0"]
-        .map(OsString::from)
-        .into();
-    match music {
-        Some((path, graph)) => {
-            args.extend(["-stream_loop", "-1", "-i"].map(OsString::from));
-            args.extend([file(path), "-filter_complex".into(), graph.into()]);
-            args.extend(["-map", "[out]"].map(OsString::from));
+    let channels = (2 * (duckings.len() + 1)).to_string();
+    let input = [
+        "-f", "f32le", "-ar", &rate, "-ac", &channels, "-i", "pipe:0",
+    ];
+    let mut args: Vec<OsString> = input.map(OsString::from).into();
+    if let Some(path) = music {
+        args.extend(["-stream_loop", "-1", "-i"].map(OsString::from));
+        args.push(file(path));
+    }
+    match graph {
+        Some(graph) => {
+            args.extend(["-filter_complex", graph, "-map", "[out]"].map(OsString::from));
         }
         None => args.extend(["-map", "0:a"].map(OsString::from)),
     }

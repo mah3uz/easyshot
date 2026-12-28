@@ -84,8 +84,8 @@ pub fn sound_cases() -> Vec<Case> {
         ),
         on_song(
             json!({"op": "sound_set", "id": "sound_14", "volume": 0.5, "speed_percent": 200,
-                "fade_in": 1}),
-            json!({"changed": ["sound_14"], "output": output(2.0, 5.0)}),
+                "fade_in": 1, "repeat": {"for": 9}, "ducking": {"ratio": 4}}),
+            json!({"changed": ["sound_14"], "output": output(2.0, 11.0)}),
             ("/audio/pieces/0/fade_in", 90_000.into()),
             json!({"op": "sound_set", "id": "sound_14", "fade_out": 7}),
             "ops[0].fade_out: 7.000 s is out of reach; use a time from 0.000 s to 6.000 s",

@@ -5,6 +5,7 @@ mod json;
 mod random;
 mod sound;
 mod sound_cases;
+mod sound_repeat;
 
 use crate::random::{add, empty};
 use es_model::studio::*;

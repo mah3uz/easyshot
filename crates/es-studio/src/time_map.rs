@@ -194,6 +194,10 @@ impl TimeMap {
         self.clips.last().map_or(0, |c| c.output().end)
     }
 
+    pub fn length(&self) -> Ticks {
+        self.fps.frame_start(self.frames())
+    }
+
     pub(crate) fn exact_end_of(&self, index: usize) -> Fine {
         self.clips
             .get(index + 1)

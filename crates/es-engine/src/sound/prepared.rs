@@ -151,6 +151,10 @@ impl Reader {
         }
     }
 
+    pub fn length(&self) -> io::Result<i64> {
+        Ok(self.file.metadata()?.len() as i64 / FRAME as i64)
+    }
+
     pub fn read(&mut self, first: i64, out: &mut [Frame]) -> io::Result<usize> {
         let end = self.first + (self.held.len() / FRAME) as i64;
         if first < self.first || first + out.len() as i64 > end {

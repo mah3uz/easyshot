@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 const FIXTURE: &str = include_str!("../../../../tests/fixtures/formats/edit/v1.json");
 const V2: &str = include_str!("../../../../tests/fixtures/formats/edit/v2.json");
+const V3: &str = include_str!("../../../../tests/fixtures/formats/edit/v3.json");
 const NEWER: &str = include_str!("../../../../tests/fixtures/formats/edit/newer.json");
 
 fn ms(ms: i64) -> Ticks {
@@ -243,6 +244,15 @@ pub fn with_sounds() -> EditDocument {
     doc
 }
 
+pub fn with_repeats() -> EditDocument {
+    let mut doc = with_sounds();
+    doc.audio.pieces[0].repeat = Repeat::For(ms(20_000));
+    doc.audio.pieces[0].begins = Some(Ticks(3_000_000));
+    doc.audio.pieces[1].repeat = Repeat::ToEnd;
+    doc.audio.pieces[1].ducking = Some(Ducking::default());
+    doc
+}
+
 fn opened(text: &str, version: u32) -> EditDocument {
     let value: Value = serde_json::from_str(text).expect("JSON");
     assert_eq!(value["version"], version);
@@ -262,18 +272,27 @@ fn written(document: EditDocument) -> Value {
 }
 
 #[test]
-fn the_v2_fixture_keeps_the_sound_of_each_clip_and_the_free_pieces() {
-    let document = opened(V2, 2);
-    assert_eq!(document, with_sounds());
-    let same: Value = serde_json::from_str(V2).unwrap();
+fn the_v3_fixture_keeps_what_repeats_and_what_is_quieter_under_speech() {
+    let document = opened(V3, 3);
+    assert_eq!(document, with_repeats());
+    let same: Value = serde_json::from_str(V3).unwrap();
     assert_eq!(written(document), same);
 }
 
-/// An older easyshot would drop the pieces, so it must see their file as newer.
 #[test]
-fn files_with_sound_pieces_are_newer_than_the_first_version() {
-    assert_eq!(FormatKind::Edit.version(), 2);
-    assert_eq!(FormatKind::EditHistory.version(), 2);
+fn the_v2_fixture_opens_with_pieces_that_play_once_and_only_its_version_changes() {
+    let document = opened(V2, 2);
+    assert_eq!(document, with_sounds());
+    let mut expected: Value = serde_json::from_str(V2).unwrap();
+    expected["version"] = 3.into();
+    assert_eq!(written(document), expected);
+}
+
+/// An older easyshot would drop `repeat` and `ducking`, so it must see their file as newer.
+#[test]
+fn files_with_sounds_that_repeat_are_newer_than_the_second_version() {
+    assert_eq!(FormatKind::Edit.version(), 3);
+    assert_eq!(FormatKind::EditHistory.version(), 3);
 }
 
 #[test]
@@ -281,7 +300,7 @@ fn the_v1_fixture_opens_as_the_same_document_and_only_its_version_changes() {
     let document = opened(FIXTURE, 1);
     assert_eq!(document, full());
     let mut expected: Value = serde_json::from_str(FIXTURE).unwrap();
-    expected["version"] = 2.into();
+    expected["version"] = 3.into();
     assert_eq!(written(document), expected);
 }
 
@@ -442,7 +461,7 @@ fn undescribed(root: &Value, schemas: &[&Value], value: &Value, path: &str) -> V
 #[test]
 fn the_schema_describes_every_field_the_file_has() {
     let schema = serde_json::to_value(EditDocument::json_schema()).unwrap();
-    let file: Value = serde_json::from_str(V2).unwrap();
+    let file: Value = serde_json::from_str(V3).unwrap();
     assert_eq!(undescribed(&schema, &[&schema], &file, "$"), [""; 0]);
 
     let defs = &schema["$defs"];

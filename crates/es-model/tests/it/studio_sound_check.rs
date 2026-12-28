@@ -1,4 +1,4 @@
-use crate::studio::with_sounds;
+use crate::studio::{with_repeats, with_sounds};
 use crate::studio_check::{broken_from, one};
 use es_model::studio::*;
 
@@ -195,4 +195,86 @@ fn sound_files_and_pieces_have_ids_of_their_own() {
     let errors = broken(|d| d.audio.pieces[1].id = SoundId::from_number(99));
     assert_eq!(errors[0].0, "audio.pieces[1].id");
     assert!(matches!(errors[0].1, Problem::IdNotGiven { .. }));
+}
+
+#[test]
+fn a_piece_that_repeats_has_its_own_length_in_the_video_whatever_a_round_is() {
+    let doc = with_repeats();
+    let (timed, to_end) = (&doc.audio.pieces[0], &doc.audio.pieces[1]);
+    let video = ms(60_000);
+    assert_eq!(timed.length_in(video), ms(20_000));
+    assert_eq!(to_end.length_in(video), video - to_end.at);
+    assert_eq!(to_end.length_in(to_end.at - Ticks(1)), Ticks::ZERO);
+    let once = with_sounds();
+    assert_eq!(once.audio.pieces[1].length_in(video), ms(2_000));
+}
+
+#[test]
+fn fades_fit_in_all_the_rounds_and_a_piece_to_the_end_never_refuses_a_shorter_video() {
+    let repeats = |edit: fn(&mut SoundPiece)| {
+        broken_from(with_repeats(), |d| {
+            d.audio.pieces.iter_mut().for_each(|p| p.fade_in = ms(300));
+            d.audio.pieces.iter_mut().for_each(edit);
+        })
+    };
+    let length = ms(20_000);
+    assert_eq!(
+        repeats(|p| p.fade_out = ms(20_000)),
+        one("audio.pieces[0].fade_out", Problem::FadesTooLong { length }),
+        "the other one ends where the video does"
+    );
+    let mut doc = with_repeats();
+    doc.audio.pieces[0].fade_out = ms(19_000);
+    assert_eq!(doc.check(), Ok(()), "longer than a round of 7.125 s");
+}
+
+#[test]
+fn a_repeated_length_and_a_ducking_have_limits() {
+    let (min, max) = (MIN_CLIP, Ticks::MAX);
+    for value in [MIN_CLIP - Ticks(1), Ticks(-1), Ticks::MAX + Ticks(1)] {
+        assert_eq!(
+            broken_from(with_repeats(), |d| d.audio.pieces[0].repeat =
+                Repeat::For(value)),
+            one(
+                "audio.pieces[0].repeat.length",
+                Problem::TimeOutOfRange { value, min, max }
+            )
+        );
+    }
+    let ducked = |ratio, threshold| {
+        broken_from(with_repeats(), |d| {
+            d.audio.pieces[1].ducking = Some(Ducking {
+                enabled: false,
+                ratio,
+                threshold,
+            });
+        })
+    };
+    assert_eq!(ducked(0.9, 0.05)[0].0, "audio.pieces[1].ducking.ratio");
+    assert_eq!(ducked(8.0, 0.0)[0].0, "audio.pieces[1].ducking.threshold");
+}
+
+#[test]
+fn a_piece_begins_inside_what_it_repeats() {
+    let (min, end) = (ms(30_000), ms(58_500));
+    let max = end - Ticks(1);
+    for value in [min - Ticks(1), end] {
+        assert_eq!(
+            broken_from(with_repeats(), |d| d.audio.pieces[0].begins = Some(value)),
+            one(
+                "audio.pieces[0].begins",
+                Problem::TimeOutOfRange { value, min, max }
+            )
+        );
+    }
+    let mut piece = with_repeats().audio.pieces[0].clone();
+    assert_eq!(piece.moment_after(Ticks::ZERO), Ticks(3_000_000));
+    piece.begins = Some(max);
+    assert_eq!(
+        piece.moment_after(ms(1)),
+        min + ms(4) - Ticks(1),
+        "at 400 %"
+    );
+    piece.begins = Some(min);
+    assert_eq!(piece.moment_after(-ms(1)), end - ms(4));
 }

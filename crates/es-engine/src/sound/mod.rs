@@ -5,6 +5,7 @@ mod graph;
 mod level;
 mod mix;
 mod prepared;
+mod rounds;
 
 pub use error::{Error, Result};
 
@@ -56,11 +57,21 @@ pub fn render(
     for heard in &plan {
         key.add(written(heard, &names));
     }
+    let duckings = mix::duckings(&plan);
+    if duckings.len() > graph::MOST_DUCKINGS {
+        return Err(Error::Failed {
+            tool: "ffmpeg",
+            why: format!("{} different kinds of ducking are too many", duckings.len()),
+        });
+    }
+    let graph = graph::finish(&duckings, music, samples);
+    if let Some(graph) = &graph {
+        key.add(graph);
+    }
     if let Some(m) = music {
-        key.add(graph::music(m, samples));
         key.add_file(&folder, &m.path)?;
     }
-    let music = music.map(|m| (folder.join(&m.path), graph::music(m, samples)));
+    let music = music.map(|m| folder.join(&m.path));
     let name = key.name("wav");
     let out = work.join(&name);
     let loudness = &doc.audio.loudness;
@@ -88,21 +99,22 @@ pub fn render(
         }
         let mut mix = Mix::new(plan, &work, &inputs)?;
         let mut feed = |pipe: &mut dyn Write| {
-            let mut frames = vec![[0.0; 2]; BLOCK];
-            let mut bytes = Vec::with_capacity(BLOCK * prepared::FRAME);
+            let mut buses = vec![vec![[0.0; 2]; BLOCK]; duckings.len() + 1];
+            let mut bytes = Vec::with_capacity(buses.len() * BLOCK * prepared::FRAME);
             loop {
-                let n = mix.read(&mut frames)?;
+                let n = mix.read(&mut buses)?;
                 if n == 0 {
                     return Ok(());
                 }
                 bytes.clear();
-                bytes.extend(frames[..n].iter().flatten().flat_map(|x| x.to_le_bytes()));
+                let frames = (0..n).flat_map(|i| buses.iter().flat_map(move |bus| bus[i]));
+                bytes.extend(frames.flat_map(f32::to_le_bytes));
                 pipe.write_all(&bytes)?;
             }
         };
         let partial = Partial::create(&work, &name)?;
-        let args = graph::finish_args(music.as_ref(), &partial.name);
-        if let Some((path, _)) = &music {
+        let args = graph::finish_args(&duckings, music.as_deref(), graph.as_deref(), &partial.name);
+        if let Some(path) = &music {
             tool::check_has_sound(path, &work, cancel)?;
         }
         tool::ffmpeg(
@@ -187,7 +199,7 @@ fn written(heard: &Heard, names: &HashMap<SoundMedia, &str>) -> String {
             text
         }
         Heard::Free(p) => format!(
-            "piece {} {} {} {} {} {} {} {} {} {}",
+            "piece {} {} {} {} {} {} {} {} {} {} {} {} {} {} {:?}",
             name(p.media),
             p.start.0,
             p.end.0,
@@ -197,7 +209,12 @@ fn written(heard: &Heard, names: &HashMap<SoundMedia, &str>) -> String {
             p.whole_samples,
             p.gain,
             p.fade_in,
-            p.fade_out
+            p.fade_out,
+            p.repeats,
+            p.plays_out,
+            p.begins.0,
+            p.then.0,
+            p.ducking
         ),
     }
 }

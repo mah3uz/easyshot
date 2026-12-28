@@ -1,7 +1,10 @@
 use crate::random::{Random, add, empty, for_many};
 use es_model::studio::*;
 use es_studio::ops::{Batch, Editor};
-use es_studio::{ClipSound, FreeSound, Heard, SAMPLE_RATE, TiedSound, TimeMap, sound_plan};
+use es_studio::{
+    ClipSound, FreeSound, Heard, SAMPLE_RATE, TiedSound, TimeMap, length_in_video, music_as_piece,
+    sound_plan,
+};
 use serde_json::json;
 
 fn tied(doc: &EditDocument) -> Vec<TiedSound> {
@@ -147,6 +150,11 @@ fn a_free_piece_has_its_track_fader_and_its_own_volume_mute_and_fades() {
         gain: 0.25,
         fade_in: 24_000,
         fade_out: 72_000,
+        repeats: false,
+        begins: p.start,
+        then: p.end,
+        plays_out: false,
+        ducking: None,
     };
     assert_eq!(free(&doc), [expected]);
 
@@ -289,4 +297,104 @@ fn the_halves_still_meet_after_the_video_before_them_is_cut() {
         }
     });
     assert!(met > 500, "{met}");
+}
+
+#[test]
+fn a_piece_that_repeats_to_the_end_ends_with_the_video_however_long_that_becomes() {
+    let mut doc = video();
+    let second = i64::from(SAMPLE_RATE);
+    piece(&mut doc, 0..4000, 100, Ticks::from_millis(3000));
+    doc.audio.pieces[0].repeat = Repeat::ToEnd;
+    doc.audio.pieces[0].fade_out = Ticks::from_millis(13_000);
+    let heard = |doc: &EditDocument| {
+        let [free] = free(doc)[..] else {
+            panic!("one piece");
+        };
+        assert_eq!(free.samples, free.whole_samples);
+        assert!(free.repeats);
+        (free.samples, free.fade_out)
+    };
+    assert_eq!(heard(&doc), (12 * second, 12 * second), "the fade is cut");
+    add(&mut doc, 0, 0..10_000, 100);
+    assert_eq!(heard(&doc), (22 * second, 13 * second), "and comes back");
+    assert_eq!(
+        length_in_video(&doc, &doc.audio.pieces[0]),
+        Ticks::from_millis(22_000)
+    );
+    doc.audio.pieces[0].at = Ticks::from_millis(25_000);
+    assert_eq!(free(&doc), []);
+    assert_eq!(length_in_video(&doc, &doc.audio.pieces[0]), Ticks::ZERO);
+}
+
+#[test]
+fn a_piece_that_repeats_to_the_end_ends_on_the_last_sample_at_every_rate() {
+    for_many(|_, mut doc| {
+        let source = doc.sources[0].id;
+        doc.audio.tracks.push(SoundTrack::new(source, 0, None));
+        piece(&mut doc, 0..10_000, 100, Ticks(1234));
+        doc.audio.pieces[0].repeat = Repeat::ToEnd;
+        let samples: i64 = TimeMap::new(&doc).sounds().map(|s| s.samples).sum();
+        for heard in free(&doc) {
+            assert_eq!(heard.first_sample + heard.whole_samples, samples);
+        }
+    });
+}
+
+#[test]
+fn a_repeated_length_is_heard_as_far_as_the_video_goes() {
+    let mut doc = video();
+    let second = i64::from(SAMPLE_RATE);
+    piece(&mut doc, 0..4000, 100, Ticks::from_millis(3000));
+    for (seconds, samples) in [(1, 1), (9, 9), (30, 12)] {
+        doc.audio.pieces[0].repeat = Repeat::For(Ticks::from_millis(seconds * 1000));
+        let heard = free(&doc)[0];
+        assert_eq!(
+            (heard.samples, heard.whole_samples),
+            (samples * second, seconds * second)
+        );
+    }
+}
+
+#[test]
+fn only_a_ducking_that_is_turned_on_is_planned() {
+    let mut doc = video();
+    piece(&mut doc, 0..4000, 100, Ticks::ZERO);
+    let mut ducking = Ducking::default();
+    doc.audio.pieces[0].ducking = Some(ducking);
+    assert_eq!(free(&doc)[0].ducking, Some(ducking));
+    ducking.enabled = false;
+    doc.audio.pieces[0].ducking = Some(ducking);
+    assert_eq!(free(&doc)[0].ducking, None);
+}
+
+#[test]
+fn music_becomes_a_piece_that_repeats_to_the_end_and_passes_the_check() {
+    let mut doc = video();
+    let mut music = Music::new("song.ogg".into());
+    music.volume = 0.4;
+    music.ducking.enabled = false;
+    let length = Ticks::from_millis(3000);
+    let (file, song) = music_as_piece(&music, length, &mut doc.next_id).expect("a piece");
+    assert_eq!(
+        (file.path.to_str(), file.duration),
+        (Some("song.ogg"), length)
+    );
+    assert_eq!(
+        (song.at, song.start, song.end),
+        (Ticks::ZERO, Ticks::ZERO, length)
+    );
+    assert_eq!((song.volume, song.ducking), (0.4, Some(music.ducking)));
+    assert_eq!(
+        (song.repeat, song.fade_in, song.fade_out),
+        (Repeat::ToEnd, Ticks::ZERO, Ticks::from_millis(2000))
+    );
+    doc.audio.files.push(file);
+    doc.audio.pieces.push(song);
+    assert_eq!(doc.check(), Ok(()));
+    let heard = free(&doc)[0];
+    assert!(heard.plays_out && heard.repeats);
+
+    let ids = &mut doc.next_id;
+    assert_eq!(music_as_piece(&music, MIN_CLIP - Ticks(1), ids), None);
+    assert_eq!(music_as_piece(&music, Ticks::MAX + Ticks(1), ids), None);
 }

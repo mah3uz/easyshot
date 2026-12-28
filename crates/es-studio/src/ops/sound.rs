@@ -1,9 +1,40 @@
+use super::DuckingChange;
+use super::change::Change;
 use super::edit::{Edit, Result, fail};
-use super::wire::{As, Given, OutputSpan, Ref, Secs};
-use crate::sound_plan::NEAR;
+use super::wire::{As, Given, Nullable, OutputSpan, Ref, Secs, Wire};
+use crate::sound_plan::{NEAR, length_in_video};
 use crate::time_map::TimeMap;
 use es_model::studio::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+
+/// "for" is a length in the video.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[schemars(rename = "Repeat")]
+pub enum Repeating {
+    No,
+    ToEnd,
+    For(Secs),
+}
+
+impl Wire<Repeat> for Repeating {
+    fn wire(value: &Repeat) -> Self {
+        match value {
+            Repeat::No => Repeating::No,
+            Repeat::ToEnd => Repeating::ToEnd,
+            Repeat::For(length) => Repeating::For(Secs::wire(length)),
+        }
+    }
+    fn value(self) -> Repeat {
+        match self {
+            Repeating::No => Repeat::No,
+            Repeating::ToEnd => Repeat::ToEnd,
+            Repeating::For(length) => Repeat::For(length.value()),
+        }
+    }
+}
 
 adds! {
     /// The sound of a clip's track in that clip alone; "removed": false brings it back.
@@ -32,7 +63,7 @@ adds! {
         ? r#as: String = "Given::<String>",
     }
 
-    /// Another file in the same place, from its start and no longer than before.
+    /// Another file in the same place, from its start: all of it if it repeats, else no longer than before.
     SoundReplace {
         id: Ref<SoundId> = "As::<Ref<SoundId>>",
         path: PathBuf = "As::<PathBuf>",
@@ -45,7 +76,7 @@ adds! {
         at: Ticks = "As::<Secs>",
     }
 
-    /// Times in the sound's own file or source; what stays keeps its place in the video.
+    /// Times in the sound's own media, or in the video if it repeats; what stays is heard when it was.
     SoundTrim {
         id: Ref<SoundId> = "As::<Ref<SoundId>>",
         ? start: Ticks = "Given::<Secs>",
@@ -68,9 +99,11 @@ item_changes! {
     SoundSet for SoundId, SoundPiece {
         + fade_in: Ticks = "Given::<Secs>",
         + fade_out: Ticks = "Given::<Secs>",
+        + ducking: Option<DuckingChange> = "Nullable::<DuckingChange>",
         volume: f64 = "Given::<f64>",
         mute: bool = "Given::<bool>",
         speed_percent: Speed = "Given::<Speed>",
+        repeat: Repeat = "Given::<Repeating>",
     }
 }
 
@@ -110,14 +143,20 @@ fn ends(
     Ok((start, end.transpose()?.unwrap_or(now.1)))
 }
 
+fn room_for_fades(piece: &SoundPiece) -> Ticks {
+    // The plan fits those of a piece to the end, so that a longer video brings them back.
+    piece.own_length().unwrap_or(Ticks::MAX)
+}
+
 fn fit_fades(piece: &mut SoundPiece) {
-    let length = piece.length();
+    let length = room_for_fades(piece);
     piece.fade_in = piece.fade_in.min(length);
     piece.fade_out = piece.fade_out.min(length - piece.fade_in);
 }
 
 fn tell_place(edit: &mut Edit, piece: &SoundPiece) {
-    let end = Ticks(piece.at.0.saturating_add(piece.length().0));
+    let length = length_in_video(&edit.doc, piece);
+    let end = Ticks(piece.at.0.saturating_add(length.0));
     let start = piece.at;
     edit.times.output = vec![OutputSpan { start, end }];
 }
@@ -277,8 +316,11 @@ impl SoundReplace {
         let least = shortest(piece.speed_percent);
         let file = file_at(edit, &self.path, self.duration, least, Some(piece.id))?;
         let old = std::mem::replace(&mut piece.media, SoundMedia::File { file: file.id });
-        piece.end = (piece.end - piece.start).min(file.duration);
-        piece.start = Ticks::ZERO;
+        piece.end = match piece.repeat {
+            Repeat::No => (piece.end - piece.start).min(file.duration),
+            Repeat::ToEnd | Repeat::For(_) => file.duration,
+        };
+        (piece.start, piece.begins) = (Ticks::ZERO, None);
         fit_fades(&mut piece);
         put(edit, index, piece);
         drop_unused(&mut edit.doc, old);
@@ -296,6 +338,35 @@ impl SoundMove {
     }
 }
 
+fn set_begin(piece: &mut SoundPiece, moment: Ticks) {
+    piece.begins = Some(moment).filter(|&m| m != piece.start);
+}
+
+fn trim_rounds(
+    piece: &mut SoundPiece,
+    (start, end): (Option<Ticks>, Option<Ticks>),
+    length: Ticks,
+) -> Result<()> {
+    let mut stays = piece.at + length;
+    if let Some(start) = start {
+        let last = match end {
+            Some(_) => Ticks::MAX,
+            None => (stays - MIN_CLIP).max(Ticks::ZERO),
+        };
+        let at = reach("start", start, Ticks::ZERO, last)?;
+        set_begin(piece, piece.moment_after(at - piece.at));
+        piece.at = at;
+    }
+    if let Some(end) = end {
+        stays = reach("end", end, piece.at + MIN_CLIP, piece.at + Ticks::MAX)?;
+    }
+    if end.is_some() || piece.repeat != Repeat::ToEnd {
+        piece.repeat = Repeat::For(stays - piece.at);
+    }
+    fit_fades(piece);
+    Ok(())
+}
+
 impl SoundTrim {
     pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
         let index = edit.find::<SoundPiece>("id", &self.id)?;
@@ -309,6 +380,12 @@ impl SoundTrim {
         let first = (piece.start - before_it).max(Ticks::ZERO);
         let duration = media_duration(&edit.doc, piece.media);
         let now = (piece.start, piece.end);
+        if piece.repeat != Repeat::No {
+            let length = length_in_video(&edit.doc, &piece);
+            trim_rounds(&mut piece, given, length)?;
+            put(edit, index, piece);
+            return Ok(());
+        }
         let (start, end) = ends(given, now, first, duration, shortest(speed))?;
         let stays = piece.at + piece.length();
         piece.start = start;
@@ -324,28 +401,43 @@ impl SoundSplit {
     pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
         let index = edit.find::<SoundPiece>("id", &self.id)?;
         let mut first = edit.doc.audio.pieces[index].clone();
-        let percent = percent(first.speed_percent);
-        let least = shortest(first.speed_percent);
-        let earliest = first.at - Ticks((-least.0 * 100).div_euclid(percent));
-        let most = first.end - first.start - least;
-        let latest = first.at + Ticks((most.0 * 100).div_euclid(percent));
+        let length = length_in_video(&edit.doc, &first);
+        let (earliest, latest) = if first.repeat == Repeat::No {
+            let percent = percent(first.speed_percent);
+            let least = shortest(first.speed_percent);
+            let most = first.end - first.start - least;
+            (
+                first.at - Ticks((-least.0 * 100).div_euclid(percent)),
+                first.at + Ticks((most.0 * 100).div_euclid(percent)),
+            )
+        } else {
+            (first.at + MIN_CLIP, first.at + length - MIN_CLIP)
+        };
         if latest < earliest {
-            let (id, length) = (first.id, first.length());
+            let id = first.id;
             let message = format!("{id} is {length} long, too short to divide");
             let rule = format!("each half needs {}", earliest - first.at);
             return fail("id", format!("{message}; {rule}"));
         }
         let cut = reach("output_at", self.output_at, earliest, latest)?;
-        let middle = first.start + Ticks(div_round((cut - first.at).0 * percent, 100));
+        let middle = first.moment_after(cut - first.at);
 
         let mut second = SoundPiece {
             id: edit.mint()?,
-            start: middle,
             at: cut,
             fade_in: Ticks::ZERO,
             ..first.clone()
         };
-        first.end = middle;
+        match first.repeat {
+            Repeat::No => (first.end, second.start) = (middle, middle),
+            repeat => {
+                set_begin(&mut second, middle);
+                first.repeat = Repeat::For(cut - first.at);
+                if let Repeat::For(whole) = repeat {
+                    second.repeat = Repeat::For(whole - (cut - first.at));
+                }
+            }
+        }
         first.fade_out = Ticks::ZERO;
         fit_fades(&mut first);
         fit_fades(&mut second);
@@ -361,6 +453,9 @@ impl SoundSet {
         let index = edit.find::<SoundPiece>("id", &self.id)?;
         let mut piece = edit.doc.audio.pieces[index].clone();
         self.change(&mut piece);
+        if piece.repeat == Repeat::No {
+            piece.begins = None;
+        }
         let media = piece.end - piece.start;
         if media < shortest(piece.speed_percent) {
             let fastest = media.0 * 100 / MIN_CLIP.0;
@@ -368,8 +463,13 @@ impl SoundSet {
             let fix = format!("use a speed up to {fastest}");
             return fail("speed_percent", format!("{message}; {fix}"));
         }
+        match &self.ducking {
+            Some(Some(change)) => change.apply(piece.ducking.get_or_insert_default()),
+            Some(None) => piece.ducking = None,
+            None => {}
+        }
         fit_fades(&mut piece);
-        let length = piece.length();
+        let length = room_for_fades(&piece);
         if let Some(fade_in) = self.fade_in {
             let taken = self.fade_out.map_or(piece.fade_out, |_| Ticks::ZERO);
             piece.fade_in = reach("fade_in", fade_in, Ticks::ZERO, length - taken)?;

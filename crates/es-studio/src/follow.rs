@@ -1,5 +1,5 @@
 use crate::time_map::{MappedClip, TimeMap};
-use es_model::studio::{EditDocument, SourceTime, Ticks};
+use es_model::studio::{EditDocument, Repeat, SoundPiece, SourceTime, Ticks};
 
 pub(crate) fn follow(before: &EditDocument, doc: &mut EditDocument) {
     if doc.audio.pieces.is_empty() {
@@ -9,7 +9,8 @@ pub(crate) fn follow(before: &EditDocument, doc: &mut EditDocument) {
     if old == new {
         return;
     }
-    for piece in &mut doc.audio.pieces {
+    let is_under_all = |p: &SoundPiece| p.repeat == Repeat::ToEnd && p.at == Ticks::ZERO;
+    for piece in doc.audio.pieces.iter_mut().filter(|p| !is_under_all(p)) {
         piece.at = followed(&old, &new, piece.at).min(Ticks::MAX);
     }
 }

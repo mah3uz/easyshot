@@ -32,7 +32,7 @@ pub use plan::{
     WatermarkLayer,
 };
 pub use preset::{Look, PresetContent, StudioDefault, StudioPreset, ZoomFeel};
-pub use sound::{ClipTrack, SoundFile, SoundMedia, SoundPiece};
+pub use sound::{ClipTrack, Repeat, SoundFile, SoundMedia, SoundPiece};
 pub use time::{FrameRate, InvalidFrameRate, Ticks};
 pub use timeline::{
     Annotation, Clip, CueOrigin, EditRange, InvalidSpeed, MIN_CLIP, Marker, Mask, MaskEffect,

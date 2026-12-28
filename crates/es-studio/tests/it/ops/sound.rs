@@ -501,7 +501,9 @@ fn some_op(random: &mut Random, doc: &EditDocument) -> Value {
         return add;
     }
     let (clip, id) = (random.pick(&clips), random.pick(&sounds));
-    match random.from(0, 13) {
+    let repeat =
+        [json!("no"), json!("to_end"), json!({ "for": c })][random.from(0, 2) as usize].clone();
+    match random.from(0, 14) {
         0 | 1 => json!({"op": "sound_free", "clip": clip, "audio_index": 0}),
         2 => add,
         3 => json!({"op": "sound_replace", "id": id, "path": path, "duration": duration}),
@@ -513,7 +515,8 @@ fn some_op(random: &mut Random, doc: &EditDocument) -> Value {
         10 => json!({"op": "sound_remove", "id": id}),
         11 => json!({"op": "clip_sound_set", "clip": clip, "audio_index": 0, "removed": c < 2.0}),
         12 => json!({"op": "cut", "output_range": {"start": a.min(b), "end": a.max(b)}}),
-        _ => json!({"op": "clip_set", "id": clip, "speed_percent": percent}),
+        13 => json!({"op": "clip_set", "id": clip, "speed_percent": percent}),
+        _ => json!({"op": "sound_set", "id": id, "repeat": repeat, "fade_out": c}),
     }
 }
 

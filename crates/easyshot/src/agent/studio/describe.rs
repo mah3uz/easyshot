@@ -3,6 +3,7 @@ use super::{Detail, warnings};
 use es_model::ShapeKind;
 use es_model::studio::*;
 use es_project::Project;
+use es_studio::length_in_video;
 use serde::Serialize;
 use std::path::Path;
 
@@ -87,9 +88,16 @@ pub(super) fn outline(dir: &Path, project: &Project, detail: Detail) -> String {
     }
     if !doc.audio.pieces.is_empty() {
         let pieces = doc.audio.pieces.iter().map(|p| {
-            let (from, to) = (secs(p.at), secs(p.at + p.length()));
+            let (from, to) = (secs(p.at), secs(p.at + length_in_video(doc, p)));
             let name = media_name(doc, p.media);
-            format!("{} {name} {from}-{to} {}", p.id, volume(p.volume, p.mute))
+            let mut text = format!("{} {name} {from}-{to} {}", p.id, volume(p.volume, p.mute));
+            if p.repeat != Repeat::No {
+                text += " repeats";
+            }
+            if p.is_ducked() {
+                text += " quieter under speech";
+            }
+            text
         });
         list("Sound pieces, in seconds of the video", pieces.collect());
     }

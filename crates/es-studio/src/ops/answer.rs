@@ -84,7 +84,7 @@ impl Answer {
 }
 
 pub(super) fn length(doc: &EditDocument) -> Ticks {
-    doc.fps.frame_start(TimeMap::new(doc).frames())
+    TimeMap::new(doc).length()
 }
 
 impl OpAnswer {

@@ -1,8 +1,8 @@
 use super::document::EditDocument;
 use super::ids::{IdCounter, ItemId, SoundFileId, SourceId};
 use super::look::VideoStyle;
-use super::output::SoundTrack;
-use super::sound::SoundMedia;
+use super::output::{Ducking, SoundTrack};
+use super::sound::{Repeat, SoundMedia};
 use super::time::Ticks;
 use super::timeline::{
     MIN_CLIP, MaskEffect, Offsets, SourceSpan, SourceTime, UnitRect, ZoomCue, ZoomFocus,
@@ -388,13 +388,16 @@ impl Checker {
         if let Some(m) = &doc.audio.music {
             let max = SoundTrack::MAX_VOLUME;
             self.number("audio.music.volume".into(), m.volume, 0.0, max);
-            let d = &m.ducking;
-            self.number("audio.music.ducking.ratio".into(), d.ratio, 1.0, 20.0);
-            let threshold = "audio.music.ducking.threshold".into();
-            self.number(threshold, d.threshold, 0.001, 1.0);
+            self.ducking("audio.music", &m.ducking);
         }
         let lufs = doc.audio.loudness.target_lufs;
         self.number("audio.loudness.target_lufs".into(), lufs, -24.0, -14.0);
+    }
+
+    fn ducking(&mut self, path: &str, d: &Ducking) {
+        self.number(format!("{path}.ducking.ratio"), d.ratio, 1.0, 20.0);
+        let threshold = format!("{path}.ducking.threshold");
+        self.number(threshold, d.threshold, 0.001, 1.0);
     }
 
     fn clip_sounds(&mut self, doc: &EditDocument) {
@@ -465,17 +468,32 @@ impl Checker {
             self.time(format!("{path}.at"), piece.at, Ticks::ZERO, Ticks::MAX);
             let max = SoundTrack::MAX_VOLUME;
             self.number(format!("{path}.volume"), piece.volume, 0.0, max);
+            if let Some(ducking) = &piece.ducking {
+                self.ducking(&path, ducking);
+            }
             let before = self.errors.len();
+            if let Repeat::For(length) = piece.repeat {
+                self.time(
+                    format!("{path}.repeat.length"),
+                    length,
+                    MIN_CLIP,
+                    Ticks::MAX,
+                );
+            }
             self.fades(&path, piece.fade_in, piece.fade_out);
             let are_times = self.errors.len() == before;
             if !is_inside {
                 continue;
             }
+            if let Some(value) = piece.begins {
+                self.time(format!("{path}.begins"), value, start, end - Ticks(1));
+            }
             let shorter = piece.shorter_length();
             if shorter < MIN_CLIP {
                 self.fail(path.clone(), Problem::SoundTooShort { length: shorter });
             }
-            let length = piece.length();
+            // The video may get shorter than the fades of a piece that lasts as long as it.
+            let length = piece.own_length().unwrap_or(Ticks::MAX);
             if are_times && piece.fade_in + piece.fade_out > length {
                 let last = if piece.fade_in > length {
                     "fade_in"

@@ -306,3 +306,25 @@ fn in_any_edit_at_any_rate_a_shown_picture_keeps_its_piece() {
     });
     assert!(kept > 1000 && lost > 200, "{kept} {lost}");
 }
+
+#[test]
+fn a_piece_under_the_whole_video_stays_at_its_start_and_no_other_does() {
+    let change = |ops: Value| {
+        let mut doc = video();
+        for at in [0, 0, 90_000] {
+            put(&mut doc, Ticks(at));
+        }
+        doc.audio.pieces[0].repeat = Repeat::ToEnd;
+        doc.audio.pieces[1].repeat = Repeat::For(Ticks::from_millis(9000));
+        doc.audio.pieces[2].repeat = Repeat::ToEnd;
+        let mut editor = Editor::new(doc).expect("a sound document");
+        assert!(try_apply(&mut editor, &ops));
+        let at = |p: &SoundPiece| p.at.0 / 90_000;
+        let pieces = editor.document().audio.pieces.iter();
+        pieces.map(at).collect::<Vec<_>>()
+    };
+    let first = video().clips[0].id;
+    let later = json!([{"op": "clip_move", "id": first, "index": 2}]);
+    assert_eq!(change(later), [0, 18, 19]);
+    assert_eq!(change(json!([cut(0.0, 0.5)])), [0, 0, 0]);
+}

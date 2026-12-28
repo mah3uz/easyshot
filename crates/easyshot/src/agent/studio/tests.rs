@@ -363,6 +363,13 @@ fn the_outline_names_sound_pieces_and_changed_clip_sound_when_there_are_any() {
         assert!(outline.lines().any(|l| l == line), "{line}\n{outline}");
     }
     assert_eq!(outline.lines().count(), plain.lines().count() + 2);
+
+    let on = json!({"op": "sound_set", "id": song, "repeat": "to_end", "ducking": {}});
+    let (code, reply) = f.apply(json!([on]), false, None);
+    assert_eq!(code, 0, "{reply}");
+    let to_end = format!("{song} \"song.ogg\" 0.5-2 80% muted repeats quieter under speech");
+    let outline = f.describe(Detail::Summary);
+    assert!(outline.contains(&to_end), "{to_end}\n{outline}");
 }
 
 #[test]
