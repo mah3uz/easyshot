@@ -8,6 +8,7 @@ use es_model::studio::{
     TitleCard, TitleLayer, UnitRect, VideoLayer, Watermark, WatermarkLayer,
 };
 use es_render::effects::effective_sigma;
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::Path;
 
@@ -48,6 +49,13 @@ pub fn image_rect(image: &ImagePiece, frame: (u32, u32)) -> (Rect, UnitRect) {
             let (x, y) = ((1.0 - w) / 2.0, (1.0 - h) / 2.0);
             (whole, UnitRect { x, y, w, h })
         }
+    }
+}
+
+pub fn set_image_file(images: &mut [ImagePiece], lost: &Path, path: &Path, size: (u32, u32)) {
+    for image in images.iter_mut().filter(|i| i.path == lost) {
+        image.path = path.to_path_buf();
+        (image.width, image.height) = size;
     }
 }
 
@@ -174,6 +182,25 @@ impl Planner {
         plan.title = self.title(frame);
         plan.watermark = self.watermark();
         plan
+    }
+
+    /// Every image and watermark file seen in these frames, with the first frame that shows it.
+    pub fn pictures(&self, frames: Range<i64>) -> Vec<(i64, &Path)> {
+        let watermark = self.watermark.iter().filter(|w| w.opacity > 0.0);
+        let mut seen: Vec<(i64, &Path)> = watermark
+            .map(|w| (frames.start, w.image.as_path()))
+            .collect();
+        for image in self.images.iter().filter(|i| i.item.opacity > 0.0) {
+            let starts = image.stretches.iter().filter_map(|s| {
+                let first = s.start.max(frames.start);
+                (first < s.end.min(frames.end)).then_some(first)
+            });
+            seen.extend(starts.map(|first| (first, image.item.path.as_path())));
+        }
+        seen.sort_by_key(|(first, _)| *first);
+        let mut known = HashSet::new();
+        seen.retain(|(_, path)| known.insert(*path));
+        seen
     }
 
     fn unit(&self) -> f64 {

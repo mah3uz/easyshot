@@ -156,3 +156,32 @@ fn an_image_stays_where_it_is_while_the_video_under_it_zooms() {
     zoom.scale = 3.0;
     assert_eq!(place(&doc), before);
 }
+
+#[test]
+fn each_picture_file_is_named_once_with_the_first_frame_that_shows_it() {
+    let mut doc = document(10_000);
+    let logo = "/project/assets/logo.png";
+    image(&mut doc, 1000, ImagePlace::Fit);
+    image(&mut doc, 0, ImagePlace::Fit).length = Ticks::from_millis(500);
+    image(&mut doc, 0, ImagePlace::Fit).path = "/away.png".into();
+    let hidden = image(&mut doc, 0, ImagePlace::Fit);
+    (hidden.path, hidden.opacity) = ("/hidden.png".into(), 0.0);
+    let files = |doc: &EditDocument, frames| {
+        let planner = planner(doc, WIDE);
+        let files = planner.pictures(frames).into_iter();
+        let named = |(first, path): (i64, &Path)| (first, path.display().to_string());
+        files.map(named).collect::<Vec<_>>()
+    };
+    let named = |first, path: &str| (first, path.to_owned());
+    let both = [named(0, logo), named(0, "/away.png")];
+    let mut found = files(&doc, 0..120);
+    found.sort_by_key(|(_, path)| path != logo);
+    assert_eq!(found, both);
+    assert_eq!(
+        files(&doc, 30..61),
+        [named(30, "/away.png"), named(60, logo)]
+    );
+    assert_eq!(files(&doc, 30..60), [named(30, "/away.png")]);
+    doc.style.watermark = Some(Watermark::new("assets/logo.png".into()));
+    assert_eq!(files(&doc, 40..41)[0], named(40, logo));
+}

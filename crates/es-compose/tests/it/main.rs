@@ -1,6 +1,7 @@
 mod captions;
 mod colour;
 mod cursor;
+mod images;
 mod masks;
 mod oracle;
 mod refusals;

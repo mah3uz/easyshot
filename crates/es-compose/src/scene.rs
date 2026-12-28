@@ -4,8 +4,8 @@ use crate::smear::Smear;
 use es_model::background::BackgroundStyle;
 use es_model::shape::ShapeKind;
 use es_model::studio::{
-    AnnotationLayer, CaptionLayer, CursorLayer, FramePlan, HighlightLayer, KeysLayer, MaskLayer,
-    RippleLayer, TitleLayer, VideoLayer, WatermarkLayer,
+    AnnotationLayer, CaptionLayer, CursorLayer, FramePlan, HighlightLayer, ImageLayer, KeysLayer,
+    MaskLayer, RippleLayer, TitleLayer, VideoLayer, WatermarkLayer,
 };
 
 pub(crate) enum Step<'a> {
@@ -16,6 +16,7 @@ pub(crate) enum Step<'a> {
     Annotation(&'a AnnotationLayer),
     Ripple(&'a RippleLayer),
     Cursor(&'a CursorLayer),
+    Image(&'a ImageLayer),
     Keys(&'a KeysLayer),
     Caption(&'a CaptionLayer),
     Title(&'a TitleLayer),
@@ -33,7 +34,7 @@ pub(crate) fn draw_order(plan: &FramePlan) -> Result<Vec<Step<'_>>, ComposeError
         annotations,
         cursor,
         camera,
-        images: _,
+        images,
         keys,
         captions,
         title,
@@ -60,6 +61,7 @@ pub(crate) fn draw_order(plan: &FramePlan) -> Result<Vec<Step<'_>>, ComposeError
         steps.push(Step::Cursor(cursor));
     }
     steps.extend(camera.iter().map(Step::Video));
+    steps.extend(images.iter().map(Step::Image));
     steps.extend(keys.iter().map(Step::Keys));
     steps.extend(captions.iter().map(Step::Caption));
     steps.extend(title.iter().map(Step::Title));

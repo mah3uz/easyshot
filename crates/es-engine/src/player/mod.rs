@@ -14,6 +14,7 @@ pub use composer::{Composer, Upright};
 pub use timeline::{Recorded, Records};
 
 use engine::Engine;
+use es_compose::PictureProblem;
 use es_model::studio::{EditDocument, SourceId};
 use shared::{Shared, Transport};
 use sound::MakeSink;
@@ -58,6 +59,8 @@ pub enum PlayerError {
         source_id: SourceId,
         error: es_media::Error,
     },
+    #[error("the picture {} is left out: {why}", path.display())]
+    Picture { path: PathBuf, why: PictureProblem },
     #[error("the sound cannot be played: {0}")]
     Sound(String),
     #[error("the frame cannot be drawn: {0}")]

@@ -20,5 +20,7 @@ mod sprites;
 pub use compositor::Compositor;
 pub use cursor::CursorPicture;
 pub use error::ComposeError;
+pub use es_render::picture::PictureProblem;
 pub use picture::{ColorRange, Nv12, Picture};
 pub use readback::{FrameFormat, OutputFrame, RING};
+pub use sprites::check_picture;

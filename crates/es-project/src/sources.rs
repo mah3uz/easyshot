@@ -1,10 +1,13 @@
 use crate::error::{Error, Result, reading};
+use crate::image_files;
 use crate::import::{Keep, Video};
 use crate::music;
 use crate::open::Project;
 use crate::save::ProjectFile;
 use crate::sound_files;
-use es_model::studio::{EditDocument, Problem, SoundFileId, Source, SourceId, SourceKind, Ticks};
+use es_model::studio::{
+    EditDocument, ImageId, Problem, SoundFileId, Source, SourceId, SourceKind, Ticks,
+};
 use es_store::edit::{self, EDIT, HeldBy};
 use es_store::sources;
 use es_studio::TimeMap;
@@ -165,6 +168,7 @@ pub(crate) fn saved(dir: &Path) -> Result<EditDocument> {
 pub enum Lost {
     Source(SourceId),
     Sound(SoundFileId),
+    Image(ImageId),
 }
 
 impl From<SourceId> for Lost {
@@ -179,6 +183,12 @@ impl From<SoundFileId> for Lost {
     }
 }
 
+impl From<ImageId> for Lost {
+    fn from(id: ImageId) -> Lost {
+        Lost::Image(id)
+    }
+}
+
 // Takes the lock itself: the project must not be open for editing.
 pub fn relink(dir: &Path, by: HeldBy, lost: impl Into<Lost>, new_path: &Path) -> Result<()> {
     let mut doc = saved(dir)?;
@@ -188,6 +198,7 @@ pub fn relink(dir: &Path, by: HeldBy, lost: impl Into<Lost>, new_path: &Path) ->
     match lost.into() {
         Lost::Source(id) => relink_source(&mut doc, dir, id, new_path)?,
         Lost::Sound(id) => sound_files::relink(&mut doc, dir, id, new_path)?,
+        Lost::Image(id) => image_files::relink(&mut doc, dir, id, new_path)?,
     }
     doc.rev += 1;
     file.save(&doc)

@@ -1,11 +1,12 @@
 use super::host::Host;
 use super::{Failure, failed, invalid, open};
 use crate::hints;
-use es_compose::ComposeError;
+use es_compose::{ComposeError, PictureProblem};
 use es_model::studio::{EditDocument, Ticks};
 use es_project::Project;
 use es_protocol::agent::ErrorCode;
 use es_studio::TimeMap;
+use std::io::ErrorKind;
 use std::ops::Range;
 use std::path::Path;
 
@@ -75,6 +76,14 @@ pub(super) fn drawing_failure(message: String, why: &ComposeError) -> Failure {
             code: ErrorCode::Unsupported,
             message,
             hint: Some(hints::no_gpu()),
+        },
+        ComposeError::Picture {
+            path,
+            why: PictureProblem::File(ErrorKind::NotFound),
+        } => Failure {
+            code: ErrorCode::NotFound,
+            message,
+            hint: Some(hints::file_missing(path)),
         },
         _ => failed(message),
     }

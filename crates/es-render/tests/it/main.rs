@@ -12,6 +12,7 @@ mod export_samples;
 mod highlighter;
 mod image_ops;
 mod paint;
+mod picture;
 mod text_box;
 mod text_shadow;
 mod wallpaper;

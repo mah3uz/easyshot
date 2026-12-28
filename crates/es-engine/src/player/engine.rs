@@ -5,7 +5,7 @@ use super::shared::{Event, Inbox, Shared, Transport};
 use super::sound::{MakeSink, Sound};
 use super::timeline::{Edit, Timeline};
 use super::{PlayerError, Seek, Shown, State};
-use es_compose::FrameFormat;
+use es_compose::{FrameFormat, PictureProblem};
 use es_media::{Frame, FrameIndex};
 use es_model::studio::{SourceId, Ticks};
 use es_studio::TimeMap;
@@ -63,6 +63,7 @@ pub(super) struct Engine {
     latest: Option<Arc<Shown>>,
     sound: SoundFile,
     drawing: Option<String>,
+    left_out: Option<(PathBuf, PictureProblem)>,
     thread: Option<String>,
     waiting: bool,
     wake_at: Option<Instant>,
@@ -89,11 +90,12 @@ impl Engine {
             early_seek: None,
             held: HashMap::new(),
             still: None,
-            composer: Composer::default(),
+            composer: Composer::leaving_out_pictures(),
             drawn: None,
             latest: None,
             sound: SoundFile::default(),
             drawing: None,
+            left_out: None,
             thread: None,
             waiting: false,
             wake_at: None,
@@ -518,6 +520,7 @@ impl Engine {
         {
             Ok(drawn) => {
                 self.drawing = None;
+                self.left_out = self.composer.left_out().cloned();
                 self.latest = Some(Arc::new(Shown {
                     frame,
                     width: drawn.width,
@@ -559,6 +562,10 @@ impl Engine {
             });
         source
             .or_else(|| self.drawing.clone().map(PlayerError::Drawing))
+            .or_else(|| {
+                let (path, why) = self.left_out.clone()?;
+                Some(PlayerError::Picture { path, why })
+            })
             .or_else(|| self.sound.error.clone().map(PlayerError::Sound))
             .or_else(|| self.thread.clone().map(PlayerError::Thread))
     }

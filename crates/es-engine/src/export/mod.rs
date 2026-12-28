@@ -162,14 +162,16 @@ fn run_with(
     if job.next.is_none() && fs::symlink_metadata(&out).is_ok() {
         return Err(Error::Exists(out));
     }
+    let records = job.records.borrowed();
+    let planner = Planner::new(&edit.doc, &records, edit.size, &edit.folder);
+    check_pictures(&edit, &planner, cancel)?;
     let work = std::path::absolute(job.work)?;
     fs::create_dir_all(&work)?;
     files::sweep(&work);
     files::sweep(folder);
-    let records = job.records.borrowed();
     let mut run = Run {
         ffmpeg,
-        planner: Planner::new(&edit.doc, &records, edit.size, &edit.folder),
+        planner,
         part: Held::file(folder)?,
         work: Held::folder(&work)?,
         progress,
@@ -192,6 +194,16 @@ fn run_with(
         encoder: codecs.into_iter().nth(codec).map(|c| c.encoder),
         left_out,
     })
+}
+
+fn check_pictures(edit: &Edit, planner: &Planner, cancel: &AtomicBool) -> Result<()> {
+    for (frame, path) in planner.pictures(edit.frames.clone()) {
+        let path = path.to_owned();
+        let checked = apart(cancel, move || es_compose::check_picture(&path))?;
+        let at = edit.doc.fps.frame_start(frame);
+        checked.map_err(|why| Error::Drawing { at, why })?;
+    }
+    Ok(())
 }
 
 fn place(part: &Held, mut out: PathBuf, next: Option<&dyn Fn() -> PathBuf>) -> Result<PathBuf> {

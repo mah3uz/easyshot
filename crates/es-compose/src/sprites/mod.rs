@@ -1,5 +1,6 @@
 mod cache;
 mod paint;
+mod pictures;
 #[cfg(test)]
 mod tests;
 
@@ -19,12 +20,14 @@ use es_geom::{Point, Rect, Size};
 use es_model::AnnotationDocument;
 use es_model::shape::{AnnoShape, ShapeKind, TextProps};
 use es_model::studio::{
-    Anchor, AnnotationLayer, CaptionLayer, CursorLayer, KeysLayer, TitleLayer, WatermarkLayer,
+    Anchor, AnnotationLayer, CaptionLayer, CursorLayer, ImageLayer, KeysLayer, TitleLayer,
+    UnitRect, WatermarkLayer,
 };
-use es_render::beautify::wallpaper::decode_wallpaper;
 use es_render::image_ops::resize_premultiplied;
-use paint::{MAX_SIDE, Painted, paint};
-use std::path::Path;
+use paint::{Painted, paint};
+pub use pictures::check_picture;
+pub(crate) use pictures::image_scale;
+use pictures::{Cut, Pictures, part_of, seen};
 use std::sync::{Arc, LazyLock};
 use tiny_skia::{IntSize, Pixmap};
 
@@ -130,6 +133,7 @@ impl Placed {
 pub(crate) struct Sprites {
     text: Text,
     cache: Cache,
+    pictures: Pictures,
 }
 
 impl Sprites {
@@ -279,15 +283,65 @@ impl Sprites {
             return Ok(None);
         }
         let width = layer.width.round().max(1.0);
-        let content = Content::Logo(layer.image.clone());
-        let sprite = self
-            .cache
-            .get(gpu, content, width, || logo(&layer.image, width).map(Some))?;
-        Ok(sprite.map(|sprite| {
+        let cut = Cut {
+            path: layer.image.clone(),
+            part: UnitRect::FULL,
+            width,
+            height: None,
+            scale: 1.0,
+        };
+        Ok(self.picture(gpu, &cut)?.map(|sprite| {
             let size = Size::new(width, f64::from(sprite.texture.height()) / sprite.scale);
             let at = zero_point(layer.anchor, size, (0.0, 0.0), 1.0);
             Placed::new(sprite, at, 1.0, layer.opacity)
         }))
+    }
+
+    pub fn image(
+        &mut self,
+        gpu: &Gpu,
+        layer: &ImageLayer,
+        scale: f64,
+        canvas: (u32, u32),
+    ) -> Result<Option<Placed>, ComposeError> {
+        let (place, crop) = (layer.place, layer.crop);
+        let numbers = [
+            place.x0,
+            place.y0,
+            place.x1,
+            place.y1,
+            crop.x,
+            crop.y,
+            crop.w,
+            crop.h,
+            layer.corner_radius,
+        ];
+        let smallest = place.width().min(place.height()).min(crop.w).min(crop.h);
+        if !shown(&numbers, smallest, layer.opacity)? {
+            return Ok(None);
+        }
+        let Some((place, seen)) = seen(place, canvas) else {
+            return Ok(None);
+        };
+        let cut = Cut {
+            path: layer.image.clone(),
+            part: part_of(layer, place, seen),
+            width: seen.width(),
+            height: Some(seen.height()),
+            scale,
+        };
+        let sprite = self.picture(gpu, &cut)?;
+        Ok(sprite.map(|sprite| Placed {
+            clip: Some(Clip::new(place, layer.corner_radius)),
+            ..Placed::new(sprite, seen.origin(), 1.0, layer.opacity)
+        }))
+    }
+
+    fn picture(&mut self, gpu: &Gpu, cut: &Cut) -> Result<Option<Sprite>, ComposeError> {
+        let pictures = &mut self.pictures;
+        let content = Content::Picture(cut.clone());
+        self.cache
+            .get(gpu, content, 1.0, || pictures.paint(cut).map(Some))
     }
 }
 
@@ -320,25 +374,4 @@ fn draw_list(text: &Text, shape: AnnoShape) -> DrawList {
     };
     let doc = Document::new(model, Box::new(text.clone()));
     build_draw_list(&doc, &BuildContext::new(text))
-}
-
-fn logo(path: &Path, width: f64) -> Result<Painted, ComposeError> {
-    let bytes = std::fs::read(path).map_err(|source| ComposeError::WatermarkFile {
-        path: path.to_owned(),
-        source,
-    })?;
-    let bad = || ComposeError::WatermarkPicture {
-        path: path.to_owned(),
-    };
-    let image = decode_wallpaper(&bytes).ok_or_else(bad)?;
-    let height = width * f64::from(image.height()) / f64::from(image.width());
-    let scale = (MAX_SIDE / width.max(height)).min(1.0);
-    let side = |length: f64| ((length * scale).round() as u32).max(1);
-    let mut pixels = Pixmap::new(side(width), side(height)).ok_or_else(bad)?;
-    resize_premultiplied(&image, &mut pixels, None).ok_or_else(bad)?;
-    Ok(Painted {
-        pixels,
-        origin: [0.0; 2],
-        scale,
-    })
 }

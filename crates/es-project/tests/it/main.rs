@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod find;
+mod image_files;
 mod import;
 mod music;
 mod open;

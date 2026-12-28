@@ -14,6 +14,7 @@ es-model.workspace = true
 es-engine.workspace = true
 tracing.workspace = true
 es-media.workspace = true
+es-render.workspace = true
 es-store.workspace = true
 es-studio.workspace = true
 es-whisper.workspace = true

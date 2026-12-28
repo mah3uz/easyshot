@@ -1,5 +1,6 @@
 use super::support::*;
 use crate::player::{PlayerError, Seek};
+use es_compose::PictureProblem;
 use es_model::studio::*;
 
 #[test]
@@ -74,4 +75,36 @@ fn a_broken_sound_is_reported_and_the_video_plays_without_it() {
     );
     rig.player.set_sound(None);
     rig.until("without an error", |state, _| state.error.is_none());
+}
+
+#[test]
+fn a_picture_that_cannot_be_used_is_told_and_the_rest_still_plays() {
+    if gpu("a picture that cannot be used").is_none() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    clip(dir.path(), "a.mkv", 60, 60);
+    let logo = dir.path().join("logo.png");
+    std::fs::write(&logo, b"not a picture").unwrap();
+    let mut doc = document(FrameRate::FPS_60);
+    let a = source(&mut doc, "a.mkv", 60, 60);
+    cut(&mut doc, a, 0, 1000, 100);
+    let (id, half) = (doc.next_id.mint(), Ticks::from_millis(500));
+    let image = ImagePiece::new(id, "logo.png".into(), (400, 300), half, 1.0);
+    doc.images.push(image);
+    doc.style.watermark = Some(Watermark::new("gone.png".into()));
+    let rig = Rig::new(dir.path());
+    rig.set(&doc);
+    let error = |frame| {
+        rig.player.seek(frame, Seek::Exact);
+        rig.settled(frame);
+        rig.player.state().error
+    };
+    let blamed = |path: &str, why| {
+        let path = dir.path().join(path);
+        Some(PlayerError::Picture { path, why })
+    };
+    let gone = PictureProblem::File(std::io::ErrorKind::NotFound);
+    assert_eq!(error(10), blamed("gone.png", gone));
+    assert_eq!(error(40), blamed("logo.png", PictureProblem::OtherKind));
 }

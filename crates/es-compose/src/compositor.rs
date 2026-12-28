@@ -11,8 +11,10 @@ use crate::readback::{FrameFormat, Layout, OutputFrame, RING, Ring};
 use crate::ripple;
 use crate::scene::{LAYER_BYTES, Step, draw_order, layer_uniforms};
 use crate::self_test;
-use crate::sprites::{Placed, SPRITE_BYTES, Sprites};
+use crate::sprites::{Placed, SPRITE_BYTES, Sprites, image_scale};
 use es_model::studio::FramePlan;
+use es_render::picture::PictureProblem;
+use std::path::PathBuf;
 
 pub struct Compositor {
     gpu: Gpu,
@@ -23,6 +25,8 @@ pub struct Compositor {
     canvas: Option<Canvas>,
     workspace: Option<Workspace>,
     ring: Ring,
+    leaves_out: bool,
+    left_out: Vec<(PathBuf, PictureProblem)>,
 }
 
 enum Draw {
@@ -86,7 +90,33 @@ impl Compositor {
             canvas: None,
             workspace: None,
             ring: Ring::default(),
+            leaves_out: false,
+            left_out: Vec::new(),
         })
+    }
+
+    pub fn leaving_out_pictures(self) -> Self {
+        Self {
+            leaves_out: true,
+            ..self
+        }
+    }
+
+    pub fn left_out(&self) -> &[(PathBuf, PictureProblem)] {
+        &self.left_out
+    }
+
+    fn or_left_out(
+        &mut self,
+        placed: Result<Option<Placed>, ComposeError>,
+    ) -> Result<Option<Placed>, ComposeError> {
+        match placed {
+            Err(ComposeError::Picture { path, why }) if self.leaves_out => {
+                self.left_out.push((path, why));
+                Ok(None)
+            }
+            placed => placed,
+        }
     }
 
     pub fn in_flight(&self) -> usize {
@@ -135,6 +165,8 @@ impl Compositor {
 
         let clip = Clip::to_zoomed(plan.screen.last());
         let card = Clip::to_card(&plan.screen);
+        let image_scale = image_scale(plan);
+        self.left_out.clear();
         let mut draws = Vec::new();
         let mut used = 0;
         for step in steps {
@@ -195,8 +227,14 @@ impl Compositor {
                         .map(|page| Placed::cover(page, layer.opacity));
                     draws.extend(cover.into_iter().chain(text).map(|p| self.sprite(&p, size)));
                 }
+                Step::Image(layer) => {
+                    let placed = self.sprites.image(&self.gpu, layer, image_scale, size);
+                    let placed = self.or_left_out(placed)?;
+                    draws.extend(placed.map(|p| self.sprite(&p, size)));
+                }
                 Step::Watermark(layer) => {
-                    let placed = self.sprites.watermark(&self.gpu, layer)?;
+                    let placed = self.sprites.watermark(&self.gpu, layer);
+                    let placed = self.or_left_out(placed)?;
                     draws.extend(placed.map(|p| self.sprite(&p, size)));
                 }
                 Step::Video(layer) => {

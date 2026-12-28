@@ -19,11 +19,12 @@ impl Clip {
         screen.iter().all(|s| Self::to(s) == clip).then_some(clip)
     }
 
+    pub fn new(rect: Rect, radius: f64) -> Self {
+        Self { rect, radius }
+    }
+
     fn to(layer: &VideoLayer) -> Self {
-        Self {
-            rect: layer.place,
-            radius: layer.corner_radius,
-        }
+        Self::new(layer.place, layer.corner_radius)
     }
 
     pub fn uniform(clip: Option<Self>) -> ([f64; 4], f64) {

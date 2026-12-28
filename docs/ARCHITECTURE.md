@@ -144,7 +144,7 @@ Layer 2  IO and system mechanisms — no GPUI
   es-compose   draws one frame of an edited video from a FramePlan, with wgpu            → es-geom, es-model, es-anno, es-text, es-render
   es-media     decoding, exact seeking and facts about a video file (GStreamer)          → es-model
   es-whisper   speech to text with whisper.cpp in a child process: engine, worker, client, model downloads → es-model, es-store
-  es-project   opening, locking and saving one video project: a recording folder, its edits and its transcript → es-model, es-store, es-studio, es-media, es-whisper, es-engine
+  es-project   opening, locking and saving one video project: a recording folder, its edits and its transcript → es-model, es-store, es-studio, es-media, es-whisper, es-engine, es-render
   es-engine    turns an edited video's document into its sound and its frames            → es-model, es-studio, es-media, es-compose
   es-backend   capability traits, Caps, the provider registry, compositor modules,
                test-mode decorators, doctor report                                       → es-wayland, es-desktop, es-record, es-protocol, es-geom, es-model

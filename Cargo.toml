@@ -51,7 +51,7 @@ kurbo = "0.13"
 tiny-skia = "0.12"
 cosmic-text = "0.19"
 swash = "0.2"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 libblur = "0.24"
 fast_image_resize = "6"
 rayon = "1"

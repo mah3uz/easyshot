@@ -2,7 +2,7 @@ use super::{Editing, ReadOnly, State, StudioEvent, StudioSession};
 use es_model::studio::{EditDocument, EditHistory, HistoryStep, Source};
 use es_project::{Error, HeldBy, Lost, ProjectFile, Result};
 use es_studio::ops::Editor;
-use es_studio::set_duration;
+use es_studio::{set_duration, set_image_file};
 use gpui::{AppContext, Context, Task};
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
@@ -26,8 +26,14 @@ fn on_disk(
 /// The steps get the new file too, or an undo would bring the missing one back.
 fn with_steps_of(editor: &Editor, document: EditDocument, lost: Lost) -> Result<Editor> {
     let found = document.clone();
+    let lost_image = |id| editor.document().images.iter().find(|i| i.id == id);
     let relinked = |mut step: HistoryStep| {
-        let EditDocument { sources, audio, .. } = &mut step.document;
+        let EditDocument {
+            sources,
+            audio,
+            images,
+            ..
+        } = &mut step.document;
         match lost {
             Lost::Source(id) => {
                 let sources = sources.iter_mut().filter(|s| s.id == id);
@@ -44,6 +50,13 @@ fn with_steps_of(editor: &Editor, document: EditDocument, lost: Lost) -> Result<
                     for file in audio.files.iter_mut().filter(|f| f.id == id) {
                         file.path.clone_from(&found.path);
                     }
+                }
+            }
+            Lost::Image(id) => {
+                let found = found.images.iter().find(|i| i.id == id);
+                if let (Some(lost), Some(found)) = (lost_image(id), found) {
+                    let size = (found.width, found.height);
+                    set_image_file(images, &lost.path, &found.path, size);
                 }
             }
         }

@@ -215,6 +215,7 @@ impl Media {
         let paths = files.iter().filter_map(|file| match file {
             Lost::Source(id) => doc.source(*id).map(|s| &s.path),
             Lost::Sound(id) => doc.audio.file(*id).map(|f| &f.path),
+            Lost::Image(_) => None,
         });
         let paths: HashSet<&PathBuf> = paths.collect();
         let thumbs = self

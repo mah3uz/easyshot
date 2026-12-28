@@ -154,6 +154,7 @@ impl Sources {
         let wanted = match lost {
             Lost::Source(_) => Wanted::LostVideo,
             Lost::Sound(_) => Wanted::LostSound,
+            Lost::Image(_) => return,
         };
         let choosing = (self.chooser)(wanted, cx);
         cx.spawn(async move |this, cx| {

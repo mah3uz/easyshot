@@ -1,7 +1,7 @@
 use crate::captions::caption;
 use crate::support::{Film, compositor, draw, layer, off, plan, rgb, whole};
 use es_anno::{BuildContext, BundledText, Document, TextMeasure, build_draw_list};
-use es_compose::{ComposeError, Compositor, FrameFormat, OutputFrame};
+use es_compose::{ComposeError, Compositor, FrameFormat, OutputFrame, PictureProblem};
 use es_geom::{Affine, PVec, Point, Rect, Rgba, Size};
 use es_model::background::{Alignment, BackgroundColor, BackgroundStyle};
 use es_model::shape::{
@@ -296,12 +296,12 @@ fn a_watermark_that_cannot_be_read_is_an_error_with_its_path() {
     };
     let got = submit(&missing);
     assert!(
-        matches!(&got, Err(ComposeError::WatermarkFile { path, .. }) if *path == missing),
+        matches!(&got, Err(ComposeError::Picture { path, why: PictureProblem::File(_) }) if *path == missing),
         "{got:?}"
     );
     let got = submit(&words);
     assert!(
-        matches!(&got, Err(ComposeError::WatermarkPicture { path }) if *path == words),
+        matches!(&got, Err(ComposeError::Picture { path, why: PictureProblem::OtherKind }) if *path == words),
         "{got:?}"
     );
     assert_eq!(c.in_flight(), 0);

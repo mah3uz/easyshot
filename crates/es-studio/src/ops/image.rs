@@ -53,22 +53,23 @@ pub enum Order {
 
 adds! {
     /// `at` is a time in the video; the width and the height are those of the file, as shown.
+    /// `easyshot agent` reads them from the file when both are left out.
     ImageAdd {
         path: PathBuf = "As::<PathBuf>",
-        width: u32 = "As::<u32>",
-        height: u32 = "As::<u32>",
         at: Ticks = "As::<Secs>",
+        ? width: u32 = "Given::<u32>",
+        ? height: u32 = "Given::<u32>",
         ? length: Ticks = "Given::<Secs>",
         ? place: ImagePlace = "Given::<Place>",
         ? r#as: String = "Given::<String>",
     }
 
-    /// Another file with the same place, times and look.
+    /// Another file with the same place, times and look; its size is given as in `image_add`.
     ImageReplace {
         id: Ref<ImageId> = "As::<Ref<ImageId>>",
         path: PathBuf = "As::<PathBuf>",
-        width: u32 = "As::<u32>",
-        height: u32 = "As::<u32>",
+        ? width: u32 = "Given::<u32>",
+        ? height: u32 = "Given::<u32>",
     }
 
     /// `at` is a time in the video.
@@ -136,9 +137,17 @@ impl Piece for ImagePiece {
     }
 }
 
+fn size(width: Option<u32>, height: Option<u32>) -> Result<(u32, u32)> {
+    match (width, height) {
+        (Some(width), Some(height)) => Ok((width, height)),
+        (None, _) => fail("width", "is missing; give the size of the file"),
+        (_, None) => fail("height", "is missing; give the size of the file"),
+    }
+}
+
 impl ImageAdd {
     pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
-        let size = (self.width, self.height);
+        let size = size(self.width, self.height)?;
         let ratio = frame_ratio(&edit.doc);
         let mut piece = ImagePiece::new(edit.mint()?, self.path.clone(), size, self.at, ratio);
         if let Some(length) = self.length {
@@ -153,9 +162,10 @@ impl ImageAdd {
 
 impl ImageReplace {
     pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
+        let size = size(self.width, self.height)?;
         let image = edit.change::<ImagePiece>(&self.id)?;
         image.path.clone_from(&self.path);
-        (image.width, image.height) = (self.width, self.height);
+        (image.width, image.height) = size;
         Ok(())
     }
 }

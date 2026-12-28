@@ -411,6 +411,40 @@ fn the_outline_names_images_when_there_are_any() {
 }
 
 #[test]
+fn an_image_given_without_its_size_gets_that_of_its_file() {
+    let f = Fixture::new();
+    let picture = |name: &str, width, height| {
+        let image = image::RgbImage::new(width, height);
+        image.save(f.dir.join(name)).unwrap();
+    };
+    picture("logo.png", 40, 10);
+    picture("photo.jpg", 30, 60);
+    fs::write(f.dir.join("words.png"), "x").unwrap();
+    let sizes = || -> Vec<_> {
+        let project = es_project::open(&f.dir).unwrap();
+        let images = &project.editor.document().images;
+        images.iter().map(|i| (i.width, i.height)).collect()
+    };
+    let add = json!({"op": "image_add", "path": "logo.png", "at": 0, "as": "logo"});
+    let given = json!({"op": "image_add", "path": "logo.png", "at": 0, "width": 4, "height": 3});
+    let (code, reply) = f.apply(json!([add, given]), false, None);
+    assert_eq!((code, sizes()), (0, vec![(40, 10), (4, 3)]), "{reply}");
+    let id = &reply["ops"][0]["added"][0];
+    let replace = json!({"op": "image_replace", "id": id, "path": "photo.jpg"});
+    let (code, reply) = f.apply(json!([replace]), false, None);
+    assert_eq!((code, sizes()), (0, vec![(30, 60), (4, 3)]), "{reply}");
+
+    let half = json!({"op": "image_add", "path": "logo.png", "at": 0, "width": 4});
+    let words = json!({"op": "image_add", "path": "words.png", "at": 0});
+    for (op, field) in [(half, "ops[0].height: "), (words, "ops[0].path: ")] {
+        let (code, reply) = f.apply(json!([op]), true, None);
+        let message = reply["error"]["message"].as_str().unwrap();
+        assert_eq!(code, 4);
+        assert!(message.starts_with(field), "{message}");
+    }
+}
+
+#[test]
 fn check_lists_what_is_wrong() {
     let f = Fixture::new();
     f.apply(json!([marker("a")]), false, None);

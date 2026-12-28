@@ -8,6 +8,7 @@ pub use sound::{SOUND_DELAY, SoundState};
 use crate::strings::fl;
 use crate::window::{Canvas, CanvasEvent};
 use crate::{Changes, StudioEvent, StudioSession};
+use es_compose::PictureProblem;
 use es_engine::player::{Output, Player, PlayerError, Records, Seek, Shown, State};
 use es_model::studio::{EditDocument, FrameRate, Ticks, VideoFit};
 use es_studio::TimeMap;
@@ -18,6 +19,7 @@ use gpui::{
     Subscription, Task,
 };
 use sound::Making;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -499,6 +501,16 @@ impl Playback {
                         let reason = error.to_string();
                         fl!("studio-file-unplayable", name = name, reason = reason)
                     }
+                }
+            }
+            PlayerError::Picture { path, why } => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                let name = name.display().to_string();
+                match why {
+                    PictureProblem::File(ErrorKind::NotFound) => {
+                        fl!("studio-file-missing", name = name)
+                    }
+                    why => fl!("studio-not-used", name = name, reason = why.to_string()),
                 }
             }
             PlayerError::Sound(reason) => fl!("studio-sound-unplayable", reason = reason.clone()),

@@ -1,4 +1,5 @@
-use es_model::studio::{CheckError, MIN_CLIP, SoundFileId, SourceId, Ticks};
+use es_model::studio::{CheckError, ImageId, MIN_CLIP, SoundFileId, SourceId, Ticks};
+use es_render::picture::PictureProblem;
 use es_store::edit::Holder;
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -16,7 +17,7 @@ pub enum Error {
         path: PathBuf,
         source: es_media::Error,
     },
-    #[error("{0} is a folder, not a video")]
+    #[error("{0} is a folder, not a file")]
     Folder(PathBuf),
     #[error("{0} is not a video")]
     NotAVideo(PathBuf),
@@ -28,6 +29,8 @@ pub enum Error {
     ShortSound(PathBuf),
     #[error("{0} is a GIF, which cannot be edited")]
     Gif(PathBuf),
+    #[error("{path} cannot be used: {why}")]
+    Image { path: PathBuf, why: PictureProblem },
     #[error("{0} belongs to another project; copy it instead of linking it")]
     InProject(PathBuf),
     #[error("{path} cannot be read: {source}")]
@@ -41,6 +44,8 @@ pub enum Error {
     NoSuchSource(SourceId),
     #[error("there is no sound file {0}")]
     NoSuchSoundFile(SoundFileId),
+    #[error("there is no image {0}")]
+    NoSuchImage(ImageId),
     #[error("the new file is {found} long and the project uses {needed} of it")]
     Shorter { needed: Ticks, found: Ticks },
     #[error("the new file is {width} by {height}, another shape")]

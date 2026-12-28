@@ -13,8 +13,9 @@ is gone is as long as the video until `relink` finds it. Music that cannot be a 
 file cannot be read or is too short, stays in `audio.music` and is still heard.
 
 `import` makes a new project over an outside video, `append` adds one as a single undo step and
-`relink` points a source or a sound file at a file that moved. `check_sound` measures a sound file for
-the timeline, and a video gives its first sound track. An outside video is linked by its absolute path
+`relink` points a source, a sound file or every image from one picture at a file that moved.
+`check_sound` measures a sound file for the timeline, and a video gives its first sound track;
+`check_image` reads a picture and gives its size as shown, at most 8192 pixels on a side. An outside video is linked by its absolute path
 or copied under `sources/`, and the original is only read. `project_for` finds the project that
 edits a video, a finished recording or an earlier linked import, and imports it when there is none.
 
@@ -24,6 +25,6 @@ edits a video, a finished recording or an earlier linked import, and imports it 
 es-whisper listens to it, and only the save takes the lock. `hear` does all but the save, for a
 project that is open for editing and has the lock already.
 
-May depend on: es-model, es-store, es-studio, es-media, es-whisper, es-engine.
+May depend on: es-model, es-store, es-studio, es-media, es-whisper, es-engine, es-render (reading pictures).
 
 Must not depend on: gpui*, es-ui, any layer-3 crate.

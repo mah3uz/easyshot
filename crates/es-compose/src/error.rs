@@ -1,4 +1,5 @@
 use es_model::studio::{SourceId, Ticks};
+use es_render::picture::PictureProblem;
 use std::path::PathBuf;
 
 #[derive(Debug, thiserror::Error)]
@@ -30,13 +31,8 @@ pub enum ComposeError {
     MissingPicture { source_id: SourceId, at: Ticks },
     #[error("a layer holds a number that is not finite")]
     NotFinite,
-    #[error("the watermark {} cannot be read: {source}", path.display())]
-    WatermarkFile {
-        path: PathBuf,
-        source: std::io::Error,
-    },
-    #[error("the watermark {} is not a PNG or JPEG picture", path.display())]
-    WatermarkPicture { path: PathBuf },
+    #[error("the picture {} cannot be used: {why}", path.display())]
+    Picture { path: PathBuf, why: PictureProblem },
     #[error("the compositor cannot draw {0} yet")]
     Unsupported(&'static str),
 }

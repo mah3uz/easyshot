@@ -16,6 +16,7 @@ pub(super) fn apply(
 ) -> Result<Output, Failure> {
     let project = open(host, dir)?;
     check_ops(dir, batch)?;
+    let batch = &with_sizes(dir, batch)?;
     if dry_run {
         let answer = project
             .editor
@@ -111,6 +112,23 @@ fn check_ops(dir: &Path, batch: &Batch) -> Result<(), Failure> {
         }
     }
     Ok(())
+}
+
+fn with_sizes(dir: &Path, batch: &Batch) -> Result<Batch, Failure> {
+    let mut batch = batch.clone();
+    for (i, op) in batch.ops.iter_mut().enumerate() {
+        let (path, width, height) = match op {
+            Op::ImageAdd(add) => (&add.path, &mut add.width, &mut add.height),
+            Op::ImageReplace(replace) => (&replace.path, &mut replace.width, &mut replace.height),
+            _ => continue,
+        };
+        if (*width, *height) == (None, None) {
+            let found = es_project::check_image(dir, &dir.join(path));
+            let found = found.map_err(|why| invalid(format!("ops[{i}].path: {why}")))?;
+            (*width, *height) = (Some(found.width), Some(found.height));
+        }
+    }
+    Ok(batch)
 }
 
 pub(super) fn usable(dir: &Path, path: &Path) -> Result<(), &'static str> {

@@ -1,6 +1,9 @@
-use es_compose::{ComposeError, Compositor, FrameFormat, Nv12, OutputFrame, Picture};
+use es_compose::{
+    ComposeError, Compositor, FrameFormat, Nv12, OutputFrame, Picture, PictureProblem,
+};
 use es_media::Frame;
 use es_model::studio::{FramePlan, SourceId};
+use std::path::PathBuf;
 
 const TILE: usize = 32;
 
@@ -132,9 +135,21 @@ pub(crate) fn layers<'a>(
 #[derive(Default)]
 pub struct Composer {
     device: Device<Compositor>,
+    leaves_out: bool,
 }
 
 impl Composer {
+    pub fn leaving_out_pictures() -> Composer {
+        Composer {
+            leaves_out: true,
+            ..Composer::default()
+        }
+    }
+
+    pub fn left_out(&self) -> Option<&(PathBuf, PictureProblem)> {
+        self.device.open.as_ref()?.left_out().first()
+    }
+
     pub fn draw(
         &mut self,
         plan: &FramePlan,
@@ -142,7 +157,12 @@ impl Composer {
         format: FrameFormat,
     ) -> Result<OutputFrame, ComposeError> {
         let layers = layers(plan, pictures);
-        self.device.with(Compositor::new, |compositor| {
+        let leaves_out = self.leaves_out;
+        let open = || match Compositor::new() {
+            Ok(compositor) if leaves_out => Ok(compositor.leaving_out_pictures()),
+            opened => opened,
+        };
+        self.device.with(open, |compositor| {
             compositor.submit(plan, &layers, &[], format)?;
             compositor
                 .finish()?

@@ -1,6 +1,6 @@
 use crate::strings::fl;
 use crate::window::clock;
-use es_compose::ComposeError;
+use es_compose::{ComposeError, PictureProblem};
 use es_engine::export::{Error, LeftOut, Step};
 use es_engine::sound;
 use es_model::studio::{EditDocument, ExportFormat, FrameRate, SourceTime, Ticks};
@@ -140,7 +140,11 @@ fn drawing(at: Ticks, why: &ComposeError) -> String {
         ComposeError::DeviceLost(_) | ComposeError::Timeout => {
             fl!("studio-export-gpu-stopped", time = time)
         }
-        ComposeError::WatermarkFile { path, .. } => {
+        ComposeError::Picture {
+            path,
+            why: PictureProblem::File(io::ErrorKind::NotFound),
+        } => fl!("studio-export-missing-at", name = name(path), time = time),
+        ComposeError::Picture { path, .. } => {
             fl!(
                 "studio-export-unreadable-at",
                 name = name(path),
