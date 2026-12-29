@@ -7,6 +7,7 @@ use es_anno::draw::{SPOTLIGHT_DIM, draw_items};
 use es_anno::{BuildContext, DrawItem, Viewport, build_draw_list};
 use es_geom::{Rect, Rgba, Size};
 use es_model::AnnoShapeId;
+use es_ui::text_edit::EditsText;
 use gpui::{Bounds, Context, Corners, Pixels, RenderImage, Window, point, px, size};
 use std::sync::Arc;
 

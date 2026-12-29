@@ -1,15 +1,19 @@
-use super::shot::{On, Shot};
+use super::drawing::Drawing;
+use super::shot::{On, Planned, Shot};
 use crate::Item;
 use crate::strings::fl;
 use crate::timeline::kinds::images::place::{LEAST_WIDTH, place_op, put_in, whole_of};
 use crate::timeline::kinds::masks;
+use es_anno::{BundledText, Handle, TextMeasure};
 use es_geom::{Rect, Size};
-use es_model::studio::{EditDocument, ImagePiece, Mask, UnitRect};
-use es_studio::ops::{MaskSet, Op};
-use es_studio::{TimeMap, image_frames};
-use gpui::{CursorStyle, Pixels, Point};
+use es_model::studio::{Annotation, EditDocument, ImagePiece, Mask, TitleCard, UnitRect};
+use es_model::{AnnoShape, ShapeKind};
+use es_studio::image_frames;
+use es_studio::ops::{AnnotationSet, MaskSet, Op, TitleCardSet};
+use gpui::{CursorStyle, Modifiers, Pixels, Point};
+use std::sync::Arc;
 
-const SNAP: f64 = 8.;
+pub(super) const SNAP: f64 = 8.;
 const LEAST_MASK: f64 = 0.02;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,27 +22,59 @@ pub(super) enum Stays {
     Middle,
 }
 
+pub(super) struct Rectangle {
+    pub keeps_shape: bool,
+    pub stays: Stays,
+    pub least: [f64; 2],
+    pub set: Box<dyn Fn(UnitRect) -> Op>,
+}
+
+pub(super) enum Form {
+    Rectangle(Rectangle),
+    Drawing(Drawing),
+    /// Over the whole frame, so only its words can be edited.
+    Card(Drawing),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Place {
+    Rect(UnitRect),
+    Shape(Box<AnnoShape>),
+}
+
 pub(super) struct Placed {
     pub item: Item,
     pub on: On,
     pub rect: UnitRect,
-    pub keeps_shape: bool,
-    pub stays: Stays,
-    pub least: [f64; 2],
     pub name: String,
-    pub set: Box<dyn Fn(UnitRect) -> Op>,
+    pub form: Form,
 }
 
 pub(super) fn has_any(doc: &EditDocument) -> bool {
-    !doc.masks.is_empty() || !doc.images.is_empty()
+    !doc.masks.is_empty()
+        || !doc.annotations.is_empty()
+        || !doc.images.is_empty()
+        || !doc.title_cards.is_empty()
 }
 
-pub(super) fn placed(doc: &EditDocument, map: &TimeMap, frame: i64) -> Vec<Placed> {
-    let is_now = |mask: &&Mask| map.spans_of(mask.span).any(|s| s.contains(&frame));
-    let masks = doc.masks.iter().filter(is_now).map(mask);
+/// What is placed on the picture at `frame`, the lowest first.
+pub(super) fn placed(doc: &EditDocument, planned: &Planned, frame: i64) -> Vec<Placed> {
+    let is_now = |span| planned.map.spans_of(span).any(|s| s.contains(&frame));
+    if let Some(words) = &planned.words
+        && let Some(card) = doc.title_cards.iter().rfind(|card| is_now(card.span))
+    {
+        return vec![title_card(card, planned.frame(), words)];
+    }
+    let masks = doc.masks.iter().filter(|m| is_now(m.span)).map(mask);
+    let annotations = doc.annotations.iter().filter(|a| is_now(a.span));
+    let annotations = annotations.filter_map(|a| {
+        let source = doc.source(a.span.source)?;
+        let page = Size::new(source.width.into(), source.height.into());
+        Some(annotation(a, page, planned.words.as_ref()?))
+    });
     let is_seen = |image: &&ImagePiece| image_frames(doc.fps, image).contains(&frame);
-    let images = doc.images.iter().filter(is_seen);
-    masks.chain(images.map(|i| image(i, doc))).collect()
+    let images = doc.images.iter().filter(is_seen).map(|i| image(i, doc));
+    masks.chain(annotations).chain(images).collect()
 }
 
 fn image(image: &ImagePiece, doc: &EditDocument) -> Placed {
@@ -47,12 +83,29 @@ fn image(image: &ImagePiece, doc: &EditDocument) -> Placed {
         item: Item::Image(id),
         on: On::Frame,
         rect: whole_of(image, doc),
-        keeps_shape: true,
-        stays: Stays::Middle,
-        least: [LEAST_WIDTH, 0.],
         name: fl!("studio-image"),
-        set: Box::new(move |rect| place_op(id, put_in(rect))),
+        form: Form::Rectangle(Rectangle {
+            keeps_shape: true,
+            stays: Stays::Middle,
+            least: [LEAST_WIDTH, 0.],
+            set: Box::new(move |rect| place_op(id, put_in(rect))),
+        }),
     }
+}
+
+pub(super) fn text_of(doc: &EditDocument, item: Item) -> Option<&str> {
+    let props = match item {
+        Item::Annotation(id) => {
+            let annotation = doc.annotations.iter().find(|a| a.id == id)?;
+            match &annotation.shape.kind {
+                ShapeKind::Text(props) => props,
+                _ => return None,
+            }
+        }
+        Item::TitleCard(id) => &doc.title_cards.iter().find(|card| card.id == id)?.text,
+        _ => return None,
+    };
+    Some(&props.text)
 }
 
 fn mask(mask: &Mask) -> Placed {
@@ -61,17 +114,44 @@ fn mask(mask: &Mask) -> Placed {
         item: Item::Mask(id),
         on: On::Video(mask.span.source),
         rect: mask.rect,
-        keeps_shape: false,
-        stays: Stays::Whole,
-        least: [LEAST_MASK; 2],
         name: masks::name(mask.effect),
-        set: Box::new(move |rect| {
-            let set = MaskSet {
-                rect: Some(rect),
-                ..MaskSet::new(id)
-            };
-            set.into()
+        form: Form::Rectangle(Rectangle {
+            keeps_shape: false,
+            stays: Stays::Whole,
+            least: [LEAST_MASK; 2],
+            set: Box::new(move |rect| {
+                let set = MaskSet {
+                    rect: Some(rect),
+                    ..MaskSet::new(id)
+                };
+                set.into()
+            }),
         }),
+    }
+}
+
+fn annotation(annotation: &Annotation, page: Size, words: &Arc<BundledText>) -> Placed {
+    let drawing = Drawing::new(annotation.shape.clone(), page, words.clone());
+    Placed {
+        item: Item::Annotation(annotation.id),
+        on: On::Video(annotation.span.source),
+        rect: drawing.rect(),
+        name: drawing.name(),
+        form: Form::Drawing(drawing),
+    }
+}
+
+fn title_card(card: &TitleCard, frame: Size, words: &Arc<BundledText>) -> Placed {
+    let size = words.measure(&card.text);
+    let (x, y) = (frame.width - size.width, frame.height - size.height);
+    let shape = AnnoShape::new(x / 2., y / 2., ShapeKind::Text(card.text.clone()));
+    let drawing = Drawing::new(shape, frame, words.clone());
+    Placed {
+        item: Item::TitleCard(card.id),
+        on: On::Frame,
+        rect: UnitRect::FULL,
+        name: fl!("studio-title-card"),
+        form: Form::Card(drawing),
     }
 }
 
@@ -96,10 +176,26 @@ impl Grip {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Hold {
+    By(Grip),
+    End(Handle),
+}
+
+impl Hold {
+    pub fn cursor(self, is_held: bool) -> CursorStyle {
+        match self {
+            Hold::By(grip) => grip.cursor(is_held),
+            Hold::End(Handle::ArrowMiddle) => Grip::INSIDE.cursor(is_held),
+            Hold::End(_) => CursorStyle::Crosshair,
+        }
+    }
+}
+
 pub(super) type Lines = [Option<f64>; 2];
 
 #[derive(Clone, Copy)]
-struct Axis {
+pub(super) struct Axis {
     from: f64,
     to: f64,
     side: i8,
@@ -130,7 +226,7 @@ impl Axis {
         }
     }
 
-    fn snap(&self, within: f64) -> Option<f64> {
+    pub fn snap(&self, within: f64) -> Option<f64> {
         let away = self.held().into_iter().map(|(at, target)| target - at);
         away.filter(|by| by.abs() <= within)
             .min_by(|a, b| a.abs().total_cmp(&b.abs()))
@@ -186,25 +282,146 @@ impl Axis {
     }
 }
 
+/// The two directions of a rectangle in the frame, with nothing that limits them.
+pub(super) fn axes(rect: Rect, frame: Size, grip: Grip) -> [Axis; 2] {
+    let axis = |from, to, side, frame| Axis {
+        from,
+        to,
+        side,
+        least: 0.,
+        room: (f64::MIN, f64::MAX),
+        frame,
+    };
+    [
+        axis(rect.x0, rect.x1, grip.0, frame.width),
+        axis(rect.y0, rect.y1, grip.1, frame.height),
+    ]
+}
+
+pub(super) fn lines(axes: &[Axis; 2], grip: Grip) -> Lines {
+    let is_held = |axis: &Axis| axis.side != 0 || grip == Grip::INSIDE;
+    [&axes[0], &axes[1]].map(|axis| axis.line().filter(|_| is_held(axis)))
+}
+
 impl Placed {
+    pub fn place(&self) -> Place {
+        match &self.form {
+            Form::Rectangle(_) => Place::Rect(self.rect),
+            Form::Drawing(d) | Form::Card(d) => Place::Shape(Box::new(d.shape.clone())),
+        }
+    }
+
+    pub fn put(&self, place: &Place) -> Option<Op> {
+        Some(match (self.item, &self.form, place) {
+            (_, Form::Rectangle(form), Place::Rect(rect)) => (form.set)(*rect),
+            (Item::Annotation(id), _, Place::Shape(shape)) => AnnotationSet {
+                shape: Some((&**shape).into()),
+                ..AnnotationSet::new(id)
+            }
+            .into(),
+            (Item::TitleCard(id), _, Place::Shape(shape)) => {
+                let ShapeKind::Text(props) = &shape.kind else {
+                    return None;
+                };
+                TitleCardSet {
+                    text: Some(props.into()),
+                    ..TitleCardSet::new(id)
+                }
+                .into()
+            }
+            _ => return None,
+        })
+    }
+
+    pub fn words(&self) -> Option<&Drawing> {
+        match &self.form {
+            Form::Drawing(d) | Form::Card(d) => d.text().is_some().then_some(d),
+            Form::Rectangle(_) => None,
+        }
+    }
+
+    pub fn is_card(&self) -> bool {
+        matches!(self.form, Form::Card(_))
+    }
+
+    pub fn ends(&self, shot: &Shot) -> Vec<(Handle, Point<Pixels>)> {
+        match &self.form {
+            Form::Drawing(d) => d.ends(shot),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn has_frame(&self) -> bool {
+        match &self.form {
+            Form::Rectangle(_) => true,
+            Form::Drawing(d) => !d.shape.is_arrow(),
+            Form::Card(_) => false,
+        }
+    }
+
+    pub fn grips(&self) -> Vec<Grip> {
+        let (sides, corners) = match &self.form {
+            Form::Rectangle(form) => (!form.keeps_shape, true),
+            Form::Drawing(d) => d.grips(),
+            Form::Card(_) => (false, false),
+        };
+        let sides = Grip::SIDES.into_iter().filter(|_| sides);
+        sides
+            .chain(Grip::CORNERS.into_iter().filter(|_| corners))
+            .collect()
+    }
+
+    /// Only asked for a point where the rectangle is.
+    pub fn is_hit(&self, shot: &Shot, at: Point<Pixels>) -> bool {
+        match &self.form {
+            Form::Drawing(d) => d.is_hit(shot, at),
+            _ => true,
+        }
+    }
+
+    pub fn moved_by(&self, shot: &Shot, by: [f64; 2]) -> Place {
+        match &self.form {
+            Form::Rectangle(form) => Place::Rect(form.moved_by(shot, self.rect, by)),
+            Form::Drawing(d) => Place::Shape(Box::new(d.moved_by(shot, by))),
+            Form::Card(_) => self.place(),
+        }
+    }
+
+    pub fn dragged(
+        &self,
+        shot: &Shot,
+        hold: Hold,
+        by: Point<Pixels>,
+        keys: Modifiers,
+    ) -> (Place, Lines) {
+        match (&self.form, hold) {
+            (Form::Rectangle(form), Hold::By(grip)) => {
+                let (rect, lines) = form.dragged(shot, (self.rect, grip), by, !keys.alt);
+                (Place::Rect(rect), lines)
+            }
+            (Form::Drawing(d), hold) => {
+                let (shape, lines) = d.dragged(shot, hold, by, keys);
+                (Place::Shape(Box::new(shape)), lines)
+            }
+            _ => (self.place(), Lines::default()),
+        }
+    }
+}
+
+impl Rectangle {
     fn axes(&self, shot: &Shot, start: UnitRect, grip: Grip) -> [Axis; 2] {
         let (rect, room) = (shot.in_frame(start), shot.in_frame(UnitRect::FULL));
+        let [x, y] = axes(rect, shot.frame, grip);
         [
             Axis {
-                from: rect.x0,
-                to: rect.x1,
-                side: grip.0,
                 least: self.least[0] * room.width(),
                 room: (room.x0, room.x1),
-                frame: shot.frame.width,
+                ..x
             },
             Axis {
-                from: rect.y0,
-                to: rect.y1,
-                side: grip.1,
                 least: self.least[1] * room.height(),
                 room: (room.y0, room.y1),
-                frame: shot.frame.height,
+                ..y
             },
         ]
     }
@@ -220,13 +437,13 @@ impl Placed {
         UnitRect { x, y, w, h }
     }
 
-    pub fn moved_by(&self, shot: &Shot, by: [f64; 2]) -> UnitRect {
-        let [x, y] = self.axes(shot, self.rect, Grip::INSIDE);
+    fn moved_by(&self, shot: &Shot, start: UnitRect, by: [f64; 2]) -> UnitRect {
+        let [x, y] = self.axes(shot, start, Grip::INSIDE);
         let axes = [x.moved(by[0], self.stays), y.moved(by[1], self.stays)];
         self.rect_of(shot, axes)
     }
 
-    pub fn dragged(
+    fn dragged(
         &self,
         shot: &Shot,
         (start, grip): (UnitRect, Grip),
@@ -249,8 +466,11 @@ impl Placed {
             };
             [go(axes[0], by[0]), go(axes[1], by[1])]
         };
-        let line = |axis: &Axis| axis.line().filter(|_| snaps && is_held(axis, grip));
-        let lines = [line(&axes[0]), line(&axes[1])];
+        let lines = if snaps {
+            lines(&axes, grip)
+        } else {
+            Lines::default()
+        };
         (self.rect_of(shot, axes), lines)
     }
 
@@ -279,10 +499,6 @@ impl Placed {
     }
 }
 
-fn is_held(axis: &Axis, grip: Grip) -> bool {
-    axis.side != 0 || grip == Grip::INSIDE
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,35 +519,33 @@ mod tests {
         }
     }
 
-    fn square(frame: (f64, f64), [x, y]: [f64; 2], side: f64) -> Placed {
+    fn square(frame: (f64, f64), [x, y]: [f64; 2], side: f64) -> (Rectangle, UnitRect) {
         let id: MaskId = "mask_1".parse().unwrap();
-        Placed {
-            item: Item::Mask(id),
-            on: On::Frame,
-            rect: UnitRect {
-                x: x / frame.0,
-                y: y / frame.1,
-                w: side / frame.0,
-                h: side / frame.1,
-            },
+        let rect = UnitRect {
+            x: x / frame.0,
+            y: y / frame.1,
+            w: side / frame.0,
+            h: side / frame.1,
+        };
+        let form = Rectangle {
             keeps_shape: true,
             stays: Stays::Middle,
             least: [0.05, 0.],
-            name: "Square".into(),
             set: Box::new(move |_| MaskSet::new(id).into()),
-        }
+        };
+        (form, rect)
     }
 
     fn drag(
         frame: (f64, f64),
-        placed: &Placed,
+        (form, start): &(Rectangle, UnitRect),
         grip: Grip,
         by: [f32; 2],
         snaps: bool,
     ) -> ([i64; 4], Lines) {
         let shot = shot(frame);
         let by = point(px(by[0]), px(by[1]));
-        let (rect, lines) = placed.dragged(&shot, (placed.rect, grip), by, snaps);
+        let (rect, lines) = form.dragged(&shot, (*start, grip), by, snaps);
         let r = shot.in_frame(rect);
         let whole = |v: f64| v.round() as i64;
         ([r.x0, r.y0, r.x1, r.y1].map(whole), lines)

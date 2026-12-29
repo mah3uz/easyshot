@@ -10,6 +10,7 @@ authors.workspace = true
 workspace = true
 
 [dependencies]
+es-anno.workspace = true
 es-app.workspace = true
 es-compose.workspace = true
 es-engine.workspace = true
@@ -20,6 +21,7 @@ es-project.workspace = true
 es-render.workspace = true
 es-store.workspace = true
 es-studio.workspace = true
+es-text.workspace = true
 es-protocol.workspace = true
 es-ui.workspace = true
 gpui.workspace = true

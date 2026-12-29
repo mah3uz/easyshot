@@ -1,8 +1,9 @@
+use es_anno::{BundledText, Viewport};
 use es_engine::player::Records;
-use es_geom::{Rect, Size};
+use es_geom::{Point, Rect, Size};
 use es_model::studio::{EditDocument, SourceId, UnitRect};
 use es_studio::{Planner, TimeMap, frame_size};
-use gpui::{Bounds, Pixels, Point, point};
+use gpui::{Bounds, Pixels, point};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -17,6 +18,7 @@ pub(super) enum On {
 pub(super) struct Planned {
     pub document: Arc<EditDocument>,
     pub map: TimeMap,
+    pub words: Option<Arc<BundledText>>,
     planner: Planner,
     size: (u32, u32),
 }
@@ -30,7 +32,7 @@ pub(super) struct Shot {
     pub part: UnitRect,
 }
 
-pub(crate) fn part_at(bounds: Bounds<Pixels>, at: Point<Pixels>) -> [f64; 2] {
+pub(crate) fn part_at(bounds: Bounds<Pixels>, at: gpui::Point<Pixels>) -> [f64; 2] {
     let from = at - bounds.origin;
     let across = f64::from(from.x / bounds.size.width).clamp(0., 1.);
     let down = f64::from(from.y / bounds.size.height).clamp(0., 1.);
@@ -38,18 +40,29 @@ pub(crate) fn part_at(bounds: Bounds<Pixels>, at: Point<Pixels>) -> [f64; 2] {
 }
 
 impl Planned {
-    pub fn new(document: Arc<EditDocument>, records: &Records, folder: &Path) -> Self {
+    pub fn new(
+        document: Arc<EditDocument>,
+        records: &Records,
+        folder: &Path,
+        words: Option<Arc<BundledText>>,
+    ) -> Self {
         let size = frame_size(&document, SHORT_SIDE);
+        let has_drawings = !document.annotations.is_empty() || !document.title_cards.is_empty();
         Planned {
             planner: Planner::new(&document, &records.borrowed(), size, folder),
             map: TimeMap::new(&document),
+            words: words.or_else(|| has_drawings.then(|| Arc::new(BundledText::installed()))),
             document,
             size,
         }
     }
 
+    pub fn frame(&self) -> Size {
+        Size::new(self.size.0.into(), self.size.1.into())
+    }
+
     pub fn shot(&self, frame: i64, on: On, picture: Bounds<Pixels>) -> Option<Shot> {
-        let size = Size::new(self.size.0.into(), self.size.1.into());
+        let size = self.frame();
         let (place, part) = match on {
             On::Frame => (size.to_rect(), UnitRect::FULL),
             On::Video(source) => {
@@ -68,12 +81,13 @@ impl Planned {
 }
 
 pub(crate) fn part_seen(
-    document: Arc<EditDocument>,
+    document: &EditDocument,
     records: &Records,
     folder: &Path,
     frame: i64,
 ) -> Option<UnitRect> {
-    let plan = Planned::new(document, records, folder).planner.plan(frame);
+    let size = frame_size(document, SHORT_SIDE);
+    let plan = Planner::new(document, &records.borrowed(), size, folder).plan(frame);
     plan.screen.first().map(|layer| layer.crop)
 }
 
@@ -114,12 +128,22 @@ impl Shot {
         }
     }
 
-    pub fn on_screen(&self, [x, y]: [f64; 2]) -> Point<Pixels> {
+    /// `page` is the size of the frame or of the video, in the units of what is drawn on it.
+    pub fn view(&self, page: Size) -> Viewport {
+        let origin = self.on_screen([0., 0.]);
+        Viewport {
+            origin: Point::new(origin.x.into(), origin.y.into()),
+            scale: self.scale() * self.place.width() / (self.part.w * page.width),
+            image_size: page,
+        }
+    }
+
+    pub fn on_screen(&self, [x, y]: [f64; 2]) -> gpui::Point<Pixels> {
         self.bounds(self.in_frame(UnitRect { x, y, w: 0., h: 0. }))
             .origin
     }
 
-    pub fn in_clip(&self, at: Point<Pixels>) -> [f64; 2] {
+    pub fn in_clip(&self, at: gpui::Point<Pixels>) -> [f64; 2] {
         let [across, down] = part_at(self.clip(), at);
         [
             self.part.x + across * self.part.w,

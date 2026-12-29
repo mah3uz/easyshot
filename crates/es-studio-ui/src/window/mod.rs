@@ -1,6 +1,7 @@
 mod agent;
 mod canvas;
 mod close;
+mod drawing;
 mod panes;
 mod pin;
 mod placed;
@@ -9,6 +10,7 @@ mod shot;
 mod states;
 mod toolbar;
 mod transport;
+mod typing;
 mod zoom_place;
 
 pub use agent::{AGENT_LINE, AgentRefused};

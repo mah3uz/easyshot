@@ -1,10 +1,11 @@
 use super::canvas::Canvas;
-use super::placed::{self, Grip, Lines, Placed};
+use super::placed::{self, Grip, Hold, Lines, Placed};
 use super::shot::{On, Planned, Shot};
+use super::typing::Typing;
 use crate::playback::{Playback, PlaybackEvent};
 use crate::{Item, State, StudioEvent, StudioSession};
-use es_model::studio::UnitRect;
 use es_studio::ops::{Batch, Op};
+use es_ui::text_edit::EditsText;
 use gpui::{
     App, AppContext, Bounds, Context, DispatchPhase, Entity, FocusHandle, IntoElement,
     KeyDownEvent, Modifiers, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
@@ -17,7 +18,7 @@ const DRAG_FROM: f64 = 3.;
 
 pub(super) enum Holding {
     ZoomPlace { on_handle: bool },
-    Placed { grip: Grip, start: UnitRect },
+    Placed { hold: Hold, start: Box<Placed> },
 }
 
 pub(super) struct Held {
@@ -43,6 +44,8 @@ pub struct Pin {
     planned: Option<Planned>,
     planning: Option<Task<()>>,
     pub(super) held: Option<Held>,
+    pub(super) typing: Option<Typing>,
+    pub(super) over: Option<Item>,
     pub(super) was_on_handle: bool,
     pub(super) is_zoom_moved_by_keys: bool,
     nudged: Option<(Item, u64)>,
@@ -61,9 +64,12 @@ impl Pin {
         let subscriptions = [
             cx.subscribe(&session, |this, _, event: &StudioEvent, cx| match event {
                 // The press that selects a placed thing holds it too.
-                StudioEvent::SelectionChanged if this.holds_the_selected(cx) => cx.notify(),
+                StudioEvent::SelectionChanged if this.is_at_the_selected(cx) => cx.notify(),
                 StudioEvent::SelectionChanged | StudioEvent::StateChanged => this.let_go(cx),
-                StudioEvent::DocumentChanged(_) => this.plan(cx),
+                StudioEvent::DocumentChanged(_) => {
+                    this.keep_typing_only_in_its_own_text(cx);
+                    this.plan(cx);
+                }
                 StudioEvent::SaveStateChanged | StudioEvent::Problem(_) => {}
             }),
             cx.subscribe(&playback, |this, playback, event: &PlaybackEvent, cx| {
@@ -80,7 +86,10 @@ impl Pin {
                     cx.notify();
                 }
             }),
-            cx.on_blur(&focus, window, |this, _, cx| {
+            cx.on_blur(&focus, window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.end_text(cx);
+                }
                 this.is_zoom_moved_by_keys = false;
                 this.show_whole_or_not(cx);
             }),
@@ -93,6 +102,8 @@ impl Pin {
             planned: None,
             planning: None,
             held: None,
+            typing: None,
+            over: None,
             was_on_handle: false,
             is_zoom_moved_by_keys: false,
             nudged: None,
@@ -108,9 +119,16 @@ impl Pin {
             .filter(|_| selection.next().is_none())
     }
 
-    fn holds_the_selected(&self, cx: &App) -> bool {
-        let is_placed = |held: &Held| matches!(held.what, Holding::Placed { .. });
-        self.held.as_ref().is_some_and(is_placed) && self.selected_placed(cx).is_some()
+    fn is_at_the_selected(&self, cx: &App) -> bool {
+        let item = match (&self.typing, &self.held) {
+            (Some(typing), _) => typing.item,
+            (None, Some(held)) => match &held.what {
+                Holding::Placed { start, .. } => start.item,
+                Holding::ZoomPlace { .. } => return false,
+            },
+            (None, None) => return false,
+        };
+        self.selected(cx) == Some(item)
     }
 
     pub(super) fn can_edit(&self, cx: &App) -> bool {
@@ -122,7 +140,7 @@ impl Pin {
         let shown = self.playback.read(cx).shown();
         match (document, &self.planned, shown) {
             (Some(document), Some(planned), Some(shown)) => {
-                placed::placed(document, &planned.map, shown.frame)
+                placed::placed(document, planned, shown.frame)
             }
             _ => Vec::new(),
         }
@@ -145,7 +163,9 @@ impl Pin {
             return;
         }
         let folder = self.session.read(cx).dir().to_path_buf();
-        let made = cx.background_spawn(async move { Planned::new(document, &records, &folder) });
+        let words = self.planned.as_ref().and_then(|p| p.words.clone());
+        let made =
+            cx.background_spawn(async move { Planned::new(document, &records, &folder, words) });
         self.planning = Some(cx.spawn(async move |this, cx| {
             let planned = made.await;
             let _ = this.update(cx, |this, cx| {
@@ -175,6 +195,7 @@ impl Pin {
     }
 
     fn let_go(&mut self, cx: &mut Context<Self>) {
+        self.end_text(cx);
         self.held = None;
         self.is_zoom_moved_by_keys = false;
         self.show_whole_or_not(cx);
@@ -182,6 +203,10 @@ impl Pin {
     }
 
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.typing.is_some() {
+            self.end_text(cx);
+            return true;
+        }
         let is_dragged = |held: &Held| held.is_moved && matches!(held.what, Holding::Placed { .. });
         if self.held.as_ref().is_some_and(is_dragged) {
             self.session
@@ -259,9 +284,9 @@ impl Pin {
                     self.put_zoom_place(held.to, cx);
                 }
             }
-            Holding::Placed { grip, .. } => {
+            Holding::Placed { hold, .. } => {
                 self.session.update(cx, |session, _| session.end_drag());
-                if !held.is_moved && grip == Grip::INSIDE {
+                if !held.is_moved && hold == Hold::By(Grip::INSIDE) {
                     self.select_at(held.to, cx);
                 }
             }
@@ -270,17 +295,25 @@ impl Pin {
     }
 
     pub(super) fn on_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if self.typing.is_some() {
+            if es_ui::text_edit::key_down(self, event, cx) {
+                cx.stop_propagation();
+            }
+            return;
+        }
         let by = match event.keystroke.key.as_str() {
             "left" => [-1., 0.],
             "right" => [1., 0.],
             "up" => [0., -1.],
             "down" => [0., 1.],
-            "enter" if self.step_back(cx) => return cx.stop_propagation(),
+            "enter" if self.step_back(cx) || self.start_typing(cx) => {
+                return cx.stop_propagation();
+            }
             _ => return,
         };
         if let Some(pinned) = self.pinned(cx) {
             self.nudge_zoom_place(&pinned, by, cx);
-        } else if let Some(placed) = self.selected_placed(cx) {
+        } else if let Some(placed) = self.selected_placed(cx).filter(|p| !p.is_card()) {
             self.nudge_placed(&placed, by, event.keystroke.modifiers, cx);
         } else {
             return;

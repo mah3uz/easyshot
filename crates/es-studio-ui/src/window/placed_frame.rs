@@ -1,20 +1,24 @@
 use super::pin::{Held, Holding, How, LINE, Pin};
-use super::placed::{Grip, Placed};
+use super::placed::{Grip, Hold, Placed};
 use super::shot::Shot;
+use crate::Item;
 use crate::keys::PLACED;
 use crate::strings::fl;
+use es_anno::Handle;
 use es_ui::a11y::{Accessible, Role};
+use es_ui::text_edit::{EditsText, place_caret};
 use es_ui::theme::tokens;
 use es_ui::tokens::Tokens;
 use gpui::{
     AnyElement, App, Bounds, Context, CursorStyle, Div, InteractiveElement, IntoElement, Modifiers,
-    MouseButton, MouseDownEvent, ParentElement, Pixels, Point, StatefulInteractiveElement, Styled,
-    Window, div, point, prelude::FluentBuilder, px, size,
+    MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Point,
+    StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px, size,
 };
 
 const OUTLINE: Pixels = px(1.5);
 const CORNER: Pixels = px(10.);
 const SIDE: (Pixels, Pixels) = (px(16.), px(6.));
+const ROOM_FOR_ONE_SIDE: Pixels = px(32.);
 const REACH: Pixels = px(11.);
 const ROOM_FOR_SIDES: Pixels = px(48.);
 const SNAPPED: Pixels = px(1.);
@@ -22,7 +26,7 @@ const FROM_THE_PANE: Pixels = px(6.);
 const KEY_STEP: f64 = 2. / 1080.;
 const LONG_KEY_STEP: f64 = 10. * KEY_STEP;
 
-fn at(bounds: Bounds<Pixels>) -> Div {
+pub(super) fn at(bounds: Bounds<Pixels>) -> Div {
     div()
         .absolute()
         .left(bounds.origin.x)
@@ -44,14 +48,17 @@ impl Pin {
     }
 
     fn top_at(&self, at: Point<Pixels>, cx: &App) -> Option<Placed> {
-        let is_there = |p: &Placed| self.seen(p, cx).is_some_and(|(_, b)| b.contains(&at));
+        let is_there = |p: &Placed| {
+            self.seen(p, cx)
+                .is_some_and(|(shot, seen)| seen.contains(&at) && p.is_hit(&shot, at))
+        };
         self.placed(cx).into_iter().rev().find(is_there)
     }
 
-    pub(super) fn select_at(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
-        if let Some(top) = self.top_at(at, cx) {
-            self.session.update(cx, |s, cx| s.select([top.item], cx));
-        }
+    pub(super) fn select_at(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) -> Option<Item> {
+        let top = self.top_at(at, cx)?.item;
+        self.session.update(cx, |s, cx| s.select([top], cx));
+        Some(top)
     }
 
     pub(super) fn selected_placed(&self, cx: &App) -> Option<Placed> {
@@ -70,8 +77,15 @@ impl Pin {
     }
 
     pub fn placed_frame(&self, cx: &App) -> Option<Bounds<Pixels>> {
-        let (placed, shot) = self.framed(cx)?;
+        let (placed, shot) = self.framed(cx).filter(|(p, _)| p.has_frame())?;
         Some(shot.bounds(shot.in_frame(placed.rect)))
+    }
+
+    pub fn placed_ends(&self, cx: &App) -> Vec<Point<Pixels>> {
+        let Some((placed, shot)) = self.framed(cx) else {
+            return Vec::new();
+        };
+        placed.ends(&shot).into_iter().map(|(_, at)| at).collect()
     }
 
     pub fn snapped_to(&self) -> [Option<f64>; 2] {
@@ -81,14 +95,38 @@ impl Pin {
     fn press_placed(
         &mut self,
         event: &MouseDownEvent,
-        grip: Grip,
+        hold: Hold,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         cx.stop_propagation();
         window.focus(&self.focus, cx);
-        if let Some(start) = self.selected_placed(cx).map(|p| p.rect) {
-            self.hold(Holding::Placed { grip, start }, event.position, cx);
+        if event.click_count > 1 && hold == Hold::By(Grip::INSIDE) && self.start_typing(cx) {
+            return place_caret(self, event.position, false, cx);
+        }
+        if let Some(start) = self.selected_placed(cx).filter(|p| !p.is_card()) {
+            let start = Box::new(start);
+            self.hold(Holding::Placed { hold, start }, event.position, cx);
+        }
+    }
+
+    fn press_picture(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.end_text(cx);
+        if self.select_at(event.position, cx).is_some() {
+            self.press_placed(event, Hold::By(Grip::INSIDE), window, cx);
+        }
+    }
+
+    fn hover_picture(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let over = self.top_at(at, cx).map(|top| top.item);
+        if self.over != over {
+            self.over = over;
+            cx.notify();
         }
     }
 
@@ -96,30 +134,29 @@ impl Pin {
         let Some(Held {
             from,
             to,
-            what: Holding::Placed { grip, start },
+            what: Holding::Placed { hold, start },
             is_moved: true,
             ..
-        }) = self.held
+        }) = &self.held
         else {
             return;
         };
-        let Some(placed) = self.selected_placed(cx) else {
+        let Some(shot) = self.shot(start.on, cx) else {
             return;
         };
-        let Some(shot) = self.shot(placed.on, cx) else {
-            return;
-        };
-        let (rect, lines) = placed.dragged(&shot, (start, grip), to - from, !keys.alt);
+        let (hold, (place, lines)) = (*hold, start.dragged(&shot, *hold, *to - *from, keys));
         if let Some(held) = &mut self.held {
             held.lines = lines;
         }
-        if rect != placed.rect {
-            let name = placed.name.clone();
-            let label = match grip {
-                Grip::INSIDE => fl!("studio-step-placed-move", name = name),
-                _ => fl!("studio-step-placed-size", name = name),
-            };
-            let op = (placed.set)(rect);
+        let Some(placed) = self.selected_placed(cx).filter(|p| p.place() != place) else {
+            return;
+        };
+        let name = placed.name.clone();
+        let label = match hold {
+            Hold::By(Grip::INSIDE) => fl!("studio-step-placed-move", name = name),
+            _ => fl!("studio-step-placed-size", name = name),
+        };
+        if let Some(op) = placed.put(&place) {
             self.put((placed.item, op), label, How::WithTheDrag, cx);
         }
     }
@@ -136,10 +173,11 @@ impl Pin {
         };
         let step = if keys.shift { LONG_KEY_STEP } else { KEY_STEP };
         let step = step * shot.frame.width.min(shot.frame.height);
-        let rect = placed.moved_by(&shot, by.map(|by| by * step));
-        if rect != placed.rect {
+        let place = placed.moved_by(&shot, by.map(|by| by * step));
+        if place != placed.place()
+            && let Some(op) = placed.put(&place)
+        {
             let label = fl!("studio-step-placed-move", name = placed.name.clone());
-            let op = (placed.set)(rect);
             self.put((placed.item, op), label, How::ByAKey, cx);
         }
     }
@@ -148,38 +186,58 @@ impl Pin {
         if !self.can_edit(cx) {
             return Vec::new();
         }
+        let placed = self.placed(cx);
+        if placed.is_empty() {
+            return Vec::new();
+        }
         let selected = self.selected(cx);
-        let others = self.placed(cx);
-        let others = others.into_iter().filter(|p| Some(p.item) != selected);
-        let mut parts: Vec<AnyElement> = Vec::new();
+        let is_card = placed.iter().any(Placed::is_card);
+        let cursor = match self.over {
+            None => CursorStyle::Arrow,
+            over if over != selected => CursorStyle::PointingHand,
+            _ if is_card => CursorStyle::Arrow,
+            _ => Grip::INSIDE.cursor(false),
+        };
+        let picture = div()
+            .id("placed")
+            .absolute()
+            .inset_0()
+            .cursor(cursor)
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+                this.hover_picture(e.position, cx);
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, e, window, cx| this.press_picture(e, window, cx)),
+            );
+        let mut parts = vec![picture.into_any_element()];
+        let others = placed.into_iter().filter(|p| Some(p.item) != selected);
         for (i, other) in others.enumerate() {
-            let Some((_, seen)) = self.seen(&other, cx) else {
-                continue;
-            };
-            let part = at(self.in_view(seen, cx))
-                .id(("placed", i))
-                .accessible(Role::Button, other.name)
-                .cursor(CursorStyle::PointingHand)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, e: &MouseDownEvent, window, cx| {
-                        this.select_at(e.position, cx);
-                        this.press_placed(e, Grip::INSIDE, window, cx);
-                    }),
-                );
-            parts.push(part.into_any_element());
+            if let Some((_, seen)) = self.seen(&other, cx) {
+                let part = at(self.in_view(seen, cx))
+                    .id(("placed", i))
+                    .accessible(Role::Button, other.name);
+                parts.push(part.into_any_element());
+            }
         }
         if let Some((placed, shot)) = self.framed(cx) {
-            parts.extend(self.snap_lines(&shot, cx));
-            parts.push(self.frame(&placed, &shot, window, cx));
+            if self.typing.is_some() {
+                parts.push(self.typed(&placed, &shot, cx));
+            } else {
+                parts.extend(self.snap_lines(&shot, cx));
+                parts.push(self.frame(&placed, &shot, window, cx));
+                let t = tokens(cx).clone();
+                let ends = placed.ends(&shot).into_iter();
+                parts.extend(ends.map(|(end, at)| self.end(end, at, &t, cx)));
+            }
         }
         if let Some(Held {
-            what: Holding::Placed { grip, .. },
+            what: Holding::Placed { hold, .. },
             ..
-        }) = self.held
+        }) = &self.held
         {
             // Over all of it, so that the pointer looks the same for as long as it holds on.
-            let all = div().absolute().inset_0().cursor(grip.cursor(true));
+            let all = div().absolute().inset_0().cursor(hold.cursor(true));
             parts.push(all.into_any_element());
         }
         parts
@@ -227,33 +285,70 @@ impl Pin {
             wide = percent(rect.w),
             high = percent(rect.h)
         );
-        let sides = Grip::SIDES.into_iter().filter(|grip| {
-            let along = match grip {
-                Grip(0, _) => bounds.size.width,
-                _ => bounds.size.height,
-            };
-            !placed.keeps_shape && along >= ROOM_FOR_SIDES
+        let is_text = placed.words().is_some();
+        let grips = placed.grips().into_iter().filter(|grip| match grip {
+            // The only way to make a text wider, and one line of it is often low.
+            Grip(_, 0) if is_text => true,
+            Grip(0, _) => bounds.size.width >= ROOM_FOR_SIDES,
+            Grip(_, 0) => bounds.size.height >= ROOM_FOR_SIDES,
+            _ => true,
         });
-        let grips = sides.chain(Grip::CORNERS);
         let handles: Vec<AnyElement> = grips.map(|grip| self.grip(grip, bounds, &t, cx)).collect();
-        at(bounds)
+        let frame = at(bounds)
             .id("placed-frame")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, e, _, cx| this.on_key(e, cx)))
+            .when(ring, |d| d.child(outline(-LINE * 4., LINE, &t)));
+        if placed.is_card() {
+            let words = placed.words().and_then(|d| d.text()).unwrap_or_default();
+            return frame
+                .accessible(Role::Button, placed.name.clone())
+                .aria_value(words.to_owned())
+                .aria_description(fl!("studio-words-keys"))
+                .into_any_element();
+        }
+        let keys = match placed.words() {
+            Some(_) => fl!("studio-placed-text-keys"),
+            None => fl!("studio-placed-keys"),
+        };
+        frame
             .accessible(Role::Slider, placed.name.clone())
             .aria_value(value)
-            .aria_description(fl!("studio-placed-keys"))
+            .aria_description(keys)
             .key_context(PLACED)
-            .track_focus(&self.focus)
-            .cursor(Grip::INSIDE.cursor(false))
+            .when(placed.has_frame(), |d| {
+                d.cursor(Grip::INSIDE.cursor(false))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, e, window, cx| {
+                            this.press_placed(e, Hold::By(Grip::INSIDE), window, cx);
+                        }),
+                    )
+                    .child(outline(px(0.), OUTLINE, &t))
+            })
+            .children(handles)
+            .into_any_element()
+    }
+
+    fn end(
+        &self,
+        end: Handle,
+        on_screen: Point<Pixels>,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let hold = Hold::End(end);
+        let around = |side: Pixels| point(side / 2., side / 2.);
+        let area = Bounds::new(on_screen - around(REACH * 2.), size(REACH * 2., REACH * 2.));
+        let dot = Bounds::new(point(REACH, REACH) - around(CORNER), size(CORNER, CORNER));
+        at(self.in_view(area, cx))
+            .id(("placed-end", end_index(end)))
+            .cursor(hold.cursor(false))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, e, window, cx| {
-                    this.press_placed(e, Grip::INSIDE, window, cx);
-                }),
+                cx.listener(move |this, e, window, cx| this.press_placed(e, hold, window, cx)),
             )
-            .on_key_down(cx.listener(|this, e, _, cx| this.on_key(e, cx)))
-            .child(outline(px(0.), OUTLINE, &t))
-            .when(ring, |d| d.child(outline(-LINE * 4., LINE, &t)))
-            .children(handles)
+            .child(knob(dot, t).rounded_full())
             .into_any_element()
     }
 
@@ -284,22 +379,20 @@ impl Pin {
         };
         let left = middle(across, whole.width) - w / 2. - x.0;
         let top = middle(down, whole.height) - h / 2. - y.0;
+        let is_seen = down != 0 || whole.height >= ROOM_FOR_ONE_SIDE;
         let id = (4 + across + 3 * down) as usize;
         at(Bounds::from_corners(point(x.0, y.0), point(x.1, y.1)))
             .id(("placed-grip", id))
             .cursor(grip.cursor(false))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, e, window, cx| this.press_placed(e, grip, window, cx)),
+                cx.listener(move |this, e, window, cx| {
+                    this.press_placed(e, Hold::By(grip), window, cx)
+                }),
             )
-            .child(
-                at(Bounds::new(point(left, top), size(w, h)))
-                    .rounded(px(3.))
-                    .bg(t.on_accent)
-                    .border(OUTLINE)
-                    .border_color(t.accent)
-                    .shadow_sm(),
-            )
+            .when(is_seen, |d| {
+                d.child(knob(Bounds::new(point(left, top), size(w, h)), t).rounded(px(3.)))
+            })
             .into_any_element()
     }
 }
@@ -310,4 +403,20 @@ fn outline(inset: Pixels, width: Pixels, t: &Tokens) -> Div {
         .inset(inset)
         .border(width)
         .border_color(t.accent)
+}
+
+fn knob(bounds: Bounds<Pixels>, t: &Tokens) -> Div {
+    at(bounds)
+        .bg(t.on_accent)
+        .border(OUTLINE)
+        .border_color(t.accent)
+        .shadow_sm()
+}
+
+fn end_index(end: Handle) -> usize {
+    match end {
+        Handle::ArrowStart => 0,
+        Handle::ArrowMiddle => 1,
+        _ => 2,
+    }
 }

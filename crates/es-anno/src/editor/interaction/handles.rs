@@ -28,6 +28,8 @@ const RESIZE_HANDLES: [Handle; 8] = [
     Handle::Left,
 ];
 
+const ARROW_HANDLES: [Handle; 3] = [Handle::ArrowStart, Handle::ArrowMiddle, Handle::ArrowEnd];
+
 const CORNERS: [PVec; 4] = [
     PVec::new(0.0, 0.0),
     PVec::new(1.0, 0.0),
@@ -248,6 +250,32 @@ impl Editor {
         (PVec::add(at, PVec::mul(outward, ROTATE_OFFSET)), center)
     }
 
+    /// Where a handle of the selection pulls, in page space.
+    pub fn handle_point(&self, handle: Handle) -> Option<PVec> {
+        let Some(shape) = self.lone_arrow() else {
+            let at = handle.position()?;
+            return Some(self.selection_bounds()?.page_point(at));
+        };
+        let [start, middle, end] = self.doc.arrow_info(shape.id)?.handles();
+        let at = match handle {
+            Handle::ArrowStart => start,
+            Handle::ArrowMiddle => middle,
+            Handle::ArrowEnd => end,
+            _ => return None,
+        };
+        Some(page_transform(shape).apply_to_point(at))
+    }
+
+    /// Starts dragging the selection by a handle that the caller drew, or as a whole without one.
+    pub fn grab(&mut self, handle: Option<Handle>, page: PVec) -> Changes {
+        let mut ch = Changes::default();
+        match handle {
+            Some(handle) => self.begin_handle(handle, page, &mut ch),
+            None => self.start_translate(page, &mut ch),
+        }
+        ch
+    }
+
     /// Tested in screen space so handles are as easy to grab at every zoom; resize before rotate.
     pub fn handle_at(&self, screen: Point) -> Option<Handle> {
         if self.tool != Tool::Select {
@@ -255,24 +283,15 @@ impl Editor {
         }
         let screen = PVec::new(screen.x, screen.y);
         let near = |p: PVec| PVec::dist(p, screen) <= HIT_RADIUS;
-        if let Some(shape) = self.lone_arrow() {
-            let info = self.doc.arrow_info(shape.id)?;
-            let t = page_transform(shape);
-            let [start, middle, end] = info.handles();
-            return [
-                (Handle::ArrowStart, start),
-                (Handle::ArrowMiddle, middle),
-                (Handle::ArrowEnd, end),
-            ]
-            .into_iter()
-            .find(|(_, p)| near(self.screen_of(t.apply_to_point(*p))))
-            .map(|(h, _)| h);
+        let is_near = |h: &Handle| {
+            self.handle_point(*h)
+                .is_some_and(|p| near(self.screen_of(p)))
+        };
+        if self.lone_arrow().is_some() {
+            return ARROW_HANDLES.into_iter().find(is_near);
         }
         let bounds = self.selection_bounds()?;
-        let resize = RESIZE_HANDLES.into_iter().find(|h| {
-            h.position()
-                .is_some_and(|n| near(self.screen_of(bounds.page_point(n))))
-        });
+        let resize = RESIZE_HANDLES.into_iter().find(is_near);
         resize.or_else(|| {
             (0..4u8).map(|corner| Handle::Rotate { corner }).find(|h| {
                 h.position()

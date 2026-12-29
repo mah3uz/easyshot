@@ -37,7 +37,8 @@ fn box_size(shape: &AnnoShape) -> Option<(f64, f64)> {
     }
 }
 
-fn snap_angle(anchor: PVec, point: PVec) -> PVec {
+/// `point` turned around `anchor` to the nearest 15 degrees, as far away as it was.
+pub fn snap_angle(anchor: PVec, point: PVec) -> PVec {
     let delta = PVec::sub(point, anchor);
     let len = delta.len();
     if len <= 0.0 {

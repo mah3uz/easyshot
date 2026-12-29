@@ -10,6 +10,7 @@ pub mod icons;
 pub mod keys;
 pub mod motion;
 pub mod strings;
+pub mod text_edit;
 pub mod theme;
 pub mod tokens;
 

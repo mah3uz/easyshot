@@ -5,6 +5,8 @@ mod cursor;
 mod handles;
 mod select;
 
+pub use create::snap_angle;
+
 use super::{Editor, SelectionBounds};
 use crate::{Changes, CursorKind, PointerButton, PointerInfo};
 use es_geom::freehand::LiveStroke;

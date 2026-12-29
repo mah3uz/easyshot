@@ -1,6 +1,7 @@
 use super::EditorCanvas;
 use crate::cursor;
 use es_anno::{CursorKind, PointerButton, PointerInfo};
+use es_ui::text_edit::place_caret;
 use gpui::{
     App, Context, CursorStyle, DispatchPhase, Entity, Hitbox, Modifiers, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Window,
@@ -69,7 +70,7 @@ impl EditorCanvas {
         let pointer = self.pointer_info(e.position, e.modifiers, e.click_count, button, cx);
         self.doc
             .update(cx, |d, cx| d.apply(cx, |ed| ed.pointer_down(pointer)));
-        self.place_caret(e.position, e.modifiers.shift, cx);
+        place_caret(self, e.position, e.modifiers.shift, cx);
         cx.notify();
     }
 

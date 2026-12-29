@@ -89,6 +89,12 @@ impl TextMeasure for BundledText {
     }
 }
 
+impl<T: TextMeasure> TextMeasure for Arc<T> {
+    fn measure(&self, props: &TextProps) -> Size {
+        (**self).measure(props)
+    }
+}
+
 impl GlyphOutliner for BundledText {
     fn outline(&self, props: &TextProps) -> GlyphOutline {
         let mut engine = self.engine();

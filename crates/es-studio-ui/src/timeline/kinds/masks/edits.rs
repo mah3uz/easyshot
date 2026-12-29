@@ -52,7 +52,7 @@ impl Timeline {
         let document = session.document();
         let player = self.playback.read(cx).in_the_player();
         let seen = document.zip(player).and_then(|(document, (_, records))| {
-            part_seen(document.clone(), &records, session.dir(), frame)
+            part_seen(document, &records, session.dir(), frame)
         });
         seen.or_else(|| document?.crop).unwrap_or(UnitRect::FULL)
     }

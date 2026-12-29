@@ -1,19 +1,10 @@
-use es_anno::Viewport;
-use es_anno::document::page_transform;
 use es_geom::{Affine, Point, Rect};
-use es_model::AnnoShape;
 use es_text::TextLayout;
 use gpui::{Bounds, Pixels, point, px, size};
 use std::ops::Range;
 
-/// The shape's local text frame to window pixels, rotation and mirroring included.
-pub fn to_window(shape: &AnnoShape, vp: &Viewport, origin: gpui::Point<Pixels>) -> Affine {
-    let m = page_transform(shape);
-    Affine::translate((
-        f64::from(origin.x) + vp.origin.x,
-        f64::from(origin.y) + vp.origin.y,
-    )) * Affine::scale(vp.scale)
-        * Affine::new([m.a, m.b, m.c, m.d, m.e, m.f])
+pub(super) fn scale(to_window: Affine) -> f64 {
+    to_window.determinant().abs().sqrt().max(1e-9)
 }
 
 /// An empty text has no lines, so its caret sits where the alignment anchors the first one.
@@ -26,7 +17,7 @@ fn empty_caret(layout: &TextLayout, width: f64) -> Rect {
     Rect::new(x, 0.0, x + width, layout.size.height)
 }
 
-pub fn caret(layout: &TextLayout, index: usize, width: f64) -> Rect {
+pub(super) fn caret(layout: &TextLayout, index: usize, width: f64) -> Rect {
     if layout.lines.is_empty() {
         return empty_caret(layout, width);
     }
@@ -52,7 +43,7 @@ fn x_in_line(layout: &TextLayout, line: usize, index: usize) -> f64 {
 }
 
 /// One rect per line the range covers, in the local frame.
-pub fn spans(layout: &TextLayout, range: &Range<usize>) -> Vec<Rect> {
+pub(super) fn spans(layout: &TextLayout, range: &Range<usize>) -> Vec<Rect> {
     if range.is_empty() {
         return Vec::new();
     }
@@ -77,7 +68,7 @@ pub fn spans(layout: &TextLayout, range: &Range<usize>) -> Vec<Rect> {
         .collect()
 }
 
-pub fn line_of(layout: &TextLayout, index: usize) -> Option<usize> {
+pub(super) fn line_of(layout: &TextLayout, index: usize) -> Option<usize> {
     if layout.lines.is_empty() {
         return None;
     }
@@ -85,7 +76,7 @@ pub fn line_of(layout: &TextLayout, index: usize) -> Option<usize> {
 }
 
 /// The window box around a local rect after the shape's rotation.
-pub fn window_bounds(r: Rect, ts: Affine) -> Bounds<Pixels> {
+pub(super) fn window_bounds(r: Rect, ts: Affine) -> Bounds<Pixels> {
     let corners = [
         Point::new(r.x0, r.y0),
         Point::new(r.x1, r.y0),

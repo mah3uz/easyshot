@@ -1,4 +1,6 @@
-use es_geom::{Point, Size};
+use crate::document::page_transform;
+use es_geom::{Affine, Point, Size};
+use es_model::AnnoShape;
 use es_model::style::{page_stroke_width, slider_stroke_width};
 
 /// `origin` is where page (0, 0) sits on screen; `scale` is screen units per page unit.
@@ -36,6 +38,14 @@ impl Viewport {
     pub fn screen_to_page(&self, p: Point) -> Point {
         let s = self.scale();
         Point::new((p.x - self.origin.x) / s, (p.y - self.origin.y) / s)
+    }
+
+    /// From the shape's own units to the screen, its rotation and mirroring included.
+    pub fn shape_to_screen(&self, shape: &AnnoShape) -> Affine {
+        let m = page_transform(shape);
+        Affine::translate((self.origin.x, self.origin.y))
+            * Affine::scale(self.scale())
+            * Affine::new([m.a, m.b, m.c, m.d, m.e, m.f])
     }
 
     /// Keeps hit margins and handles a constant screen size at every zoom.

@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
 mod agent;
+mod canvas_drawings;
+mod canvas_drawings_looks;
 mod canvas_images;
 mod canvas_images_looks;
 mod canvas_pin;

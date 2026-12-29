@@ -74,10 +74,18 @@ shown; `pin` holds the drag, the run of keys and Escape. While the place of a zo
 the arrow keys, `Playback` gives the player a copy of the document without zooms and with Fit, which shows
 all of each clip.
 
-A thing on the picture is a `Placed` in `placed`: its rectangle in parts of the frame or of the video,
-whether its shape is kept, what must stay inside, its least size, its name and the edit for a new rectangle.
-A new kind is one more list in `placed::placed`, and counted in `has_any`; the frame, the handles, snapping, picking with a click and
-the keys are the same for all. Masks and images are there. A handle that would be outside the pane is at its edge. A drag edits the document as it goes, as one step.
+A thing on the picture is a `Placed` in `placed`: where it is painted in parts of the frame or of the video,
+its name, whether a point hits it, and the edit for a drag of it. A new kind is one more list in
+`placed::placed`, and counted in `has_any`; the frame, the handles, snapping, picking with a click and the
+keys are the same for all. A drag edits the document as it goes, as one step. Masks and
+images are rectangles. A handle that would be outside the pane is at its edge. A shape
+or a text is a `Drawing` in `drawing`: every drag, nudge and hit test of it is made by an es-anno `Editor`
+that holds only that shape, so it does what it does in the image editor. An arrow has handles at its ends
+and its bend and no frame. A title card covers all else while it is shown, and only its words are edited.
+
+`typing` is the text that is edited on the picture. The caret, the selection, the keys and the input method
+are es-ui's `text_edit`, the same as in the image editor. The document changes with each key, all in one
+step; undo and redo inside the text are `Typing`'s own. A text left empty is put back.
 
 `Sources` is the files the video is made of. Videos, images and sounds that are chosen or dropped are read off
 the UI thread into a copy of the document, and all that can be used come into the real one as one undo

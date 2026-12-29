@@ -48,7 +48,7 @@ pub fn select_mask(studio: &mut Studio, index: usize) {
     studio.session(|s, cx| s.select([Item::Mask(id)], cx));
 }
 
-fn white() -> Recording {
+pub fn white() -> Recording {
     let video = "color=white:s=640x360:r=30:d=8";
     Recording::made_of("demo.easyshot", &["-f", "lavfi", "-i", video, "-g", "30"])
 }
@@ -65,7 +65,7 @@ fn masked(aspect: VideoAspect) -> (Recording, Studio) {
     (recording, studio)
 }
 
-fn zoom_in(studio: &mut Studio) {
+pub fn zoom_in(studio: &mut Studio) {
     studio.apply([zoom_over(30..200)]);
     let id = studio.session(|s, _| s.document().unwrap().zoom.cues[0].id);
     let set = ZoomSet {
@@ -120,6 +120,10 @@ pub fn middle(studio: &mut Studio) -> Point<Pixels> {
 
 /// The part of the picture that the highlight leaves bright.
 fn bright(studio: &mut Studio) -> Bounds<Pixels> {
+    painted(studio, |[_, green, _]| green > 200)
+}
+
+pub fn painted(studio: &mut Studio, is_part: impl Fn([u8; 3]) -> bool) -> Bounds<Pixels> {
     studio.app.settle();
     let (picture, place) = studio.update(|this, _, cx| {
         let canvas = this.canvas().read(cx);
@@ -130,12 +134,15 @@ fn bright(studio: &mut Studio) -> Bounds<Pixels> {
         (size.width.0 as usize, size.height.0 as usize)
     };
     let bytes = picture.as_bytes(0).unwrap();
-    let is_bright = |x: usize, y: usize| bytes[(y * width + x) * 4 + 1] > 200;
+    let is_in = |x: usize, y: usize| {
+        let at = (y * width + x) * 4;
+        is_part([bytes[at], bytes[at + 1], bytes[at + 2]])
+    };
     let xs: Vec<usize> = (0..width)
-        .filter(|x| (0..height).any(|y| is_bright(*x, y)))
+        .filter(|x| (0..height).any(|y| is_in(*x, y)))
         .collect();
     let ys: Vec<usize> = (0..height)
-        .filter(|y| (0..width).any(|x| is_bright(x, *y)))
+        .filter(|y| (0..width).any(|x| is_in(x, *y)))
         .collect();
     let at = |x: usize, y: usize| {
         let (across, down) = (x as f32 / width as f32, y as f32 / height as f32);

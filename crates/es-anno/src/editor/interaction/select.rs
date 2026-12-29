@@ -77,7 +77,7 @@ impl Editor {
             .is_some_and(|b| point_in_polygon(p, &b.page_corners()))
     }
 
-    fn start_translate(&mut self, origin: PVec, ch: &mut Changes) {
+    pub(super) fn start_translate(&mut self, origin: PVec, ch: &mut Changes) {
         self.begin_fresh_gesture(ch);
         let initial: Vec<(AnnoShapeId, PVec)> = self
             .selected_in_order()

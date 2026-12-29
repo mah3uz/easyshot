@@ -30,6 +30,7 @@ use es_geom::Point;
 use es_model::{AnnoShapeId, BackgroundSettings};
 use es_render::beautify::wallpaper_cache::WallpaperCache;
 use es_ui::cursors::Cursors;
+use es_ui::text_edit::{TextEdit, key_down};
 use gpui::{
     App, Bounds, Context, CursorStyle, Entity, FocusHandle, InteractiveElement, IntoElement,
     KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, ParentElement, PinchEvent, Pixels,
@@ -104,7 +105,7 @@ pub struct EditorCanvas {
     highlighters: Rc<RefCell<Highlighters>>,
     redactions: Rc<RefCell<Redactions>>,
     live: LiveCache,
-    text_edit: Option<text_edit::TextEdit>,
+    text_edit: Option<(AnnoShapeId, TextEdit)>,
     text_shadows: text_shadow::TextShadows,
     cursors: Cursors,
     cursor: CursorStyle,
@@ -290,7 +291,7 @@ impl EditorCanvas {
             return;
         }
         if self.is_editing_text(cx) {
-            if self.text_key_down(e, cx) {
+            if key_down(self, e, cx) {
                 cx.stop_propagation();
             }
             return;
