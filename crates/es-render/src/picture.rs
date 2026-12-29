@@ -1,9 +1,11 @@
+mod svg;
+
 use crate::beautify::wallpaper::shrink;
 use image::codecs::{jpeg::JpegDecoder, png::PngDecoder, webp::WebPDecoder};
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, Limits, RgbaImage};
 use std::fs::File;
-use std::io::{BufRead, BufReader, ErrorKind};
+use std::io::{BufRead, BufReader, ErrorKind, Seek};
 use std::path::Path;
 use tiny_skia::{ColorU8, IntSize, Pixmap};
 
@@ -17,13 +19,11 @@ pub enum PictureProblem {
     File(ErrorKind),
     #[error("it is not a file")]
     NotAFile,
-    #[error("it is an SVG drawing; use a PNG, JPEG or WebP picture")]
-    Svg,
-    #[error("it is a GIF; use a PNG, JPEG or WebP picture")]
+    #[error("it is a GIF; use a PNG, JPEG, WebP or SVG picture")]
     Gif,
     #[error("it is a moving picture; use a still one")]
     Moving,
-    #[error("it is not a PNG, JPEG or WebP picture")]
+    #[error("it is not a PNG, JPEG, WebP or SVG picture")]
     OtherKind,
     #[error("it would take too much memory to open")]
     TooLarge,
@@ -33,9 +33,14 @@ pub enum PictureProblem {
 
 type Result<T> = std::result::Result<T, PictureProblem>;
 
-pub struct PictureFile {
-    decoder: Box<dyn ImageDecoder>,
-    turn: Orientation,
+pub struct PictureFile(Kind);
+
+enum Kind {
+    Pixels {
+        decoder: Box<dyn ImageDecoder>,
+        turn: Orientation,
+    },
+    Drawing(Box<svg::Drawing>),
 }
 
 impl PictureFile {
@@ -49,47 +54,32 @@ impl PictureFile {
         let length = file.metadata().map_err(failed)?.len();
         let mut file = BufReader::new(file);
         let start = file.fill_buf().map_err(failed)?;
-        let format = image::guess_format(start).ok();
-        let is_svg = format.is_none() && is_svg(start);
+        let Ok(format) = image::guess_format(start) else {
+            if !svg::is_svg(start) {
+                return Err(PictureProblem::OtherKind);
+            }
+            return svg::Drawing::read(file)
+                .map(|drawing| PictureFile(Kind::Drawing(Box::new(drawing))));
+        };
+        let mut decoder = decoder(file, format)?;
         if length > MAX_MEMORY {
             return Err(PictureProblem::TooLarge);
         }
-        let mut limits = Limits::no_limits();
-        limits.max_alloc = Some(MAX_MEMORY);
-        let mut decoder: Box<dyn ImageDecoder> = match format {
-            Some(ImageFormat::Png) => {
-                let png = PngDecoder::with_limits(file, limits).map_err(problem)?;
-                still(png.is_apng().map_err(problem)?)?;
-                Box::new(png)
-            }
-            Some(ImageFormat::WebP) => {
-                let webp = WebPDecoder::new(file).map_err(problem)?;
-                still(webp.has_animation())?;
-                Box::new(webp)
-            }
-            Some(ImageFormat::Jpeg) => Box::new(JpegDecoder::new(file).map_err(problem)?),
-            Some(ImageFormat::Gif) => return Err(PictureProblem::Gif),
-            _ if is_svg => return Err(PictureProblem::Svg),
-            _ => return Err(PictureProblem::OtherKind),
-        };
-        let (width, height) = decoder.dimensions();
-        let pixels = u64::from(width) * u64::from(height);
-        if pixels == 0 {
-            return Err(PictureProblem::Damaged);
-        }
-        if pixels.saturating_mul(4).max(decoder.total_bytes()) > MAX_MEMORY {
-            return Err(PictureProblem::TooLarge);
-        }
         let turn = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-        Ok(PictureFile { decoder, turn })
+        Ok(PictureFile(Kind::Pixels { decoder, turn }))
     }
 
+    /// The size it is shown in at first. A drawing is read with more pixels than this.
     pub fn size(&self) -> (u32, u32) {
-        let (width, height) = self.decoder.dimensions();
+        let (decoder, turn) = match &self.0 {
+            Kind::Pixels { decoder, turn } => (decoder, turn),
+            Kind::Drawing(drawing) => return drawing.size(),
+        };
+        let (width, height) = decoder.dimensions();
         let factor = factor(width, height).unwrap_or(1.0);
         let side = |length: u32| ((f64::from(length) * factor).round() as u32).max(1);
         let is_on_its_side = matches!(
-            self.turn,
+            turn,
             Orientation::Rotate90
                 | Orientation::Rotate270
                 | Orientation::Rotate90FlipH
@@ -103,7 +93,11 @@ impl PictureFile {
     }
 
     pub fn read(self) -> Result<Pixmap> {
-        let image = DynamicImage::from_decoder(self.decoder).map_err(problem)?;
+        let (decoder, turn) = match self.0 {
+            Kind::Pixels { decoder, turn } => (decoder, turn),
+            Kind::Drawing(drawing) => return drawing.draw(),
+        };
+        let image = DynamicImage::from_decoder(decoder).map_err(problem)?;
         let mut pixels = pixmap(image.into_rgba8())?;
         for pixel in pixels.pixels_mut() {
             let [r, g, b, a] = [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()];
@@ -112,15 +106,47 @@ impl PictureFile {
         if let Some(factor) = factor(pixels.width(), pixels.height()) {
             pixels = shrink(&pixels, factor).ok_or(PictureProblem::Damaged)?;
         }
-        if self.turn == Orientation::NoTransforms {
+        if turn == Orientation::NoTransforms {
             return Ok(pixels);
         }
         let (width, height) = (pixels.width(), pixels.height());
         let image = RgbaImage::from_raw(width, height, pixels.take());
         let mut image = DynamicImage::from(image.ok_or(PictureProblem::Damaged)?);
-        image.apply_orientation(self.turn);
+        image.apply_orientation(turn);
         pixmap(image.into_rgba8())
     }
+}
+
+fn decoder<'a>(
+    file: impl BufRead + Seek + 'a,
+    format: ImageFormat,
+) -> Result<Box<dyn ImageDecoder + 'a>> {
+    let mut limits = Limits::no_limits();
+    limits.max_alloc = Some(MAX_MEMORY);
+    let decoder: Box<dyn ImageDecoder> = match format {
+        ImageFormat::Png => {
+            let png = PngDecoder::with_limits(file, limits).map_err(problem)?;
+            still(png.is_apng().map_err(problem)?)?;
+            Box::new(png)
+        }
+        ImageFormat::WebP => {
+            let webp = WebPDecoder::new(file).map_err(problem)?;
+            still(webp.has_animation())?;
+            Box::new(webp)
+        }
+        ImageFormat::Jpeg => Box::new(JpegDecoder::new(file).map_err(problem)?),
+        ImageFormat::Gif => return Err(PictureProblem::Gif),
+        _ => return Err(PictureProblem::OtherKind),
+    };
+    let (width, height) = decoder.dimensions();
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels == 0 {
+        return Err(PictureProblem::Damaged);
+    }
+    if pixels.saturating_mul(4).max(decoder.total_bytes()) > MAX_MEMORY {
+        return Err(PictureProblem::TooLarge);
+    }
+    Ok(decoder)
 }
 
 fn pixmap(image: RgbaImage) -> Result<Pixmap> {
@@ -150,10 +176,4 @@ fn problem(error: ImageError) -> PictureProblem {
         }
         _ => PictureProblem::Damaged,
     }
-}
-
-fn is_svg(start: &[u8]) -> bool {
-    let text = String::from_utf8_lossy(start);
-    let text = text.trim_start_matches('\u{feff}').trim_start();
-    text.starts_with('<') && text.contains("<svg")
 }

@@ -85,7 +85,7 @@ fn not_an_image(name: String, why: PictureProblem) -> SharedString {
     match why {
         PictureProblem::File(ErrorKind::NotFound) => fl!("studio-file-missing", name = name),
         PictureProblem::NotAFile => fl!("studio-not-a-file", name = name),
-        PictureProblem::Svg | PictureProblem::Gif | PictureProblem::OtherKind => {
+        PictureProblem::Gif | PictureProblem::OtherKind => {
             fl!("studio-not-an-image", name = name)
         }
         PictureProblem::Moving => fl!("studio-image-moves", name = name),

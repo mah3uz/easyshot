@@ -13,6 +13,7 @@ mod highlighter;
 mod image_ops;
 mod paint;
 mod picture;
+mod picture_svg;
 mod text_box;
 mod text_shadow;
 mod wallpaper;

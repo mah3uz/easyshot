@@ -74,7 +74,7 @@ const SOUND_FILES: [&str; 11] = [
     "aac", "aif", "aiff", "flac", "m4a", "mp3", "oga", "ogg", "opus", "wav", "wma",
 ];
 
-const IMAGE_FILES: [&str; 4] = ["jpeg", "jpg", "png", "webp"];
+const IMAGE_FILES: [&str; 5] = ["jpeg", "jpg", "png", "svg", "webp"];
 
 /// By their names only: what they are is known once they are read.
 fn all_end_in(files: &[PathBuf], kinds: &[&[&str]]) -> bool {

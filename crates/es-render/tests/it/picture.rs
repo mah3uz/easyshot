@@ -33,10 +33,10 @@ fn encoded(mut encoder: impl ImageEncoder, image: &RgbImage, exif: Option<Vec<u8
         .unwrap();
 }
 
-struct Folder(TempDir);
+pub struct Folder(TempDir);
 
 impl Folder {
-    fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
+    pub fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
         let path = self.0.path().join(name);
         std::fs::write(&path, bytes).unwrap();
         path
@@ -53,11 +53,11 @@ impl Folder {
     }
 }
 
-fn folder() -> Folder {
+pub fn folder() -> Folder {
     Folder(tempfile::tempdir().unwrap())
 }
 
-fn refused(path: &Path) -> PictureProblem {
+pub fn refused(path: &Path) -> PictureProblem {
     let read = PictureFile::open(path).and_then(PictureFile::read);
     read.err().unwrap()
 }
@@ -138,10 +138,8 @@ fn a_picture_that_needs_too_much_memory_is_refused_before_it_is_decoded() {
 #[test]
 fn what_is_not_a_still_picture_says_why() {
     let folder = folder();
-    let svg = "<?xml version=\"1.0\"?>\n<!-- a logo -->\n<svg xmlns=\"x\"/>";
     for (bytes, why) in [
-        (svg.as_bytes(), PictureProblem::Svg),
-        (b"GIF89a\x01\0\x01\0\0\0\0", PictureProblem::Gif),
+        (b"GIF89a\x01\0\x01\0\0\0\0".as_slice(), PictureProblem::Gif),
         (b"<html></html>", PictureProblem::OtherKind),
         (b"", PictureProblem::OtherKind),
         (b"\x89PNG\r\n\x1a\nrubbish", PictureProblem::Damaged),

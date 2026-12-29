@@ -291,7 +291,7 @@ More in the manual: [Recording](MANUAL.md#recording).
 - Gives the microphone, system sound and each added video's sound their own tracks, with volume and fades.
 - Adds your own sounds and music, which can repeat and get quieter under speech.
 - Reduces noise, puts the same sound on both sides and evens out loudness.
-- Adds images, text, shapes, arrows, highlighter, freehand, numbered steps and title cards.
+- Adds images (PNG, JPEG, WebP or SVG), text, shapes, arrows, highlighter, freehand, numbered steps and title cards.
 - Blurs, pixelates or highlights a fixed place on the video for as long as you set.
 - Crops the whole video.
 - Puts the video on a colour, gradient or wallpaper, with padding, corners, shadow, shape and a watermark.

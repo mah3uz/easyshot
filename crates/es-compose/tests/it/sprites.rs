@@ -260,18 +260,23 @@ fn a_watermark_keeps_its_shape_at_its_corner() {
         return;
     };
     let folder = tempfile::tempdir().expect("a folder");
-    let mut plan = plan(SIZE, Vec::new());
-    plan.watermark = Some(WatermarkLayer {
-        image: logo(folder.path(), Color::WHITE, (200, 100)),
-        anchor: anchored(310.0, 190.0, Alignment::BottomTrailing),
-        width: 80.0,
-        opacity: 0.5,
-    });
-    let frame = draw(&mut c, &plan, &[], FrameFormat::Bgra);
-    for (x, y) in (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y))) {
-        let inside = (230..310).contains(&x) && (150..190).contains(&y);
-        let expected = if inside { [128; 3] } else { [0; 3] };
-        assert!(off(rgb(&frame, x, y), expected) <= 1, "{x},{y}");
+    let drawing = folder.path().join("logo.svg");
+    let white = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10'><path d='M0 0h20v10H0z' fill='#fff'/></svg>";
+    std::fs::write(&drawing, white).expect("written");
+    for image in [logo(folder.path(), Color::WHITE, (200, 100)), drawing] {
+        let mut plan = plan(SIZE, Vec::new());
+        plan.watermark = Some(WatermarkLayer {
+            image: image.clone(),
+            anchor: anchored(310.0, 190.0, Alignment::BottomTrailing),
+            width: 80.0,
+            opacity: 0.5,
+        });
+        let frame = draw(&mut c, &plan, &[], FrameFormat::Bgra);
+        for (x, y) in (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y))) {
+            let inside = (230..310).contains(&x) && (150..190).contains(&y);
+            let expected = if inside { [128; 3] } else { [0; 3] };
+            assert!(off(rgb(&frame, x, y), expected) <= 1, "{image:?} {x},{y}");
+        }
     }
 }
 

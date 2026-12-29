@@ -98,7 +98,7 @@ fn chosen_images_come_in_one_after_the_other_as_one_step_and_the_first_is_seen()
     needs_gpu!("chosen_images_come_in_one_after_the_other_as_one_step_and_the_first_is_seen");
     let recording = long(8);
     let drawing = beside(&recording, "drawing.svg");
-    fs::write(&drawing, "<svg xmlns='http://www.w3.org/2000/svg'/>").unwrap();
+    fs::write(&drawing, "<svg xmlns='http://www.w3.org/2000/svg' width='60' height='20'><rect width='60' height='20' fill='lime'/></svg>").unwrap();
     let broken = beside(&recording, "broken.png");
     let whole = fs::read(image(&recording, "logo.png", "160x90")).unwrap();
     fs::write(&broken, &whole[..whole.len() / 2]).unwrap();
@@ -118,19 +118,19 @@ fn chosen_images_come_in_one_after_the_other_as_one_step_and_the_first_is_seen()
     });
     studio.pick("Image…");
     studio.until_added();
-    assert_eq!(places(&mut studio), [30..120, 120..210]);
+    assert_eq!(places(&mut studio), [30..120, 120..210, 210..300]);
     let added = images(&mut studio);
-    assert_eq!((added[1].width, added[1].height), (100, 400));
+    assert_eq!((added[1].width, added[1].height), (60, 20));
+    assert_eq!((added[2].width, added[2].height), (100, 400));
     let items: Vec<Item> = added.iter().map(|i| Item::Image(i.id)).collect();
     assert_eq!(selected(&mut studio), items);
-    assert_eq!(undo_label(&mut studio).as_deref(), Some("Add 2 Images"));
+    assert_eq!(undo_label(&mut studio).as_deref(), Some("Add 3 Images"));
     assert_eq!(undo_steps(&mut studio), 1);
     assert_eq!(frame(&mut studio), 36, "it has faded in");
     let refused = refusals(&mut studio);
     let expected = [
-        "drawing.svg can't be used. Choose a PNG, JPEG or WebP image.",
         "broken.png is damaged.",
-        "bell.wav can't be used. Choose a PNG, JPEG or WebP image.",
+        "bell.wav can't be used. Choose a PNG, JPEG, WebP or SVG image.",
     ];
     assert_eq!(refused, expected);
     studio.key("ctrl-z");

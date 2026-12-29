@@ -5,7 +5,7 @@ use es_render::picture::PictureFile;
 use es_studio::set_image_file;
 use std::path::{Path, PathBuf};
 
-/// The size is the one the image is drawn from: turned as its file says, and never over 8192 a side.
+/// The size is the one the image first shows in: turned as its file says, and never over 8192 a side.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageFound {
     pub path: PathBuf,
@@ -19,15 +19,18 @@ pub fn check_image(project: &Path, file: &Path) -> Result<ImageFound> {
         return Err(Error::Folder(file.to_path_buf()));
     }
     let path = link(&absolute(file)?, Some(project))?;
-    let read = PictureFile::open(file).and_then(PictureFile::read);
-    let picture = read.map_err(|why| Error::Image {
+    let read = PictureFile::open(file).and_then(|picture| {
+        let size = picture.size();
+        picture.read().map(|_| size)
+    });
+    let (width, height) = read.map_err(|why| Error::Image {
         path: file.to_path_buf(),
         why,
     })?;
     Ok(ImageFound {
         path,
-        width: picture.width(),
-        height: picture.height(),
+        width,
+        height,
     })
 }
 

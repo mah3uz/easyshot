@@ -117,10 +117,10 @@ enum Read {
 
 /// By what is in it, also when it is a picture that cannot be used.
 fn is_an_image(file: &Path) -> bool {
-    use PictureProblem::{Damaged, Moving, Svg};
+    use PictureProblem::{Damaged, Moving, TooLarge};
     match PictureFile::open(file) {
         Ok(_) => true,
-        Err(why) => matches!(why, Damaged | Moving | Svg),
+        Err(why) => matches!(why, Damaged | Moving | TooLarge),
     }
 }
 

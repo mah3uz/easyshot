@@ -820,7 +820,7 @@ Same sound on both sides, and Even out loudness with its target in LUFS.
 
 ### Images
 
-Add, then Image…, takes PNG, JPEG or WebP pictures; you can also drop them onto the picture or
+Add, then Image…, takes PNG, JPEG, WebP or SVG pictures; you can also drop them onto the picture or
 the timeline. Drag an image on the picture to move it and by its handles to resize it; arrow keys
 nudge it, further with Shift. Its tab has Position, In the frame (Fit or Fill), size, opacity,
 corners and fades, and its menu has Bring Forward and Send Back.
@@ -852,7 +852,8 @@ goes back to the whole video. Zooms and effects stay where they are on the video
 
 The Background tab puts the video on a Color, Gradient or Wallpaper, or has No Background. It sets
 Padding, Corners, Shadow, the Shape (Auto, 16:9, 9:16, 1:1, 4:5 or 4:3), whether the Video in the
-shape is Fit, Fill or Follow Pointer, and a Watermark image with its corner, size and opacity.
+shape is Fit, Fill or Follow Pointer, and a Watermark image (PNG,
+JPEG, WebP or SVG) with its corner, size and opacity.
 
 The Cursor tab has Show cursor, Size, Smoothing, Motion blur, Hide when still, click effects and
 Keys. Because easyshot does not record the pointer's movements, the Studio has no cursor of its
