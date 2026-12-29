@@ -2,7 +2,10 @@ use std::rc::Rc;
 
 use es_anno::crop::AspectPreset;
 use es_ui::{
-    components::{ButtonKind, EditorButton},
+    components::{
+        ButtonKind, EditorButton,
+        choice_menu::{choice_menu, menu_trigger},
+    },
     icons::IconName,
     theme::tokens,
 };
@@ -10,10 +13,7 @@ use gpui::{App, Context, Div, ParentElement, Styled, Window, div, px};
 
 use super::{Control, ToolOptions, section};
 use crate::strings::fl;
-use crate::toolbar::{
-    menus::{choice_menu, menu_trigger},
-    track,
-};
+use crate::toolbar::track;
 
 pub fn aspect_title(aspect: AspectPreset) -> String {
     match aspect {

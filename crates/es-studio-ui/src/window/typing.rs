@@ -5,6 +5,7 @@ use super::shot::Shot;
 use crate::Item;
 use crate::keys::{Command, Run};
 use crate::strings::fl;
+use crate::timeline::TypingWanted;
 use es_geom::{Affine, Point, Rect};
 use es_text::TextLayout;
 use es_ui::a11y::{Accessible, Role};
@@ -60,6 +61,29 @@ impl Pin {
         restart_blink(self, cx);
         cx.notify();
         true
+    }
+
+    pub(super) fn type_soon(&mut self, wanted: &TypingWanted, cx: &mut Context<Self>) {
+        self.typing_soon = Some((wanted.item, wanted.selects_all));
+        cx.notify();
+    }
+
+    pub(super) fn type_if_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((item, selects_all)) = self.typing_soon else {
+            return;
+        };
+        let placed = self.selected_placed(cx).filter(|p| p.item == item);
+        if placed.and_then(|p| self.shot(p.on, cx)).is_none() {
+            return;
+        }
+        self.typing_soon = None;
+        cx.defer_in(window, move |this, window, cx| {
+            window.focus(&this.focus, cx);
+            if this.start_typing(cx) && selects_all {
+                let words = this.edited_text(cx).unwrap_or_default().len();
+                select_range(this, 0..words, cx);
+            }
+        });
     }
 
     fn show_words(&mut self, text: &str, cx: &mut Context<Self>) {

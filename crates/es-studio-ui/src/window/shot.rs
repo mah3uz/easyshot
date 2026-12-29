@@ -9,6 +9,10 @@ use std::sync::Arc;
 
 pub(crate) const SHORT_SIDE: u32 = 1080;
 
+pub(crate) fn text_scale(page: Size) -> f64 {
+    page.width.min(page.height) / f64::from(SHORT_SIDE)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum On {
     Frame,

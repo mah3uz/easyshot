@@ -3,10 +3,9 @@ use crate::Item;
 use crate::inspector::Inspector;
 use crate::inspector::rows::{beside, choice_row, column};
 use crate::strings::fl;
-use crate::timeline::kinds::images::Images;
+use crate::timeline::kinds::PieceKind;
 use crate::timeline::kinds::images::menu::orders;
 use crate::timeline::kinds::images::place::{LEAST_WIDTH, alignment, sized, whole_of};
-use crate::timeline::kinds::{Parts, PieceKind};
 use es_model::Alignment;
 use es_model::studio::{EditDocument, ImagePiece, ImagePlace};
 use es_studio::ops::{ImageSet, Op};
@@ -121,7 +120,7 @@ impl Inspector {
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let images = chosen(&self.picked.images, doc);
+        let images = chosen(&self.picked.placed, doc);
         let count = images.len();
         let alone = match images[..] {
             [image] => Some(image),
@@ -136,12 +135,7 @@ impl Inspector {
                 .into_any_element()
         };
         let replace = item.map(|item| self.replace_button(item, cx));
-        let remove = self
-            .remove_button(Images.removal_label(count), cx)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.timeline
-                    .update(cx, |t, cx| t.delete_selected_of(PieceKind::Images, cx));
-            }));
+        let remove = self.remove_kind(PieceKind::Images, count, cx);
         let mut rows = vec![
             header(fl!("studio-image-selected", images = count), file, t),
             sliders(&[PickedKnob::ImageSize]),

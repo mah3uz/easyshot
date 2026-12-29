@@ -1,16 +1,15 @@
 use super::{EFFECTS, icon, is_same, name};
 use crate::timeline::Timeline;
 use crate::timeline::menu::Choices;
-use es_model::studio::MaskEffect;
+use es_model::studio::{Mask, MaskEffect};
 use es_ui::components::{Menu, MenuEntry};
 use es_ui::icons::IconName;
 use gpui::Context;
 
 pub fn choices(timeline: &Timeline, cx: &mut Context<Timeline>) -> Choices {
     let can_edit = timeline.can_edit(cx);
-    let chosen = timeline.selected_masks(cx);
-    let chosen = chosen.iter().filter_map(|item| timeline.mask(*item));
-    let chosen: Vec<MaskEffect> = chosen.map(|mask| mask.what.effect).collect();
+    let chosen = timeline.chosen_levelled::<Mask>(cx).into_iter();
+    let chosen: Vec<MaskEffect> = chosen.map(|mask| mask.effect).collect();
     let effects = EFFECTS.map(|effect| {
         MenuEntry::new(name(effect))
             .icon(icon(effect))

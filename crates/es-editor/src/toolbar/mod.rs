@@ -1,4 +1,3 @@
-pub(crate) mod menus;
 pub mod tools;
 
 use std::{cell::RefCell, collections::HashMap, hash::Hash, rc::Rc};
@@ -20,7 +19,7 @@ use crate::session::{
     doc::{DocEvent, DocModel},
 };
 use crate::strings::fl;
-use menus::{Pick, choice_menu, menu_trigger};
+use es_ui::components::choice_menu::{Pick, choice_menu, menu_trigger};
 
 const GAP: Pixels = px(4.);
 const DIVIDER_HEIGHT: Pixels = px(24.);

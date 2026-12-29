@@ -5,6 +5,7 @@ pub mod capture_coordinator;
 pub mod deck;
 pub mod deck_save;
 pub mod dispatcher;
+pub mod drawing_style;
 pub mod errors;
 pub mod events;
 pub mod history;

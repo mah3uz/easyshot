@@ -18,6 +18,7 @@ mod scale;
 mod slide;
 mod tracks;
 
+pub use drawings::DrawnShape;
 pub(crate) use edit::Seen;
 pub use edit::Tool;
 pub use images::Image;
@@ -28,13 +29,16 @@ pub use masks::Masked;
 pub(crate) use media::later;
 pub use points::{Flag, Points};
 pub use sounds::Sound;
+pub use titles::Titled;
 pub use zooms::Zoomed;
 
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
 use crate::{Changes, Item, State, StudioEvent, StudioSession};
-use es_model::studio::{ClipId, MarkerId};
+use es_app::drawing_style::StyleStore;
+use es_model::studio::{Annotation, ClipId, MarkerId, Mask, TitleCard};
 use es_project::Lost;
+use es_store::Paths;
 use es_studio::TimeMap;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::theme::tokens;
@@ -46,7 +50,8 @@ use gpui::{
     Subscription, Task, Window, canvas, div, point, prelude::FluentBuilder, px,
 };
 use incoming::Arriving;
-use kinds::{PieceKind, clips, images, masks, sounds, zooms};
+use kinds::levelled::levelled;
+use kinds::{PieceKind, clips, drawings, images, masks, sounds, titles, zooms};
 use lanes::Lanes;
 use marks::Naming;
 use menu::OpenMenu;
@@ -65,7 +70,14 @@ pub struct SettingsWanted {
 
 impl EventEmitter<SettingsWanted> for Timeline {}
 
-const NAMES: Pixels = px(124.);
+pub struct TypingWanted {
+    pub item: Item,
+    pub selects_all: bool,
+}
+
+impl EventEmitter<TypingWanted> for Timeline {}
+
+const NAMES: Pixels = px(136.);
 const LINE: Pixels = px(40.);
 const WHEEL_ZOOM: f64 = 0.004;
 const KEY_ZOOM: f64 = 1.5;
@@ -76,6 +88,7 @@ pub struct Timeline {
     playback: Entity<Playback>,
     lanes: Entity<Lanes>,
     playhead: Entity<Playhead>,
+    drawing_style: Entity<StyleStore>,
     map: TimeMap,
     scale: Scale,
     frame: i64,
@@ -94,6 +107,8 @@ pub struct Timeline {
     nudged: Option<Nudged>,
     images: Vec<Image>,
     zooms: Vec<Zoomed>,
+    drawings: Vec<DrawnShape>,
+    titles: Vec<Titled>,
     masks: Vec<Masked>,
     sounds: Vec<Sound>,
     silenced: HashMap<ClipId, Vec<u32>>,
@@ -120,6 +135,7 @@ impl Timeline {
     pub(crate) fn new(
         session: Entity<StudioSession>,
         playback: Entity<Playback>,
+        paths: Paths,
         cx: &mut Context<Self>,
     ) -> Self {
         let subscriptions = [
@@ -139,6 +155,7 @@ impl Timeline {
             playback,
             lanes,
             playhead,
+            drawing_style: cx.new(|_| StyleStore::new(Some(paths))),
             map: TimeMap::new(&Default::default()),
             scale: Scale::default(),
             frame: 0,
@@ -157,6 +174,8 @@ impl Timeline {
             nudged: None,
             images: Vec::new(),
             zooms: Vec::new(),
+            drawings: Vec::new(),
+            titles: Vec::new(),
             masks: Vec::new(),
             sounds: Vec::new(),
             silenced: HashMap::new(),
@@ -240,6 +259,8 @@ impl Timeline {
             | Changes::AUDIO
             | Changes::IMAGES
             | Changes::MASKS
+            | Changes::ANNOTATIONS
+            | Changes::TITLE_CARDS
             | Changes::ZOOM;
         let Some(document) = self.session.read(cx).document().cloned() else {
             return;
@@ -248,7 +269,9 @@ impl Timeline {
             self.map = TimeMap::new(&document);
             self.images = images::images(&document);
             self.zooms = zooms::zooms(&document, &self.map);
-            self.masks = masks::masks(&document, &self.map);
+            self.drawings = levelled(&document, &self.map);
+            self.titles = levelled(&document, &self.map);
+            self.masks = levelled(&document, &self.map);
             self.sounds = sounds::sounds(&document, &self.map);
             for kind in PieceKind::ALL {
                 self.stops[kind as usize].pieces = kind.parts().pieces(self);
@@ -257,7 +280,12 @@ impl Timeline {
             let last = ends.chain(self.images.iter().map(|i| i.frames.end)).max();
             let frames = self.map.frames();
             self.scale.set_frames(frames.max(last.unwrap_or_default()));
-            self.all_rows = rows::rows_of(&document, &self.images, &self.masks, &self.sounds);
+            self.all_rows = rows::rows_of(
+                &document,
+                &self.images,
+                (&self.titles, &self.drawings, &self.masks),
+                &self.sounds,
+            );
             self.clips_top = rows::top_of(Kind::Clips, &self.all_rows);
             let document = document.clone();
             self.lanes.update(cx, |lanes, cx| lanes.show(document, cx));
@@ -320,7 +348,9 @@ impl Timeline {
             PieceKind::Clips => Some(Kind::Clips),
             PieceKind::Images => self.image(item).map(Image::row),
             PieceKind::Zooms => Some(Kind::Zooms),
-            PieceKind::Masks => self.mask_row(item),
+            PieceKind::Drawings => self.row_of_levelled::<Annotation>(item),
+            PieceKind::Titles => self.row_of_levelled::<TitleCard>(item),
+            PieceKind::Masks => self.row_of_levelled::<Mask>(item),
             PieceKind::Sounds => self.sound(item).map(|s| s.row),
         }
     }

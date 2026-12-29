@@ -5,7 +5,10 @@ use es_model::{Swatch, WatermarkSettings};
 use es_ui::components::Tip;
 use es_ui::{
     a11y::{Accessible, Role},
-    components::{InspectorSlider, SwatchPick, SwatchStrip, ValueFormat},
+    components::{
+        InspectorSlider, SwatchPick, SwatchStrip, ValueFormat,
+        drawing::{custom_title, swatch_title},
+    },
     icons::IconName,
     theme::tokens,
     tokens::Typeset,
@@ -65,7 +68,7 @@ fn presets() -> [(Rgba, String); 2] {
             WatermarkSettings::default().color,
             fl!("editor-swatch-mercury"),
         ),
-        (Swatch::white().to_rgba(), fl!("editor-swatch-white")),
+        (Swatch::white().to_rgba(), swatch_title(&Swatch::white())),
     ]
 }
 
@@ -300,7 +303,7 @@ impl Render for WatermarkBody {
         let selected = picked.map_or(SwatchPick::Custom(hsla(mark.color)), SwatchPick::Preset);
         let name = match picked {
             Some(i) => presets()[i].1.clone(),
-            None => fl!("editor-swatch-custom"),
+            None => custom_title(),
         };
         let this = cx.entity().downgrade();
         let strip = SwatchStrip::new(

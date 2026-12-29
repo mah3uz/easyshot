@@ -1,7 +1,9 @@
 mod clip;
+pub(super) mod drawing;
 mod image;
 mod mask;
 mod sound;
+mod styled;
 mod zoom;
 
 use super::audio::row_of_track;
@@ -9,9 +11,11 @@ use super::rows::{column, note, title};
 use super::{Inspector, Knob, Tab, What, follow};
 use crate::strings::fl;
 use crate::timeline::kinds::sounds::freed;
+use crate::timeline::kinds::titles::STRENGTH;
 use crate::timeline::kinds::{PieceKind, clips};
 use crate::timeline::{Incoming, Seen, SettingsWanted, Sound};
 use crate::{Changes, Item};
+use drawing::TextOptions;
 use es_model::studio::{
     ClipId, Ducking, EditDocument, ImagePiece, SoundTrack, Speed, Ticks, ZoomCue,
 };
@@ -25,6 +29,7 @@ use gpui::{
 };
 use std::ops::RangeInclusive;
 use std::path::Path;
+use styled::Patch;
 
 impl EventEmitter<Incoming> for Inspector {}
 
@@ -45,6 +50,8 @@ pub enum PickedKnob {
     BlurStrength,
     BlockSize,
     DimOutside,
+    DrawingOpacity,
+    TitleStrength,
 }
 
 struct Looks {
@@ -58,7 +65,7 @@ struct Looks {
 const LONGEST_FADE: f64 = 10.;
 
 impl PickedKnob {
-    const ALL: [PickedKnob; 15] = [
+    const ALL: [PickedKnob; 17] = [
         PickedKnob::ZoomAmount,
         PickedKnob::SoundVolume,
         PickedKnob::FadeIn,
@@ -74,6 +81,8 @@ impl PickedKnob {
         PickedKnob::BlurStrength,
         PickedKnob::BlockSize,
         PickedKnob::DimOutside,
+        PickedKnob::DrawingOpacity,
+        PickedKnob::TitleStrength,
     ];
 
     fn kind(self) -> PieceKind {
@@ -93,6 +102,8 @@ impl PickedKnob {
             PickedKnob::BlurStrength | PickedKnob::BlockSize | PickedKnob::DimOutside => {
                 PieceKind::Masks
             }
+            PickedKnob::DrawingOpacity => PieceKind::Drawings,
+            PickedKnob::TitleStrength => PieceKind::Titles,
         }
     }
 
@@ -168,6 +179,17 @@ impl PickedKnob {
                 range: Knob::MarkOpacity.range(),
                 format: ValueFormat::percent(),
             },
+            PickedKnob::DrawingOpacity => Looks {
+                step: fl!("studio-step-drawing-opacity"),
+                ..PickedKnob::ImageOpacity.looks()
+            },
+            PickedKnob::TitleStrength => Looks {
+                label: fl!("studio-title-strength"),
+                step: fl!("studio-step-title-strength"),
+                default: STRENGTH,
+                range: 0.0..=1.,
+                format: ValueFormat::percent(),
+            },
             PickedKnob::ImageCorners => Looks {
                 label: Knob::Corners.label(),
                 step: fl!("studio-step-image-corners"),
@@ -216,6 +238,8 @@ fn tab_with(kind: PieceKind) -> Tab {
         PieceKind::Clips => Tab::Clip,
         PieceKind::Images => Tab::Image,
         PieceKind::Zooms => Tab::Zoom,
+        PieceKind::Drawings => Tab::Drawing,
+        PieceKind::Titles => Tab::Title,
         PieceKind::Masks => Tab::Mask,
         PieceKind::Sounds => Tab::Audio,
     }
@@ -262,8 +286,8 @@ pub(super) struct Picked {
     sounds: Vec<Sound>,
     before: Vec<Sound>,
     clips: Vec<ClipId>,
-    images: Vec<Item>,
-    masks: Vec<Item>,
+    placed: Vec<Item>,
+    text: TextOptions,
     seen: Option<Seen>,
     sliders: [Entity<InspectorSlider>; PickedKnob::ALL.len()],
     _subscriptions: Vec<Subscription>,
@@ -291,8 +315,8 @@ impl Picked {
             sounds: Vec::new(),
             before: Vec::new(),
             clips: Vec::new(),
-            images: Vec::new(),
-            masks: Vec::new(),
+            placed: Vec::new(),
+            text: TextOptions::new(window, cx),
             seen: None,
             sliders,
             _subscriptions: subscriptions,
@@ -310,12 +334,16 @@ impl Picked {
                 clips.map(|clip| times(clip.speed_percent)).collect()
             }
             PieceKind::Images => {
-                let images = image::chosen(&self.images, doc).into_iter();
+                let images = image::chosen(&self.placed, doc).into_iter();
                 images.map(|image| image::read(knob, image, doc)).collect()
             }
             PieceKind::Masks => {
-                let masks = mask::chosen(&self.masks, doc);
+                let masks = mask::chosen(&self.placed, doc);
                 masks.filter_map(|m| mask::read(knob, m.effect)).collect()
+            }
+            kind @ (PieceKind::Drawings | PieceKind::Titles) => {
+                let styled = styled::chosen(kind, &self.placed, doc);
+                styled.iter().filter_map(|s| s.read(knob)).collect()
             }
             PieceKind::Sounds => {
                 let sounds = self.sounds.iter();
@@ -329,7 +357,11 @@ impl Picked {
             PickedKnob::ZoomAmount => doc.zoom.enabled,
             _ if matches!(
                 knob.kind(),
-                PieceKind::Clips | PieceKind::Images | PieceKind::Masks
+                PieceKind::Clips
+                    | PieceKind::Images
+                    | PieceKind::Masks
+                    | PieceKind::Drawings
+                    | PieceKind::Titles
             ) =>
             {
                 true
@@ -348,7 +380,7 @@ impl Picked {
                 self.items.iter().filter_map(set).collect()
             }
             PieceKind::Images => {
-                let images = image::chosen(&self.images, doc).into_iter();
+                let images = image::chosen(&self.placed, doc).into_iter();
                 images.map(|i| image::set(knob, i, doc, value)).collect()
             }
             PieceKind::Sounds => {
@@ -356,8 +388,16 @@ impl Picked {
                 sounds.flat_map(|s| sound::set(knob, s, value)).collect()
             }
             PieceKind::Masks => {
-                let masks = mask::chosen(&self.masks, doc);
+                let masks = mask::chosen(&self.placed, doc);
                 masks.filter_map(|m| mask::set(knob, m, value)).collect()
+            }
+            kind @ (PieceKind::Drawings | PieceKind::Titles) => {
+                let patch = match knob {
+                    PickedKnob::TitleStrength => Patch::Strength(value),
+                    _ => Patch::Opacity(value),
+                };
+                let styled = styled::chosen(kind, &self.placed, doc);
+                styled.iter().filter_map(|s| s.patched(&patch)).collect()
             }
             PieceKind::Clips => Vec::new(),
         }
@@ -441,10 +481,15 @@ impl Inspector {
     pub(super) fn selection_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (items, clips) = (self.selected_items(cx), self.selected_clips(cx));
         let timeline = self.timeline.read(cx);
-        let (images, masks) = (timeline.selected_images(cx), timeline.selected_masks(cx));
+        let placed = [
+            PieceKind::Images,
+            PieceKind::Masks,
+            PieceKind::Drawings,
+            PieceKind::Titles,
+        ];
+        let placed = placed.map(|kind| timeline.selected(kind, cx)).concat();
         let has_same_items = items == self.picked.items;
-        let before = (&self.picked.clips, &self.picked.images, &self.picked.masks);
-        if has_same_items && (&clips, &images, &masks) == before {
+        if has_same_items && (&clips, &placed) == (&self.picked.clips, &self.picked.placed) {
             return;
         }
         // Another piece's change would otherwise take the place of this one's.
@@ -452,8 +497,7 @@ impl Inspector {
         if !self.is_there(self.tab, cx) {
             self.show(self.tab_before, cx);
         }
-        (self.picked.clips, self.picked.images) = (clips, images);
-        self.picked.masks = masks;
+        (self.picked.clips, self.picked.placed) = (clips, placed);
         if !has_same_items {
             self.picked.items = items;
             self.show_picked(cx);
@@ -508,6 +552,14 @@ impl Inspector {
             .icon(IconName::Trash)
             .label(name)
             .disabled(!self.can_edit(cx))
+    }
+
+    fn remove_kind(&self, kind: PieceKind, count: usize, cx: &Context<Self>) -> EditorButton {
+        let button = self.remove_button(kind.parts().removal_label(count), cx);
+        button.on_click(cx.listener(move |this, _, _, cx| {
+            this.timeline
+                .update(cx, |t, cx| t.delete_selected_of(kind, cx));
+        }))
     }
 
     fn picked_remove(

@@ -18,7 +18,7 @@ pub use canvas::{Canvas, CanvasEvent};
 pub use close::Answer;
 pub use panes::Place;
 pub use pin::Pin;
-pub(crate) use shot::{SHORT_SIDE, part_at, part_seen};
+pub(crate) use shot::{SHORT_SIDE, part_at, part_seen, text_scale};
 pub use states::Fix;
 pub use toolbar::Toolbar;
 pub use transport::{Transport, clock};
@@ -30,7 +30,7 @@ use crate::keys::{CONTEXT, Command, Run};
 use crate::playback::{Playback, PlaybackEvent};
 use crate::sources::Sources;
 use crate::strings::fl;
-use crate::timeline::{SettingsWanted, Timeline};
+use crate::timeline::{SettingsWanted, Timeline, TypingWanted};
 use crate::{StudioEvent, StudioSession};
 use close::Asking;
 use es_engine::player::Output;
@@ -101,7 +101,10 @@ impl StudioWindow {
             Pin::new(session, playback, canvas.clone(), window, cx)
         });
         let this = cx.weak_entity();
-        let timeline = cx.new(|cx| Timeline::new(session.clone(), playback.clone(), cx));
+        let timeline = cx.new(|cx| {
+            let (session, playback) = (session.clone(), playback.clone());
+            Timeline::new(session, playback, paths.clone(), cx)
+        });
         let inspector = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());
             Inspector::new(
@@ -165,6 +168,10 @@ impl StudioWindow {
                         .update(cx, |i, cx| i.show_settings(wanted, cx));
                 },
             ),
+            cx.subscribe(&timeline, |this, _, wanted: &TypingWanted, cx| {
+                this.playback.update(cx, |p, cx| p.pause(cx));
+                this.pin.update(cx, |pin, cx| pin.type_soon(wanted, cx));
+            }),
             cx.on_focus_lost(window, |this, window, cx| {
                 // The panel and its share popover have the focus a frame before they are drawn.
                 let export = this.export.read(cx);

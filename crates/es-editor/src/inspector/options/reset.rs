@@ -3,7 +3,7 @@ use es_model::StylePreset;
 use es_ui::components::EditorButton;
 use gpui::{Context, Div};
 
-use super::{Control, ToolOptions, swatches::Facets};
+use super::{Control, ToolOptions, facets::Facets};
 use crate::strings::fl;
 use crate::toolbar::track;
 

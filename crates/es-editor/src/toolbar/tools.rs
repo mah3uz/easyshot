@@ -1,26 +1,8 @@
 use es_model::Tool;
 use es_protocol::{Trigger, entry_by_id};
-use es_ui::icons::IconName;
+pub use es_ui::components::drawing::tool_icon as icon;
 
 use crate::strings::fl;
-
-pub fn icon(tool: Tool) -> IconName {
-    match tool {
-        Tool::Select => IconName::Pointer,
-        Tool::Rectangle => IconName::RectangleHorizontal,
-        Tool::FilledRectangle => IconName::Square,
-        Tool::Ellipse => IconName::Circle,
-        Tool::Line => IconName::Slash,
-        Tool::Arrow => IconName::ArrowUpRight,
-        Tool::Freehand => IconName::PencilLine,
-        Tool::NumberedCircle => IconName::Counter,
-        Tool::Text => IconName::Type,
-        Tool::Highlight => IconName::Highlight,
-        Tool::Highlighter => IconName::Highlighter,
-        Tool::Pixelate => IconName::Pixelate,
-        Tool::Blur => IconName::Droplet,
-    }
-}
 
 pub fn title(tool: Tool) -> String {
     match tool {

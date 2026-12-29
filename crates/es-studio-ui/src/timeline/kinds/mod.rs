@@ -1,10 +1,13 @@
 mod bars;
 pub mod clips;
+pub mod drawings;
 pub mod images;
+pub mod levelled;
 pub mod masks;
 pub mod sounds;
 mod spanned;
 mod stretch;
+pub mod titles;
 pub mod zooms;
 
 use super::Timeline;
@@ -15,7 +18,7 @@ use super::piece::bar::{Grip, Held};
 use super::piece::look::Lane;
 use super::rows::{self, Kind, Row};
 use crate::Item;
-use es_model::studio::EditDocument;
+use es_model::studio::{Annotation, EditDocument, Mask, TitleCard};
 use es_studio::ops::Op;
 use es_ui::components::MenuEntry;
 use gpui::{App, Context, Modifiers, Pixels, Point};
@@ -26,15 +29,19 @@ use std::ops::Range;
 pub enum PieceKind {
     Clips,
     Images,
+    Drawings,
+    Titles,
     Zooms,
     Masks,
     Sounds,
 }
 
 impl PieceKind {
-    pub const ALL: [PieceKind; 5] = [
+    pub const ALL: [PieceKind; 7] = [
         Self::Clips,
         Self::Images,
+        Self::Drawings,
+        Self::Titles,
         Self::Zooms,
         Self::Masks,
         Self::Sounds,
@@ -45,6 +52,8 @@ impl PieceKind {
             Item::Clip(_) => Some(Self::Clips),
             Item::Image(_) => Some(Self::Images),
             Item::Zoom(_) => Some(Self::Zooms),
+            Item::Annotation(_) => Some(Self::Drawings),
+            Item::TitleCard(_) => Some(Self::Titles),
             Item::Mask(_) => Some(Self::Masks),
             Item::TiedSound(..) | Item::FreeSound(_) => Some(Self::Sounds),
             _ => None,
@@ -55,6 +64,8 @@ impl PieceKind {
         match row.kind {
             rows::Kind::Images(_) => Self::Images,
             rows::Kind::Zooms => Self::Zooms,
+            rows::Kind::Drawings(_) => Self::Drawings,
+            rows::Kind::Titles(_) => Self::Titles,
             rows::Kind::Masks(_) => Self::Masks,
             rows::Kind::Clips => Self::Clips,
             rows::Kind::Sound(_) | rows::Kind::More(..) | rows::Kind::Files(_) => Self::Sounds,
@@ -66,7 +77,9 @@ impl PieceKind {
             Self::Clips => &clips::Clips,
             Self::Images => &images::Images,
             Self::Zooms => &zooms::Zooms,
-            Self::Masks => &masks::Masks,
+            Self::Drawings => &levelled::Levels::<Annotation>::PARTS,
+            Self::Titles => &levelled::Levels::<TitleCard>::PARTS,
+            Self::Masks => &levelled::Levels::<Mask>::PARTS,
             Self::Sounds => &sounds::Sounds,
         }
     }

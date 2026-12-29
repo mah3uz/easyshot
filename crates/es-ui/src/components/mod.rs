@@ -37,9 +37,11 @@ pub use swatch_strip::{SwatchPick, SwatchStrip};
 pub use tile::{Tile, TileGrid};
 
 pub mod alignment_pad;
+pub mod choice_menu;
 pub mod coming_soon;
 pub mod dialog;
 pub mod disclosure;
+pub mod drawing;
 pub mod focus_pad;
 pub mod gallery_panels;
 pub mod menu;

@@ -241,18 +241,20 @@ impl Timeline {
         op: Op,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<Item> {
         if !self.change_all(label, vec![op], cx) {
-            return;
+            return None;
         }
         let document = self.session.read(cx).document();
-        if let Some(item) = document.and_then(|doc| kind.parts().newest(doc)) {
+        let item = document.and_then(|doc| kind.parts().newest(doc));
+        if let Some(item) = item {
             self.focus_piece(item, window, cx);
             self.session.update(cx, |s, cx| s.select([item], cx));
             self.bring_later(item, cx);
             self.enter(item, 0, cx);
         }
         self.redraw(cx);
+        item
     }
 
     pub(crate) fn duplicate(&mut self, at: At, cx: &mut Context<Self>) {

@@ -1,62 +1,36 @@
 use es_anno::{CurrentStyle, StylePatch};
 use es_model::{Swatch, TextBorder};
 use es_ui::{
-    a11y::{Accessible, Role},
     components::{
         StrokeDots,
+        drawing::none_pill,
         rows::{beside, column},
     },
     theme::tokens,
-    tokens::Typeset,
 };
-use gpui::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
-};
+use gpui::{Context, Div, ParentElement, Styled};
 
-use super::{Control, LABEL_GAP, ToolOptions, swatches::swatch_strip};
+use super::{Control, LABEL_GAP, ToolOptions};
 use crate::strings::fl;
 use crate::toolbar::track;
 
 const BORDER_WIDTHS: [f32; 3] = [2., 3., 5.];
 
-fn none_pill(
+fn none(
     id: &'static str,
     control: Control,
-    on: bool,
+    is_on: bool,
     patch: StylePatch,
     page: &ToolOptions,
     cx: &mut Context<ToolOptions>,
 ) -> Div {
-    let t = tokens(cx).clone();
-    let weak = cx.entity().downgrade();
-    let hover = t.hover_fill;
-    let pill = div()
-        .id(id)
-        .px(px(10.))
-        .h(px(20.))
-        .flex()
-        .items_center()
-        .rounded(t.metrics.slider_radius)
-        .bg(if on {
-            t.selected_segment
-        } else {
-            t.segment_track
-        })
-        .text_color(if on { t.text } else { t.text_secondary })
-        .typeset(t.type_scale.label)
-        .accessible(Role::Button, fl!("editor-text-box-none"))
-        .toggled(on)
-        .hover(move |s| s.bg(hover))
-        .on_click(move |_, _, cx| {
-            let _ = weak.update(cx, |o, cx| o.apply_style(patch.clone(), None, cx));
-        })
-        .child(fl!("editor-text-box-none"));
+    let pick = page.picks(move |()| patch.clone(), cx);
+    let pill = none_pill(id, is_on, Some(pick), tokens(cx));
     track(&page.drawn, control, pill)
 }
 
 pub(super) fn fill(page: &ToolOptions, style: &CurrentStyle, cx: &mut Context<ToolOptions>) -> Div {
-    let weak = cx.entity().downgrade();
-    let none = none_pill(
+    let none = none(
         "text-fill-none",
         Control::TextFillNone,
         style.text_fill.is_none(),
@@ -66,14 +40,12 @@ pub(super) fn fill(page: &ToolOptions, style: &CurrentStyle, cx: &mut Context<To
     );
     column(LABEL_GAP)
         .child(beside(fl!("editor-text-background"), none, tokens(cx)))
-        .child(swatch_strip(
-            "text-fill",
-            fl!("editor-text-background"),
+        .child(page.swatch_strip(
+            ("text-fill", fl!("editor-text-background")),
             Control::TextFill,
             style.text_fill.as_ref(),
-            weak,
-            &page.drawn,
             |swatch| StylePatch::TextFill(Some(swatch)),
+            cx,
         ))
 }
 
@@ -83,7 +55,7 @@ pub(super) fn border(
     cx: &mut Context<ToolOptions>,
 ) -> Div {
     let weak = cx.entity().downgrade();
-    let none = none_pill(
+    let none = none(
         "text-border-none",
         Control::TextBorderNone,
         style.text_border.is_none(),
@@ -93,20 +65,17 @@ pub(super) fn border(
     );
     let width = style.text_border.as_ref().map(|b| b.width);
     let keep = width.unwrap_or(TextBorder::default().width);
-    let pick = weak.clone();
-    let strip = swatch_strip(
-        "text-border",
-        fl!("editor-text-border"),
+    let strip = page.swatch_strip(
+        ("text-border", fl!("editor-text-border")),
         Control::TextBorder,
         style.text_border.as_ref().map(|b| &b.swatch),
-        weak.clone(),
-        &page.drawn,
         move |swatch: Swatch| {
             StylePatch::TextBorder(Some(TextBorder {
                 swatch,
                 width: keep,
             }))
         },
+        cx,
     );
     let swatch = style.text_border.as_ref().map(|b| b.swatch.clone());
     let widths = swatch.map(|swatch| {
@@ -119,7 +88,7 @@ pub(super) fn border(
                     width: f64::from(w),
                 };
                 let patch = StylePatch::TextBorder(Some(border));
-                let _ = pick.update(cx, |o, cx| o.apply_style(patch, None, cx));
+                let _ = weak.update(cx, |o, cx| o.apply_style(patch, None, cx));
             });
         track(&page.drawn, Control::TextBorderWidth, dots).w_full()
     });

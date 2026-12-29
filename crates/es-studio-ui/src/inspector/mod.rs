@@ -26,6 +26,7 @@ use crate::keys::CHOICE;
 use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
 use crate::timeline::Timeline;
+use crate::timeline::kinds::PieceKind;
 use crate::{Changes, EditError, State, StudioEvent, StudioSession};
 use audio::{Fader, Sound};
 use background::Fills;
@@ -45,6 +46,7 @@ use gpui::{
 };
 use looks::Looks;
 use picked::Picked;
+use picked::drawing::Painted;
 use review::Tidy;
 use std::array::from_fn;
 use std::ops::RangeInclusive;
@@ -58,6 +60,8 @@ const SHOWN: Changes = Changes::STYLE
     .union(Changes::AUDIO)
     .union(Changes::IMAGES)
     .union(Changes::MASKS)
+    .union(Changes::ANNOTATIONS)
+    .union(Changes::TITLE_CARDS)
     .union(Changes::SOURCES)
     .union(Changes::CAMERA)
     .union(Changes::CAPTIONS)
@@ -74,6 +78,7 @@ enum What {
     Ring,
     CaptionInk(CaptionInk),
     Silence(SilenceKnob),
+    Painted(Painted),
 }
 
 impl What {
@@ -84,7 +89,8 @@ impl What {
             | What::Fill
             | What::Ring
             | What::CaptionInk(_)
-            | What::Silence(_) => None,
+            | What::Silence(_)
+            | What::Painted(_) => None,
             What::Knob(knob) => Some((knob.step(), knob.op(value))),
             What::Volume(sound) => Some(sound.volume(value)),
             What::Offset(sound) => sound.offset(value),
@@ -275,8 +281,14 @@ impl Inspector {
             return Some(why.message());
         }
         match self.tab {
-            Tab::Background | Tab::Audio | Tab::Captions => None,
-            Tab::Clip | Tab::Image | Tab::Mask => None,
+            Tab::Background
+            | Tab::Audio
+            | Tab::Captions
+            | Tab::Clip
+            | Tab::Image
+            | Tab::Mask
+            | Tab::Drawing
+            | Tab::Title => None,
             Tab::Cursor if session.cursor_in_video() => Some(fl!("studio-cursor-in-video").into()),
             Tab::Cursor if session.pointer() == PointerLevel::None => {
                 Some(fl!("studio-no-pointer").into())
@@ -488,6 +500,8 @@ impl Render for Inspector {
                 Tab::Clip => self.picked_clip_rows(&document, &t, cx),
                 Tab::Image => self.picked_image_rows(&document, &t, cx),
                 Tab::Mask => self.picked_mask_rows(&document, &t, cx),
+                Tab::Drawing => self.picked_drawing_rows(PieceKind::Drawings, &document, &t, cx),
+                Tab::Title => self.picked_drawing_rows(PieceKind::Titles, &document, &t, cx),
             };
             why.into_iter().chain(rows).collect()
         });

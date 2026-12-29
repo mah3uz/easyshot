@@ -1,20 +1,22 @@
-use es_anno::StylePatch;
 use es_model::FontFamily;
-use gpui::{AppContext, Context, Entity, SharedString, Window};
+use gpui::{
+    AppContext, Context, Entity, EventEmitter, IntoElement, Pixels, Render, SharedString, Styled,
+    Subscription, Window, px,
+};
 use gpui_component::{
     IndexPath,
-    select::{SearchableVec, SelectEvent, SelectItem, SelectState},
+    select::{SearchableVec, Select, SelectEvent, SelectItem, SelectState},
 };
 
-use super::ToolOptions;
-use crate::strings::fl;
+use crate::fl;
 
 const SEARCH_AFTER: usize = 12;
+const MENU_HEIGHT: Pixels = px(320.);
 
-pub(super) type FontList = SelectState<SearchableVec<FontChoice>>;
+type FontList = SelectState<SearchableVec<FontChoice>>;
 
 #[derive(Clone)]
-pub(super) struct FontChoice {
+struct FontChoice {
     family: FontFamily,
     title: SharedString,
 }
@@ -32,7 +34,7 @@ impl SelectItem for FontChoice {
 }
 
 /// The bundled families first, then the installed ones in the order given.
-pub(super) fn font_choices(installed: &[String]) -> Vec<FontFamily> {
+fn font_choices(installed: &[String]) -> Vec<FontFamily> {
     [FontFamily::Pro, FontFamily::Compact, FontFamily::Rounded]
         .into_iter()
         .chain(installed.iter().cloned().map(FontFamily::System))
@@ -49,60 +51,85 @@ fn choices_of(families: Vec<FontFamily>) -> Vec<FontChoice> {
         .collect()
 }
 
-pub(super) fn family_title(family: &FontFamily, installed: bool) -> String {
+fn family_title(family: &FontFamily, installed: bool) -> String {
     match family {
-        FontFamily::Pro => fl!("editor-font-pro"),
-        FontFamily::Compact => fl!("editor-font-compact"),
-        FontFamily::Rounded => fl!("editor-font-rounded"),
+        FontFamily::Pro => fl!("font-pro"),
+        FontFamily::Compact => fl!("font-compact"),
+        FontFamily::Rounded => fl!("font-rounded"),
         FontFamily::System(name) if installed => name.clone(),
-        FontFamily::System(name) => fl!("editor-font-missing", family = name.clone()),
+        FontFamily::System(name) => fl!("font-missing", family = name.clone()),
     }
 }
 
-pub(super) struct FontPicker {
+pub struct FontPicked(pub FontFamily);
+
+pub struct FontPicker {
     list: Entity<FontList>,
+    families: Vec<FontFamily>,
     shown: Option<FontFamily>,
+    is_disabled: bool,
+    _on_pick: Subscription,
 }
 
-impl ToolOptions {
-    /// Built on first draw, since the list needs a window; follows the current family after that.
-    pub(super) fn font_list(
+impl EventEmitter<FontPicked> for FontPicker {}
+
+impl FontPicker {
+    pub fn new(installed: &[String], window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let families = font_choices(installed);
+        let is_searchable = families.len() > SEARCH_AFTER;
+        let choices = SearchableVec::new(choices_of(families.clone()));
+        let list =
+            cx.new(|cx| SelectState::new(choices, None, window, cx).searchable(is_searchable));
+        let on_pick = cx.subscribe(&list, |_, _, event: &SelectEvent<_>, cx| {
+            if let SelectEvent::Confirm(Some(family)) = event {
+                cx.emit(FontPicked(FontFamily::clone(family)));
+            }
+        });
+        FontPicker {
+            list,
+            families,
+            shown: None,
+            is_disabled: false,
+            _on_pick: on_pick,
+        }
+    }
+
+    pub fn show(
         &mut self,
-        current: &FontFamily,
+        family: Option<&FontFamily>,
+        is_disabled: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Entity<FontList> {
-        if let Some(picker) = &mut self.fonts {
-            if picker.shown.as_ref() != Some(current) {
-                picker.shown = Some(current.clone());
-                picker
-                    .list
-                    .update(cx, |l, cx| l.set_selected_value(current, window, cx));
-            }
-            return picker.list.clone();
+    ) {
+        if (self.shown.as_ref(), self.is_disabled) == (family, is_disabled) {
+            return;
         }
-        let families = font_choices(&self.doc.read(cx).text().installed_families());
-        let selected = families
-            .iter()
-            .position(|f| f == current)
-            .map(|row| IndexPath::default().row(row));
-        let searchable = families.len() > SEARCH_AFTER;
-        let choices = choices_of(families);
-        let list = cx.new(|cx| {
-            SelectState::new(SearchableVec::new(choices), selected, window, cx)
-                .searchable(searchable)
-        });
-        let on_pick = cx.subscribe(&list, |this, _, event: &SelectEvent<_>, cx| {
-            if let SelectEvent::Confirm(Some(family)) = event {
-                this.apply_style(StylePatch::FontFamily(family.clone()), None, cx);
-            }
-        });
-        self._subscriptions.push(on_pick);
-        self.fonts = Some(FontPicker {
-            list: list.clone(),
-            shown: Some(current.clone()),
-        });
-        list
+        self.is_disabled = is_disabled;
+        if self.shown.as_ref() != family {
+            self.shown = family.cloned();
+            let row = self.families.iter().position(|f| Some(f) == family);
+            let row = row.map(|row| IndexPath::default().row(row));
+            self.list
+                .update(cx, |l, cx| l.set_selected_index(row, window, cx));
+        }
+        cx.notify();
+    }
+}
+
+impl Render for FontPicker {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let placeholder = match &self.shown {
+            Some(family) => family_title(family, self.families.contains(family)),
+            None => fl!("controls-slider-mixed"),
+        };
+        Select::new(&self.list)
+            .id("font-family")
+            .placeholder(placeholder)
+            .search_placeholder(fl!("font-search"))
+            .accessibility_label(fl!("font-family-a11y"))
+            .menu_max_h(MENU_HEIGHT)
+            .disabled(self.is_disabled)
+            .w_full()
     }
 }
 

@@ -45,6 +45,7 @@ pub struct Pin {
     planning: Option<Task<()>>,
     pub(super) held: Option<Held>,
     pub(super) typing: Option<Typing>,
+    pub(super) typing_soon: Option<(Item, bool)>,
     pub(super) over: Option<Item>,
     pub(super) was_on_handle: bool,
     pub(super) is_zoom_moved_by_keys: bool,
@@ -103,6 +104,7 @@ impl Pin {
             planning: None,
             held: None,
             typing: None,
+            typing_soon: None,
             over: None,
             was_on_handle: false,
             is_zoom_moved_by_keys: false,
@@ -196,6 +198,9 @@ impl Pin {
 
     fn let_go(&mut self, cx: &mut Context<Self>) {
         self.end_text(cx);
+        let selected = self.selected(cx);
+        self.typing_soon
+            .take_if(|(item, _)| Some(*item) != selected);
         self.held = None;
         self.is_zoom_moved_by_keys = false;
         self.show_whole_or_not(cx);
@@ -331,6 +336,7 @@ impl Pin {
 
 impl Render for Pin {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.type_if_shown(window, cx);
         let over = div().absolute().inset_0();
         let parts = match self.pinned(cx) {
             Some(pinned) => Vec::from_iter(self.zoom_place(&pinned, window, cx)),

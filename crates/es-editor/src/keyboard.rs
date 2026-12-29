@@ -4,6 +4,7 @@ use crate::window::{EditorWindow, Job};
 use es_anno::StylePatch;
 use es_model::Tool;
 use es_protocol::{CATALOGUE, Scope, Trigger};
+use es_ui::components::drawing::TEXT_SIZE_RANGE;
 pub use es_ui::keys::keystroke;
 use gpui::{Action, App, Context, KeyBinding, KeyBindingContextPredicate, KeyDownEvent, Window};
 use std::collections::BTreeMap;
@@ -12,7 +13,6 @@ use std::rc::Rc;
 pub const CONTEXT: &str = "EditorWindow";
 
 const TEXT_SIZE_STEP: f64 = 2.0;
-pub(crate) const TEXT_SIZE_RANGE: (f64, f64) = (4.0, 300.0);
 const STROKE_STEP: f64 = 1.0;
 const STROKE_RANGE: (f64, f64) = (1.0, 24.0);
 

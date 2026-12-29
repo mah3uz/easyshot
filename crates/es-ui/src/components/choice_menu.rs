@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use es_ui::components::{HasMenu, Menu, MenuEntry, Tip};
-use es_ui::{
+use super::{HasMenu, Menu, MenuEntry, Tip};
+use crate::{
     a11y::{Accessible, Role},
     icons::IconName,
     theme::tokens,

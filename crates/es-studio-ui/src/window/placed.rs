@@ -3,7 +3,7 @@ use super::shot::{On, Planned, Shot};
 use crate::Item;
 use crate::strings::fl;
 use crate::timeline::kinds::images::place::{LEAST_WIDTH, place_op, put_in, whole_of};
-use crate::timeline::kinds::masks;
+use crate::timeline::kinds::{drawings, masks};
 use es_anno::{BundledText, Handle, TextMeasure};
 use es_geom::{Rect, Size};
 use es_model::studio::{Annotation, EditDocument, ImagePiece, Mask, TitleCard, UnitRect};
@@ -97,10 +97,7 @@ pub(super) fn text_of(doc: &EditDocument, item: Item) -> Option<&str> {
     let props = match item {
         Item::Annotation(id) => {
             let annotation = doc.annotations.iter().find(|a| a.id == id)?;
-            match &annotation.shape.kind {
-                ShapeKind::Text(props) => props,
-                _ => return None,
-            }
+            drawings::text_in(&annotation.shape)?
         }
         Item::TitleCard(id) => &doc.title_cards.iter().find(|card| card.id == id)?.text,
         _ => return None,

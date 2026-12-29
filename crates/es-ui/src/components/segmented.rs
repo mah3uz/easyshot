@@ -97,7 +97,7 @@ impl Segmented {
         }
     }
 
-    pub(crate) fn label(&self) -> &SharedString {
+    pub fn label(&self) -> &SharedString {
         &self.label
     }
 

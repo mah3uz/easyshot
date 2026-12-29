@@ -1,6 +1,9 @@
+use super::drawings::DrawnShape;
 use super::images::{Image, images};
-use super::masks::{Masked, masks};
+use super::kinds::levelled::{levelled, levels};
+use super::masks::Masked;
 use super::sounds::{Sound, sounds};
+use super::titles::Titled;
 use crate::strings::fl;
 use es_model::AudioTrack;
 use es_model::studio::{EditDocument, SoundMedia, SoundTrack, SourceKind};
@@ -22,6 +25,8 @@ const IMAGES: f64 = 36.;
 pub enum Kind {
     /// Counted up from the video: an image lies over those in the rows below it.
     Images(usize),
+    Titles(usize),
+    Drawings(usize),
     Zooms,
     Masks(usize),
     Clips,
@@ -38,13 +43,22 @@ impl Kind {
     pub fn track(self) -> Option<usize> {
         match self {
             Kind::Sound(index) | Kind::More(index, _) => Some(index),
-            Kind::Images(_) | Kind::Zooms | Kind::Masks(_) | Kind::Clips | Kind::Files(_) => None,
+            Kind::Images(_)
+            | Kind::Titles(_)
+            | Kind::Drawings(_)
+            | Kind::Zooms
+            | Kind::Masks(_)
+            | Kind::Clips
+            | Kind::Files(_) => None,
         }
     }
 
     pub fn is_on_track(self, track: Kind) -> bool {
         match (self, track) {
-            (Kind::Images(_), Kind::Images(_)) | (Kind::Masks(_), Kind::Masks(_)) => true,
+            (Kind::Images(_), Kind::Images(_))
+            | (Kind::Titles(_), Kind::Titles(_))
+            | (Kind::Drawings(_), Kind::Drawings(_))
+            | (Kind::Masks(_), Kind::Masks(_)) => true,
             _ => match track.track() {
                 Some(index) => self.track() == Some(index),
                 None => self == track,
@@ -101,7 +115,16 @@ fn files_name(sounds: &[Sound], kind: Kind) -> String {
 
 pub fn rows(doc: &EditDocument) -> Vec<Row> {
     let map = TimeMap::new(doc);
-    rows_of(doc, &images(doc), &masks(doc, &map), &sounds(doc, &map))
+    rows_of(
+        doc,
+        &images(doc),
+        (
+            &levelled(doc, &map),
+            &levelled(doc, &map),
+            &levelled(doc, &map),
+        ),
+        &sounds(doc, &map),
+    )
 }
 
 pub fn free_row(rows: &mut Vec<Vec<Range<i64>>>, places: Vec<Range<i64>>) -> usize {
@@ -118,12 +141,28 @@ pub fn free_row(rows: &mut Vec<Vec<Range<i64>>>, places: Vec<Range<i64>>) -> usi
 pub fn rows_of(
     doc: &EditDocument,
     images: &[Image],
-    masks: &[Masked],
+    (titles, drawings, masks): (&[Titled], &[DrawnShape], &[Masked]),
     sounds: &[Sound],
 ) -> Vec<Row> {
     let mut kinds: Vec<Kind> = sounds.iter().map(|s| s.row).collect();
     kinds.dedup();
     let mut rows = Vec::new();
+    let bars = |rows: &mut Vec<Row>, count, kind: fn(usize) -> Kind, name: String, icon| {
+        for level in 0..count {
+            rows.push(Row {
+                kind: kind(level),
+                name: name.clone(),
+                icon,
+                is_more: level > 0,
+                is_off: false,
+                top: next(rows),
+                height: BARS,
+            });
+        }
+    };
+    let titles = levels(titles);
+    let name = fl!("studio-lane-titles");
+    bars(&mut rows, titles, Kind::Titles, name, IconName::Heading);
     let highest = images.iter().map(|image| image.level).max();
     for level in highest.into_iter().flat_map(|highest| (0..=highest).rev()) {
         rows.push(Row {
@@ -136,6 +175,9 @@ pub fn rows_of(
             height: IMAGES,
         });
     }
+    let drawings = levels(drawings);
+    let name = fl!("studio-lane-drawings");
+    bars(&mut rows, drawings, Kind::Drawings, name, IconName::Type);
     if !doc.zoom.cues.is_empty() {
         rows.push(Row {
             kind: Kind::Zooms,
@@ -147,18 +189,9 @@ pub fn rows_of(
             height: BARS,
         });
     }
-    let levels = masks.iter().map(|mask| mask.level + 1).max();
-    for level in 0..levels.unwrap_or_default() {
-        rows.push(Row {
-            kind: Kind::Masks(level),
-            name: fl!("studio-lane-masks"),
-            icon: IconName::Droplet,
-            is_more: level > 0,
-            is_off: false,
-            top: next(&rows),
-            height: BARS,
-        });
-    }
+    let masks = levels(masks);
+    let name = fl!("studio-lane-masks");
+    bars(&mut rows, masks, Kind::Masks, name, IconName::Droplet);
     rows.push(Row {
         kind: Kind::Clips,
         name: fl!("studio-lane-video"),

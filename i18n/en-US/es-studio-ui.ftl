@@ -107,6 +107,8 @@ studio-lane-video = Video
 studio-lane-zoom = Zoom
 studio-lane-images = Images
 studio-lane-masks = Effects
+studio-lane-drawings = Text & Drawings
+studio-lane-titles = Titles
 studio-lane-mic = Microphone
 studio-lane-system = System audio
 studio-lane-sound = Sound
@@ -241,13 +243,21 @@ studio-step-image-remove = { $images ->
 }
 
 ## Blur, pixelate and highlight on the timeline
-studio-mask-a11y = { $name }, from { $start } to { $end }
-studio-mask-outside = There is no clip here to blur or highlight.
-studio-mask-split-outside = The selected effect isn't shown here.
-studio-mask-split-too-short = Too close to the end of the effect. An effect is shown for at least { $seconds } seconds.
-studio-step-mask-add = Add { $name }
+studio-placed-a11y = { $name }, from { $start } to { $end }
+studio-placed-outside = There is no clip here.
+studio-placed-split-outside = What is selected isn't shown here.
+studio-placed-split-too-short = Too close to where it starts or ends. Each part is shown for at least { $seconds } seconds.
+studio-step-placed-add = Add { $name }
+studio-step-drawing-remove = { $drawings ->
+    [one] Remove from Picture
+   *[other] Remove { $drawings } from Picture
+}
+studio-step-title-remove = { $titles ->
+    [one] Remove Title Card
+   *[other] Remove { $titles } Title Cards
+}
 studio-step-mask-effect = Change Effect
-studio-step-mask-split = Split Effect
+studio-step-placed-split = Split { $name }
 studio-step-mask-remove = { $masks ->
     [one] Remove Effect
    *[other] Remove { $masks } Effects
@@ -255,13 +265,15 @@ studio-step-mask-remove = { $masks ->
 
 ## Adding videos, images, sounds, music, zooms, blur and highlights
 studio-add = Add
-studio-add-help = Add a video, an image, a sound, music, a zoom, a blur or a highlight
+studio-add-help = Add a video, an image, a sound, music, text, a shape, a title, a zoom, a blur or a highlight
 studio-add-video = Video
 studio-add-image = Image…
 studio-add-sound = Sound…
 studio-add-music = Music…
 studio-add-zoom = Zoom
 studio-add-mask = Blur or Highlight
+studio-add-shape = Shape
+studio-add-title = Title
 studio-add-at-end = At the End…
 studio-add-at-playhead = At the Playhead…
 studio-choose-videos = Choose Videos to Add
@@ -362,6 +374,12 @@ studio-menu-add-music = Add Music…
 studio-menu-add-zoom-here = Add Zoom Here
 studio-menu-add-mask = Add Blur or Highlight
 studio-menu-add-mask-here = Add Blur or Highlight Here
+studio-menu-add-text = Add Text
+studio-menu-add-text-here = Add Text Here
+studio-menu-add-shape = Add Shape
+studio-menu-add-shape-here = Add Shape Here
+studio-menu-add-title = Add Title
+studio-menu-add-title-here = Add Title Here
 studio-menu-select-all = Select All
 studio-menu-select-track = Select All on This Track
 
@@ -476,6 +494,8 @@ studio-tab-captions = Captions
 studio-tab-clip = Clip
 studio-tab-image = Image
 studio-tab-mask = Effect
+studio-tab-drawing = Drawing
+studio-tab-title = Title
 studio-look-padding = Padding
 studio-look-corners = Corners
 studio-look-shadow = Shadow
@@ -612,12 +632,15 @@ studio-placed-text-keys = The arrow keys move it, with Shift further, and Enter 
 studio-words-keys = Enter edits the words
 studio-step-words = Edit { $name }
 studio-title-card = Title Card
+studio-title-words = Title
+studio-edit-text = Edit Text
 studio-drawing-rectangle = Rectangle
 studio-drawing-ellipse = Ellipse
 studio-drawing-line = Line
 studio-drawing-arrow = Arrow
 studio-drawing-highlighter = Highlighter
 studio-drawing-step = Numbered Step
+studio-drawing-step-number = Step { $number }
 studio-drawing-text = Text
 studio-drawing-freehand = Drawing
 studio-zoom-ease = Move in and out
@@ -661,6 +684,23 @@ studio-mask-selected = { $masks ->
    *[other] { $masks } Selected Effects
 }
 studio-mask-effect = Effect
+studio-drawing-selected = Selected { $name }
+studio-drawings-selected = { $drawings } Selected Drawings
+studio-title-selected = { $titles ->
+    [one] Selected Title Card
+   *[other] { $titles } Selected Title Cards
+}
+studio-drawing-color = Color
+studio-drawing-fill = Fill
+studio-drawing-outline = Outline
+studio-drawing-filled = Filled
+studio-drawing-width = Line width
+studio-drawing-start = Start
+studio-drawing-end = End
+studio-drawing-font = Font
+studio-drawing-text-style = Size and style
+studio-drawing-background = Background
+studio-title-strength = Background strength
 studio-mask-amount = Strength
 studio-mask-block = Block size
 studio-mask-dim = Dim outside
@@ -788,6 +828,11 @@ studio-step-placed-move = Move { $name }
 studio-step-placed-size = Resize { $name }
 studio-step-placed-length = Change { $name } Length
 studio-step-placed-duplicate = Duplicate { $name }
+studio-step-drawing-color = Change Color
+studio-step-drawing-style = Change Drawing Style
+studio-step-drawing-opacity = Change Opacity
+studio-step-title-style = Change Title Style
+studio-step-title-strength = Change Background Strength
 studio-step-mask-amount = Change Blur Strength
 studio-step-mask-block = Change Block Size
 studio-step-mask-dim = Change Dimming

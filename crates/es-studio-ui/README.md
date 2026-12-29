@@ -28,18 +28,24 @@ splitting, duplicating, the settings and removing are added for every kind; a ki
 rows, what can be added to its tracks and the edits of a copy. `tracks` holds the names beside the lanes,
 which take the focus and have a menu each, as do the ruler and the empty parts of the lanes.
 
-Images lie above everything else. Those seen at the same time have a row each, and a row lies on top of
+Images lie above all but title cards. Those seen at the same time have a row each, and a row lies on top of
 the rows under it, so Bring Forward moves an image up. Choosing one takes the playhead to where it has
 faded in. `media` makes the small pictures of them off the UI thread. `place` holds the sums of where an
 image is in the frame, for the frame on the picture and for the panel alike; a filled image that is moved or
 sized goes on with all of it, also what was cut away.
 
-Zooms and effects (blur, pixelate and highlight, which are masks in the document) lie in the time of
-the video that they are on, so they follow its cuts and speed. Both are a `Spanned`, which holds how they
-are moved and resized, and both are drawn by `bars`. `stretch` says where a part of a source plays, how much
+Zooms, effects (blur, pixelate and highlight, which are masks in the document), drawings and title cards lie
+in the time of the video that they are on, so they follow its cuts and speed. All are a `Spanned`, which holds
+how they are moved and resized, and all are drawn by `bars`. `stretch` says where a part of a source plays, how much
 room it has there and which part it is after a move. Zooms cannot overlap and have one lane above the clips;
-effects at the same time have a row each. A new effect lies in the middle of what is seen of the video at that
-moment.
+the others have a row each where they are seen at the same time. `levelled` is all that those share: a kind
+says in `OnLevels` what it is called, which edits it takes and what its menu adds. A new one is 3 s long, lies in
+the middle of what is seen of the video at that moment and is shown past its fade; a new text or title card asks
+the window with `TypingWanted` to be typed in. A drawing is made by an es-anno `Editor`, styled as the last one
+that was styled here or in the image editor (es-app's `StyleStore`); a title card is styled as the last one of the video.
+
+The panel has a tab for each kind that is selected. `picked::styled` reads the options of drawings and title
+cards alike and makes the edits, with sizes as on a page 1080 high; `picked::drawing` shows them with the controls of the image editor.
 
 Under the video every stretch of sound is a piece of its own, tied to its clip or free. `sounds` works
 the pieces and their rows out of the document whenever it changes, so a row stays as it is during a

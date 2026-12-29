@@ -1,12 +1,12 @@
 use super::placed::{Grip, Hold, Lines, SNAP, axes, lines};
 use super::shot::Shot;
-use crate::strings::fl;
+use crate::timeline::kinds::drawings;
 use es_anno::editor::interaction::snap_angle;
 use es_anno::{BundledText, Editor, GestureId, Handle, PointerButton, PointerInfo, Viewport};
 use es_geom::{Affine, PVec, Point, Size};
 use es_model::shape::FillStyle;
 use es_model::studio::UnitRect;
-use es_model::{AnnoShape, AnnotationDocument, ShapeKind, StylePreset, Tool};
+use es_model::{AnnoShape, AnnotationDocument, ShapeKind, StylePreset};
 use es_text::TextLayout;
 use gpui::{Modifiers, Pixels};
 use std::sync::Arc;
@@ -57,16 +57,7 @@ impl Drawing {
     }
 
     pub fn name(&self) -> String {
-        match self.shape.tool() {
-            Tool::Rectangle | Tool::FilledRectangle => fl!("studio-drawing-rectangle"),
-            Tool::Ellipse => fl!("studio-drawing-ellipse"),
-            Tool::Line => fl!("studio-drawing-line"),
-            Tool::Arrow => fl!("studio-drawing-arrow"),
-            Tool::Highlighter => fl!("studio-drawing-highlighter"),
-            Tool::NumberedCircle => fl!("studio-drawing-step"),
-            Tool::Text => fl!("studio-drawing-text"),
-            _ => fl!("studio-drawing-freehand"),
-        }
+        drawings::name(self.shape.tool())
     }
 
     /// Around what is painted, so half an outline outside the frame that the image editor draws.
@@ -189,10 +180,7 @@ impl Drawing {
     }
 
     pub fn text(&self) -> Option<&str> {
-        match &self.shape.kind {
-            ShapeKind::Text(props) => Some(&props.text),
-            _ => None,
-        }
+        drawings::text_in(&self.shape).map(|props| &*props.text)
     }
 
     pub fn with_text(&self, text: &str) -> AnnoShape {
@@ -204,9 +192,7 @@ impl Drawing {
 
     /// How the words are laid out, and from the units of the text to the window.
     pub fn layout(&self, shot: &Shot) -> Option<(Arc<TextLayout>, Affine)> {
-        let ShapeKind::Text(props) = &self.shape.kind else {
-            return None;
-        };
+        let props = drawings::text_in(&self.shape)?;
         let to_window = shot.view(self.page).shape_to_screen(&self.shape);
         Some((self.words.layout(props), to_window))
     }

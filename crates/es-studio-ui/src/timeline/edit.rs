@@ -113,7 +113,13 @@ impl Timeline {
 
     pub(crate) fn split_here(&mut self, cx: &mut Context<Self>) {
         let frame = self.playback.read(cx).frame();
-        let apart = [PieceKind::Images, PieceKind::Masks, PieceKind::Sounds];
+        let apart = [
+            PieceKind::Images,
+            PieceKind::Drawings,
+            PieceKind::Titles,
+            PieceKind::Masks,
+            PieceKind::Sounds,
+        ];
         let mut apart = apart.map(|k| (k, self.selected(k, cx)));
         if !self.selected_clips(cx).is_empty() || apart.iter().all(|(_, items)| items.is_empty()) {
             return self.split(frame, cx);

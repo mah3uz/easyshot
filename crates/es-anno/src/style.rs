@@ -122,6 +122,15 @@ impl StylePatch {
         }
     }
 
+    pub fn apply_to_preset(&self, preset: &StylePreset) -> StylePreset {
+        let mut current = CurrentStyle::from(preset);
+        self.apply_to_current(&mut current);
+        StylePreset {
+            highlighter_straight: preset.highlighter_straight,
+            ..current.to_preset(preset.tool)
+        }
+    }
+
     pub(crate) fn apply_to_current(&self, c: &mut CurrentStyle) {
         match self {
             Self::Swatch(s) => c.swatch = s.clone(),
@@ -141,7 +150,7 @@ impl StylePatch {
         }
     }
 
-    pub(crate) fn apply_to_shape(&self, shape: &mut AnnoShape, page_stroke_width: f64) {
+    pub fn apply_to_shape(&self, shape: &mut AnnoShape, page_stroke_width: f64) {
         match (self, &mut shape.kind) {
             (Self::Swatch(s), ShapeKind::Geo(p)) => p.swatch = s.clone(),
             (Self::Swatch(s), ShapeKind::Draw(p)) => p.swatch = s.clone(),

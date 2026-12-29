@@ -1,16 +1,22 @@
 pub mod crop;
-mod font_picker;
+mod facets;
 mod reset;
 mod sections;
-pub(crate) mod swatches;
 mod text_box;
 mod text_style;
 
+use std::rc::Rc;
+
 use es_anno::{GestureId, StylePatch};
-use es_model::Tool;
+use es_model::{Swatch, Tool};
 use es_ui::{
     a11y::{Accessible, Role},
-    components::{EditorButton, InspectorSlider, SliderEvent, ValueFormat, rows},
+    components::{
+        EditorButton, InspectorSlider, SliderEvent, ValueFormat,
+        choice_menu::Pick,
+        drawing::{FontPicker, SizeField, swatch_strip},
+        rows,
+    },
     icons::IconName,
     theme::tokens,
     tokens::{Tokens, Typeset},
@@ -29,7 +35,7 @@ use crate::session::{
 };
 use crate::strings::fl;
 use crate::toolbar::{Drawn, tools::title, track};
-use swatches::Facets;
+use facets::Facets;
 
 const SECTION_GAP: Pixels = px(16.);
 const LABEL_GAP: Pixels = px(8.);
@@ -75,8 +81,8 @@ pub struct ToolOptions {
     style: Entity<StyleStore>,
     open: bool,
     strength: Option<Entity<InspectorSlider>>,
-    font_size: Option<Entity<gpui_component::input::InputState>>,
-    fonts: Option<font_picker::FontPicker>,
+    font_size: Option<Entity<SizeField>>,
+    fonts: Option<Entity<FontPicker>>,
     gestures: u64,
     dragging: Option<GestureId>,
     drawn: Drawn<Control>,
@@ -166,7 +172,7 @@ impl ToolOptions {
 
     /// The text in the font size field; `None` before the text page first draws.
     pub fn font_size_text(&self, cx: &App) -> Option<gpui::SharedString> {
-        self.font_size.as_ref().map(|f| f.read(cx).value())
+        self.font_size.as_ref().map(|f| f.read(cx).text(cx))
     }
 
     /// Sets the style for new shapes and restyles the selection as one undo step; calls sharing a gesture make one.
@@ -233,6 +239,41 @@ impl ToolOptions {
 
     fn track(&self, control: Control, child: impl IntoElement) -> Div {
         track(&self.drawn, control, child)
+    }
+
+    fn picks<T: 'static>(
+        &self,
+        patch: impl Fn(T) -> StylePatch + 'static,
+        cx: &mut Context<Self>,
+    ) -> Pick<T> {
+        let weak = cx.entity().downgrade();
+        Rc::new(move |value, _, cx| {
+            let patch = patch(value);
+            let _ = weak.update(cx, |o, cx| o.apply_style(patch, None, cx));
+        })
+    }
+
+    fn swatches(&self, current: &Swatch, cx: &mut Context<Self>) -> Div {
+        let name = ("swatches", fl!("editor-color"));
+        self.swatch_strip(
+            name,
+            Control::Swatches,
+            Some(current),
+            StylePatch::Swatch,
+            cx,
+        )
+    }
+
+    fn swatch_strip(
+        &self,
+        (id, label): (&'static str, String),
+        control: Control,
+        current: Option<&Swatch>,
+        patch: impl Fn(Swatch) -> StylePatch + 'static,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let strip = swatch_strip(id, label, current, Some(self.picks(patch, cx)));
+        self.track(control, strip).w_full()
     }
 
     fn back_button(&self, cx: &mut Context<Self>) -> Div {

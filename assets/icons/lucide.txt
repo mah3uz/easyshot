@@ -40,6 +40,7 @@ folder-open
 grid-2x2
 grip-vertical
 hard-drive
+heading
 house
 image
 images
@@ -80,6 +81,7 @@ scan-text
 scissors
 send-to-back
 settings
+shapes
 skip-back
 skip-forward
 slash

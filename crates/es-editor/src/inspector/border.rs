@@ -2,7 +2,11 @@ use std::ops::RangeInclusive;
 
 use es_model::{BackgroundSettings, Swatch};
 use es_ui::{
-    components::{InspectorSlider, SwatchPick, SwatchStrip, ValueFormat, rows},
+    components::{
+        InspectorSlider, SwatchPick, SwatchStrip, ValueFormat,
+        drawing::{custom_swatch, swatch_colour, swatch_title},
+        rows,
+    },
     theme::tokens,
     tokens::Tokens,
 };
@@ -11,7 +15,6 @@ use gpui::{
     Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 
-use crate::inspector::options::swatches::{colour, custom, swatch_title};
 use crate::session::look::LookModel;
 use crate::strings::fl;
 
@@ -86,7 +89,7 @@ impl BorderBody {
     pub fn pick_colour(&mut self, pick: SwatchPick, cx: &mut Context<Self>) {
         let swatch = match pick {
             SwatchPick::Preset(i) => Swatch::palette().into_iter().nth(i),
-            SwatchPick::Custom(colour) => Some(custom(colour)),
+            SwatchPick::Custom(colour) => Some(custom_swatch(colour)),
         };
         if let Some(swatch) = swatch {
             self.look
@@ -142,10 +145,10 @@ impl Render for BorderBody {
         let picked = palette.iter().position(|s| s.id == border.color.id);
         let presets: Vec<(Hsla, SharedString)> = palette
             .iter()
-            .map(|s| (colour(s), swatch_title(s).into()))
+            .map(|s| (swatch_colour(s), swatch_title(s).into()))
             .collect();
         let selected = picked.map_or(
-            SwatchPick::Custom(colour(&border.color)),
+            SwatchPick::Custom(swatch_colour(&border.color)),
             SwatchPick::Preset,
         );
         let this = cx.entity().downgrade();

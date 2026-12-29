@@ -15,6 +15,7 @@ use gpui_component::Icon;
 const TABS_HEIGHT: Pixels = px(54.);
 /// More than these do not fit with all their names.
 const MOST_NAMED: usize = 5;
+const MOST_WITH_ROOM_BETWEEN: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -26,10 +27,12 @@ pub enum Tab {
     Clip,
     Image,
     Mask,
+    Drawing,
+    Title,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 8] = [
+    pub const ALL: [Tab; 10] = [
         Tab::Background,
         Tab::Cursor,
         Tab::Zoom,
@@ -38,6 +41,8 @@ impl Tab {
         Tab::Clip,
         Tab::Image,
         Tab::Mask,
+        Tab::Drawing,
+        Tab::Title,
     ];
 
     pub(super) fn label(self) -> String {
@@ -50,6 +55,8 @@ impl Tab {
             Tab::Clip => fl!("studio-tab-clip"),
             Tab::Image => fl!("studio-tab-image"),
             Tab::Mask => fl!("studio-tab-mask"),
+            Tab::Drawing => fl!("studio-tab-drawing"),
+            Tab::Title => fl!("studio-tab-title"),
         }
     }
 
@@ -63,6 +70,8 @@ impl Tab {
             Tab::Clip => IconName::Film,
             Tab::Image => IconName::Images,
             Tab::Mask => IconName::Droplet,
+            Tab::Drawing => IconName::Type,
+            Tab::Title => IconName::Heading,
         }
     }
 
@@ -71,6 +80,8 @@ impl Tab {
             Tab::Clip => Some(PieceKind::Clips),
             Tab::Image => Some(PieceKind::Images),
             Tab::Mask => Some(PieceKind::Masks),
+            Tab::Drawing => Some(PieceKind::Drawings),
+            Tab::Title => Some(PieceKind::Titles),
             Tab::Background | Tab::Cursor | Tab::Zoom | Tab::Audio | Tab::Captions => None,
         }
     }
@@ -116,6 +127,11 @@ impl Inspector {
     pub(super) fn tab_row(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let tabs = self.tabs_shown(cx);
         let is_tight = tabs.len() > MOST_NAMED;
+        let beside = px(if tabs.len() > MOST_WITH_ROOM_BETWEEN {
+            1.
+        } else {
+            4.
+        });
         let tabs = tabs.into_iter().map(|tab| {
             let i = tab as usize;
             let is_open = tab == self.tab;
@@ -132,8 +148,7 @@ impl Inspector {
                 .items_center()
                 .justify_center()
                 .gap(px(3.))
-                .min_w_0()
-                .px(px(4.))
+                .px(beside)
                 .py(px(5.))
                 .rounded(t.metrics.button_radius)
                 .border(t.metrics.focus_ring)

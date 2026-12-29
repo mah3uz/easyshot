@@ -1,49 +1,17 @@
 use es_anno::{CurrentStyle, StylePatch};
 use es_model::{Arrowhead, DashStyle};
 use es_ui::{
-    components::{Segment, Segmented, StrokeDots},
+    components::{
+        Segment, Segmented, StrokeDots,
+        drawing::{dash_picker, head_menu},
+    },
     theme::tokens,
-    tokens::Tokens,
 };
-use gpui::{
-    App, Context, Div, IntoElement, ParentElement, Styled, Window, div, prelude::FluentBuilder, px,
-};
+use gpui::{Context, Div, ParentElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use super::{
-    Control, ToolOptions, section,
-    swatches::{Facets, swatches},
-    text_style,
-};
+use super::{Control, ToolOptions, facets::Facets, section, text_style};
 use crate::strings::fl;
-use crate::toolbar::{
-    menus::{choice_menu, menu_trigger},
-    track,
-};
-
-const HEADS: [Arrowhead; 8] = [
-    Arrowhead::None,
-    Arrowhead::Arrow,
-    Arrowhead::Triangle,
-    Arrowhead::Square,
-    Arrowhead::Dot,
-    Arrowhead::Diamond,
-    Arrowhead::Inverted,
-    Arrowhead::Bar,
-];
-const DASHES: [DashStyle; 3] = [DashStyle::Solid, DashStyle::Dashed, DashStyle::Dotted];
-
-fn head_title(head: Arrowhead) -> String {
-    match head {
-        Arrowhead::None => fl!("editor-arrowhead-none"),
-        Arrowhead::Arrow => fl!("editor-arrowhead-arrow"),
-        Arrowhead::Triangle => fl!("editor-arrowhead-triangle"),
-        Arrowhead::Square => fl!("editor-arrowhead-square"),
-        Arrowhead::Dot => fl!("editor-arrowhead-dot"),
-        Arrowhead::Diamond => fl!("editor-arrowhead-diamond"),
-        Arrowhead::Inverted => fl!("editor-arrowhead-inverted"),
-        Arrowhead::Bar => fl!("editor-arrowhead-bar"),
-    }
-}
+use crate::toolbar::track;
 
 pub(super) fn content(
     page: &mut ToolOptions,
@@ -58,21 +26,10 @@ pub(super) fn content(
     let t = tokens(cx).clone();
     let weak = cx.entity().downgrade();
     let strength = f.strength.then(|| page.strength(window, cx));
-    let colour = f.colour.then(|| {
-        section(
-            fl!("editor-color"),
-            swatches(
-                "swatches",
-                Control::Swatches,
-                &style.swatch,
-                weak.clone(),
-                &page.drawn,
-            ),
-            &t,
-        )
-    });
+    let colour = f
+        .colour
+        .then(|| section(fl!("editor-color"), page.swatches(&style.swatch, cx), &t));
     let stroke = f.stroke.then(|| {
-        let weak = weak.clone();
         let dots = StrokeDots::new("stroke", fl!("editor-stroke-width"))
             .selected(style.stroke_width as f32)
             .on_select(move |width, _, cx| {
@@ -99,27 +56,16 @@ pub(super) fn content(
 }
 
 fn heads(page: &ToolOptions, style: &CurrentStyle, cx: &mut Context<ToolOptions>) -> Div {
-    let t = tokens(cx).clone();
     let menu = |control,
                 id: &'static str,
                 label: String,
                 current: Arrowhead,
                 patch: fn(Arrowhead) -> StylePatch,
                 cx: &mut Context<ToolOptions>| {
-        let weak = cx.entity().downgrade();
-        let trigger = menu_trigger(id, label, None, Some(head_title(current).into()), false, cx)
-            .w_full()
-            .bg(t.track);
-        let choices = HEADS.iter().map(|&h| (h, head_title(h), None)).collect();
-        let pick = std::rc::Rc::new(move |h, _: &mut Window, cx: &mut App| {
-            let _ = weak.update(cx, |o, cx| o.apply_style(patch(h), None, cx));
-        });
-        track(
-            &page.drawn,
-            control,
-            choice_menu(trigger, choices, Some(current), pick),
-        )
-        .flex_1()
+        let pick = page.picks(patch, cx);
+        let menu = head_menu(id, label.clone(), Some(current), Some(pick), cx);
+        let menu = track(&page.drawn, control, menu).flex_1();
+        section(label, menu, tokens(cx)).flex_1()
     };
     let start = menu(
         Control::ArrowStart,
@@ -137,38 +83,19 @@ fn heads(page: &ToolOptions, style: &CurrentStyle, cx: &mut Context<ToolOptions>
         StylePatch::ArrowheadEnd,
         cx,
     );
-    div()
-        .flex()
-        .gap(px(8.))
-        .child(labelled(fl!("editor-arrowhead-start"), start, &t))
-        .child(labelled(fl!("editor-arrowhead-end"), end, &t))
-}
-
-fn labelled(label: String, control: impl IntoElement, t: &Tokens) -> Div {
-    section(label, control, t).flex_1()
+    div().flex().gap(px(8.)).child(start).child(end)
 }
 
 fn dash(page: &ToolOptions, current: DashStyle, cx: &mut Context<ToolOptions>) -> Div {
-    let weak = cx.entity().downgrade();
-    let segmented = Segmented::new(
-        "dash",
-        fl!("editor-line-style"),
-        [
-            Segment::text(fl!("editor-dash-solid")),
-            Segment::text(fl!("editor-dash-dashed")),
-            Segment::text(fl!("editor-dash-dotted")),
-        ],
-    )
-    .height(tokens(cx).metrics.control_height)
-    .selected(DASHES.iter().position(|d| *d == current).unwrap_or(0))
-    .on_select(move |i, _, cx| {
-        if let Some(&d) = DASHES.get(i) {
-            let _ = weak.update(cx, |o, cx| o.apply_style(StylePatch::Dash(d), None, cx));
-        }
-    });
+    let pick = page.picks(StylePatch::Dash, cx);
     section(
         fl!("editor-line-style"),
-        track(&page.drawn, Control::Dash, segmented).w_full(),
+        track(
+            &page.drawn,
+            Control::Dash,
+            dash_picker(Some(current), Some(pick), cx),
+        )
+        .w_full(),
         tokens(cx),
     )
 }
