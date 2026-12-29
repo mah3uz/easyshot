@@ -52,4 +52,5 @@ mod timeline_sound_looks;
 mod timeline_sounds;
 mod timeline_zoom_looks;
 mod timeline_zooms;
+mod typed_keys;
 mod window;

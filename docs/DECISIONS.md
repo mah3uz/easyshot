@@ -432,3 +432,6 @@ choice, which hides the duration and cannot warn about a clip that is too long.
     setting turns them off. An agent may edit a project it was given without asking; listing
     or opening the library needs agent access. Camera background removal is left out, because
     the usable model's licence does not fit.
+44. **A second key for a command is a second catalogue entry** (`video-cut-also`,
+    `video-fit-also`), so Settings can change or clear it like any other. Rejected: fixed
+    aliases in the window, which no one could change.

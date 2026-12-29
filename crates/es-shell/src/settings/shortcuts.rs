@@ -96,6 +96,11 @@ fn syntax_name(syntax: BindSyntax) -> String {
     }
 }
 
+/// `video-share` is the trim viewer's, which every build has.
+fn is_of_video_studio(id: &str) -> bool {
+    id.starts_with("video-") && id != "video-share"
+}
+
 /// An editor override of "" means the user cleared the default.
 fn editor_trigger(entry: &ShortcutEntry, config: &Config) -> Option<Trigger> {
     match config.shortcuts.get(entry.id) {
@@ -110,6 +115,7 @@ impl Shortcuts {
         binds: Option<Arc<dyn BindHelper>>,
         paths: Paths,
         clipboard: Rc<dyn ClipboardSink>,
+        studio: bool,
         window: &mut Window,
         cx: &mut Context<SettingsWindow>,
     ) -> Self {
@@ -118,6 +124,7 @@ impl Shortcuts {
         for entry in CATALOGUE
             .iter()
             .filter(|e| e.scope == Scope::Editor || route_of(e).is_some())
+            .filter(|e| studio || !is_of_video_studio(e.id))
         {
             let trigger = match entry.scope {
                 Scope::Global => None,

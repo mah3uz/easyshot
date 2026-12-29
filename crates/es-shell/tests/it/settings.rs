@@ -51,6 +51,16 @@ fn fixture_sized(
     binds: Option<Arc<dyn BindHelper>>,
     prepare: impl FnOnce(&Path),
 ) -> Fixture {
+    fixture_built((w, h), caps, binds, true, prepare)
+}
+
+fn fixture_built(
+    (w, h): (f32, f32),
+    caps: Caps,
+    binds: Option<Arc<dyn BindHelper>>,
+    studio: bool,
+    prepare: impl FnOnce(&Path),
+) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::rooted(dir.path());
     paths.ensure_all().unwrap();
@@ -76,6 +86,7 @@ fn fixture_sized(
             version: "v9.9.9".to_owned(),
             input_access: Rc::new(move || seen.get()),
             shares: None,
+            studio,
         };
         let v = cx.new(|cx| SettingsWindow::new(deps, window, cx));
         view = Some(v.clone());
@@ -536,3 +547,22 @@ fn the_keystrokes_row_shows_off_working_denied_pending_and_not_built() {
 
 mod layout;
 mod shortcuts;
+
+#[test]
+fn the_keys_of_video_studio_are_listed_only_in_a_build_that_has_it() {
+    let listed = |studio| {
+        let size = es_shell::settings::WINDOW_SIZE;
+        let mut fx = fixture_built(size, Caps::empty(), None, studio, |_| {});
+        fx.read(|v, _| {
+            let ids = v.shortcut_rows().iter().map(|r| r.entry.id);
+            let video: Vec<&str> = ids.filter(|id| id.starts_with("video-")).collect();
+            video
+        })
+    };
+    assert_eq!(listed(false), ["video-share"]);
+    let with = listed(true);
+    assert!(
+        with.contains(&"video-cut-also") && with.len() > 30,
+        "{with:?}"
+    );
+}

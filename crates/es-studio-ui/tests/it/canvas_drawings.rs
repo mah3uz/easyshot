@@ -110,7 +110,7 @@ pub fn step(x: f64, y: f64, diameter: f64) -> AnnoShape {
     AnnoShape::new(x, y, ShapeKind::Numbered(props))
 }
 
-fn drawings(shapes: &[AnnoShape]) -> (Recording, Studio) {
+pub fn drawings(shapes: &[AnnoShape]) -> (Recording, Studio) {
     let recording = white();
     let mut studio = Studio::open(&recording);
     studio.apply([style(0., VideoAspect::Auto, VideoFit::Fit)]);
@@ -431,7 +431,7 @@ fn a_drawing_snaps_to_the_frame_and_escape_puts_it_back() {
     studio.end();
 }
 
-fn is_typing(studio: &mut Studio) -> bool {
+pub fn is_typing(studio: &mut Studio) -> bool {
     studio.update(|this, _, cx| this.pin().read(cx).text_edit().is_some())
 }
 
@@ -475,7 +475,7 @@ fn a_drawn_text_is_edited_on_the_picture_in_one_step() {
     studio.end();
 }
 
-fn frame_middle(studio: &mut Studio) -> Point<Pixels> {
+pub fn frame_middle(studio: &mut Studio) -> Point<Pixels> {
     frame(studio).unwrap().center()
 }
 

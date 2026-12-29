@@ -131,6 +131,7 @@ fn fixture(ring: Ring, prepare: impl FnOnce(&Paths)) -> Fixture {
             version: "v9.9.9".to_owned(),
             input_access: Rc::new(|| InputAccess::Granted),
             shares: Some(shares),
+            studio: true,
         };
         let v = cx.new(|cx| SettingsWindow::new(deps, window, cx));
         view = Some(v.clone());

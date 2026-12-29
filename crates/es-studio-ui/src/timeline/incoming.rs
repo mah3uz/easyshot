@@ -5,6 +5,7 @@ use super::layout::same_picture;
 use super::menu::Choices;
 use super::rows::RULER;
 use super::{NAMES, Timeline};
+use crate::keys::{Command, Run};
 use crate::strings::fl;
 use crate::{EditError, Item};
 use es_engine::player::Seek;
@@ -457,6 +458,7 @@ impl Timeline {
         );
         let zoom = MenuEntry::new(fl!("studio-add-zoom"))
             .icon(IconName::ZoomIn)
+            .key(Run(Command::AddZoom))
             .disabled(!self.has_clips())
             .on_click(cx.listener(|this, _, window, cx| this.add_zoom_here(window, cx)));
         let mask = masks::add_row(self, fl!("studio-add-mask"), None, cx);

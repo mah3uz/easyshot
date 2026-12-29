@@ -24,6 +24,7 @@ pub struct IconButton {
     id: ElementId,
     icon: IconName,
     label: SharedString,
+    help: Option<SharedString>,
     size: Pixels,
     glyph: Pixels,
     is_on: Option<bool>,
@@ -38,6 +39,7 @@ impl IconButton {
             id: id.into(),
             icon,
             label: label.into(),
+            help: None,
             size: SIZE,
             glyph: GLYPH,
             is_on: None,
@@ -50,6 +52,12 @@ impl IconButton {
     pub fn size(mut self, size: Pixels, glyph: Pixels) -> Self {
         self.size = size;
         self.glyph = glyph;
+        self
+    }
+
+    /// The tooltip where it says more than the label, which stays the accessible name.
+    pub fn help(mut self, help: impl Into<SharedString>) -> Self {
+        self.help = Some(help.into());
         self
     }
 
@@ -95,6 +103,7 @@ impl RenderOnce for IconButton {
         let (hover_fill, press_fill) = (t.hover_fill, t.press_fill);
         let radius = self.size / 2.;
         let label = self.label.clone();
+        let help = self.help.unwrap_or_else(|| label.clone());
         div()
             .id(self.id)
             .relative()
@@ -113,7 +122,7 @@ impl RenderOnce for IconButton {
                 d.hover(move |s| s.bg(hover_fill).text_color(hover_glyph))
                     .active(move |s| s.bg(press_fill).text_color(hover_glyph))
             })
-            .tip(label)
+            .tip(help)
             .child(Icon::new(self.icon).size(self.glyph).flex_none())
             .when(ring, |d| d.child(focus_halo(&t, radius)))
             .when_some(self.on_click.filter(|_| !self.disabled), |d, on_click| {

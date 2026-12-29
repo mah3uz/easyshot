@@ -111,10 +111,16 @@ impl Timeline {
             } else {
                 fl!("studio-menu-split-playhead")
             };
-            MenuEntry::new(words)
+            let row = MenuEntry::new(words)
                 .icon(IconName::Scissors)
-                .disabled(!can_edit)
-                .on_click(cx.listener(move |t, _, _, cx| kind.parts().split(t, &[item], frame, cx)))
+                .disabled(!can_edit);
+            // The key splits at the playhead, which is not what "here" says.
+            let row = if asked.is_here {
+                row
+            } else {
+                row.key(Run(Command::Split))
+            };
+            row.on_click(cx.listener(move |t, _, _, cx| kind.parts().split(t, &[item], frame, cx)))
         });
         let is_alone = self.selected(kind, cx).len() == 1;
         let duplicate = is_alone.then(|| {
@@ -210,20 +216,29 @@ impl Timeline {
             None => (below(self.now(cx)), self.now(cx)),
         };
         let can_edit = self.can_edit(cx) && self.has_clips();
+        // A key acts at the playhead, so only a menu opened there names it.
+        let keyed = |row: MenuEntry, command| match pointer {
+            Some(_) => row,
+            None => row.key(Run(command)),
+        };
         let marker = MenuEntry::new(fl!("studio-step-marker-add"))
             .icon(IconName::Flag)
             .disabled(!can_edit)
             .on_click(cx.listener(move |t, _, window, cx| t.add_or_name_marker(frame, window, cx)));
+        let marker = keyed(marker, Command::Marker);
         let start = MenuEntry::new(fl!("studio-step-range-start"))
             .icon(IconName::ArrowRightFromLine)
             .disabled(!can_edit)
             .on_click(cx.listener(move |t, _, _, cx| t.set_range_start(frame, cx)));
+        let start = keyed(start, Command::RangeStart);
         let end = MenuEntry::new(fl!("studio-step-range-end"))
             .icon(IconName::ArrowLeftFromLine)
             .disabled(!can_edit)
             .on_click(cx.listener(move |t, _, _, cx| t.set_range_end(frame, cx)));
+        let end = keyed(end, Command::RangeEnd);
         let clear = MenuEntry::new(fl!("studio-step-range-clear"))
             .icon(IconName::X)
+            .key(Run(Command::ClearRange))
             .disabled(!can_edit || self.range_now(cx).is_none())
             .on_click(cx.listener(|t, _, _, cx| t.clear_range(cx)));
         let choices = Choices {

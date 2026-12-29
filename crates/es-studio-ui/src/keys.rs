@@ -13,6 +13,7 @@ pub(crate) const MARKERS: &str = "StudioMarkers";
 pub(crate) const TRACKS: &str = "StudioTracks";
 pub(crate) const PANEL: &str = "StudioPanel";
 const ANY_LANE: &str = "StudioPieces || StudioMarkers || StudioTracks";
+const NOT_IN_A_FIELD: &str = "StudioWindow && !Input";
 const NOT_IN_A_PANEL: &str = "StudioWindow && !StudioPanel && !Input";
 const NOT_ON_THE_PLACED: &str = "StudioWindow && !StudioPlaced && !StudioPanel && !Input";
 const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice && !StudioPanel && !Input";
@@ -81,7 +82,8 @@ impl Command {
         )
     }
 
-    fn context(self) -> &'static str {
+    /// A key that types, or edits what is typed, is left to the text field that has it.
+    fn context(self, key: &str) -> &'static str {
         match self {
             Self::PreviousFrame | Self::NextFrame | Self::PreviousEdit | Self::NextEdit => {
                 NOT_ON_A_CHOICE
@@ -90,15 +92,25 @@ impl Command {
             Self::MoveClipEarlier | Self::MoveClipLater => PIECES,
             Self::NextClip | Self::PreviousClip | Self::ClipMenu => ANY_LANE,
             Self::StartExport => PANEL,
-            Self::Export
-            | Self::Undo
-            | Self::Redo
-            | Self::Save
-            | Self::StepBack
-            | Self::ToggleInspector => CONTEXT,
+            Self::Export | Self::Undo | Self::Redo | Self::Save | Self::ToggleInspector
+                if !is_typed(key) =>
+            {
+                CONTEXT
+            }
+            Self::Export | Self::Undo | Self::Redo | Self::Save | Self::ToggleInspector => {
+                NOT_IN_A_FIELD
+            }
+            Self::StepBack => CONTEXT,
             _ => NOT_IN_A_PANEL,
         }
     }
+}
+
+fn is_typed(key: &str) -> bool {
+    let is_held = ["ctrl-", "alt-", "super-"].iter().any(|m| key.contains(m));
+    let name = key.rsplit('-').next().unwrap_or(key);
+    let is_function_key = name.len() > 1 && name.starts_with('f');
+    !(is_held || is_function_key)
 }
 
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -121,14 +133,14 @@ pub fn command_for(id: &str) -> Option<Command> {
         "video-redo" => Command::Redo,
         "video-save" => Command::Save,
         "video-inspector" => Command::ToggleInspector,
-        "video-cut" => Command::Split,
+        "video-cut" | "video-cut-also" => Command::Split,
         "video-split-tool" => Command::ToggleSplitTool,
         "video-delete" => Command::DeleteClips,
         "video-select-all" => Command::SelectAll,
         "video-snapping" => Command::ToggleSnapping,
         "video-zoom-in" => Command::ZoomIn,
         "video-zoom-out" => Command::ZoomOut,
-        "video-fit" => Command::Fit,
+        "video-fit" | "video-fit-also" => Command::Fit,
         "video-move-earlier" => Command::MoveClipEarlier,
         "video-move-later" => Command::MoveClipLater,
         "video-in" => Command::RangeStart,
@@ -146,8 +158,6 @@ pub fn command_for(id: &str) -> Option<Command> {
 
 /// Before the catalogue's keys, so that one the user chose wins.
 pub const EXTRAS: &[(&str, Command)] = &[
-    ("c", Command::Split),
-    ("shift-z", Command::Fit),
     ("escape", Command::StepBack),
     ("tab", Command::NextClip),
     ("shift-tab", Command::PreviousClip),
@@ -158,7 +168,10 @@ pub const EXTRAS: &[(&str, Command)] = &[
 
 pub fn bindings(overrides: &BTreeMap<String, String>) -> Vec<(String, Command)> {
     let catalogue = CATALOGUE.iter().filter(|e| e.scope == Scope::Editor);
-    let chosen = catalogue.filter_map(|entry| {
+    let mut catalogue: Vec<_> = catalogue.collect();
+    // The last binding of a command is the one that menus and tooltips name.
+    catalogue.sort_by_key(|e| !e.id.ends_with("-also"));
+    let chosen = catalogue.into_iter().filter_map(|entry| {
         let command = command_for(entry.id)?;
         let trigger = overrides.get(entry.id).map(String::as_str);
         let trigger = Trigger::parse(trigger.or(entry.default_trigger)?).ok()?;
@@ -176,7 +189,7 @@ pub fn bind(cx: &mut App, overrides: &BTreeMap<String, String>) {
     let ours: Vec<KeyBinding> = bindings(overrides)
         .into_iter()
         .filter_map(|(key, command)| {
-            let context = KeyBindingContextPredicate::parse(command.context()).ok();
+            let context = KeyBindingContextPredicate::parse(command.context(&key)).ok();
             let run = Box::new(Run(command));
             KeyBinding::load(&key, run, context.map(Rc::new), false, None, cx).ok()
         })

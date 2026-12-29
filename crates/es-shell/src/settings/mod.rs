@@ -158,6 +158,8 @@ pub struct SettingsDeps {
     pub version: String,
     pub input_access: Rc<dyn Fn() -> InputAccess>,
     pub shares: Option<Entity<Shares>>,
+    /// Without Video Studio its keys are not listed.
+    pub studio: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -311,8 +313,15 @@ impl SettingsWindow {
             }),
         );
         let key_folder = sharing::key_folder(&deps.paths);
-        let shortcuts =
-            shortcuts::Shortcuts::new(&config, deps.binds, deps.paths, deps.clipboard, window, cx);
+        let shortcuts = shortcuts::Shortcuts::new(
+            &config,
+            deps.binds,
+            deps.paths,
+            deps.clipboard,
+            deps.studio,
+            window,
+            cx,
+        );
         let agents = agents::Agents::new(&config, window, cx);
         let sharing = sharing::Sharing::new(&config.share, deps.shares, key_folder, window, cx);
         Self {

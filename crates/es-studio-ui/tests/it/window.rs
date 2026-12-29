@@ -2,15 +2,17 @@ use crate::recording::Recording;
 use crate::studio::{Studio, gpu};
 use es_engine::player::Shown;
 use es_protocol::CATALOGUE;
-use es_studio_ui::keys::{Command, EXTRAS, bindings, command_for};
+use es_studio_ui::keys::{Command, EXTRAS, Run, bind, bindings, command_for};
 use es_studio_ui::playback::{Playback, SOUND_DELAY, SoundState};
 use es_studio_ui::window::{Answer, Fix, Place};
 use es_studio_ui::{AUTOSAVE_DELAY, SaveState, State};
+use es_ui::components::tooltip::with_key;
 use es_ui::tokens::ThemeMode;
 use gpui::{AppContext, Context, Empty, IntoElement, Render, RenderImage, Window, px};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -96,6 +98,65 @@ fn every_command_has_a_key_of_its_own() {
     let keys: BTreeSet<_> = bound.iter().map(|(key, _)| key).collect();
     assert_eq!(bound.len(), known + EXTRAS.len());
     assert_eq!(keys.len(), bound.len(), "{bound:?}");
+}
+
+// Only the keys that move about a window are fixed: Settings can change every other one.
+#[test]
+fn no_key_is_bound_outside_the_catalogue() {
+    let fixed: Vec<&str> = EXTRAS.iter().map(|(key, _)| *key).collect();
+    assert_eq!(
+        fixed,
+        ["escape", "tab", "shift-tab", "menu", "shift-f10", "enter"]
+    );
+    let dead: Vec<&str> = CATALOGUE
+        .iter()
+        .filter(|e| e.id.starts_with("video-") && command_for(e.id).is_none())
+        .map(|e| e.id)
+        .collect();
+    assert_eq!(dead, ["video-share"], "the trim viewer's");
+    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if !path.ends_with("src/keys.rs") {
+                let code = fs::read_to_string(&path).unwrap();
+                let binds = code.contains("KeyBinding::") || code.contains("bind_keys");
+                assert!(!binds, "{} binds keys", path.display());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_second_key_splits_and_fits_and_the_first_is_the_one_named() {
+    let bound = bindings(&BTreeMap::new());
+    let of = |command| {
+        let keys = bound.iter().filter(|(_, c)| *c == command);
+        keys.map(|(key, _)| key.as_str()).collect::<Vec<_>>()
+    };
+    assert_eq!(of(Command::Split), ["c", "ctrl-b"]);
+    assert_eq!(of(Command::Fit), ["shift-z", "ctrl-0"]);
+}
+
+#[test]
+fn a_tooltip_names_the_key_the_user_chose() {
+    needs_gpu!("a_tooltip_names_the_key_the_user_chose");
+    let recording = Recording::new();
+    let mut studio = Studio::open(&recording);
+    let chosen = BTreeMap::from([
+        ("video-save".to_owned(), "Ctrl+U".to_owned()),
+        ("video-snapping".to_owned(), String::new()),
+    ]);
+    let (save, snapping) = studio.update(|_, _, cx| {
+        bind(cx, &chosen);
+        let said = |command| with_key("Words", &Run(command), cx);
+        (said(Command::Save), said(Command::ToggleSnapping))
+    });
+    assert_eq!(save, "Words (Ctrl+U)");
+    assert_eq!(snapping, "Words");
+    studio.end();
 }
 
 #[test]

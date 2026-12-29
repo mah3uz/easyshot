@@ -1,7 +1,8 @@
 use super::{Export, Now, Phase, words};
-use crate::keys::PANEL;
+use crate::keys::{Command, PANEL, Run};
 use crate::progress::{Progress, cancel_button};
 use crate::strings::fl;
+use es_ui::components::tooltip::with_key;
 use es_ui::components::{ButtonKind, EditorButton, Popover};
 use es_ui::icons::IconName;
 use es_ui::theme::tokens;
@@ -52,6 +53,11 @@ impl Export {
             .icon(IconName::CircleArrowDown)
             .label(fl!("studio-export"))
             .accessible_label(fl!("studio-export-a11y"))
+            .tip(with_key(
+                fl!("studio-export-a11y"),
+                &Run(Command::Export),
+                cx,
+            ))
             .disabled(!self.can_open(cx))
             .on_click(cx.listener(|this, _, window, cx| this.toggle(window, cx)))
             .into_any_element()

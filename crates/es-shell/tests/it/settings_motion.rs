@@ -42,6 +42,7 @@ fn open(dir: &std::path::Path, mode: ThemeMode) -> (Headless<Root>, Entity<Setti
             version: "v9.9.9".to_owned(),
             input_access: Rc::new(|| es_model::recording::InputAccess::Granted),
             shares: None,
+            studio: true,
         };
         let v = cx.new(|cx| SettingsWindow::new(deps, window, cx));
         view = Some(v.clone());

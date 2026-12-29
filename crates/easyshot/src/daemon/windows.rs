@@ -249,6 +249,7 @@ fn open_home(w: &Rc<Wiring>, cx: &mut App) -> Result<Rc<dyn WindowHandle>> {
             shares: cx
                 .try_global::<es_app::services::Services>()
                 .map(|s| s.shares.clone()),
+            studio: cfg!(feature = "studio"),
         },
         open_picker: super::pickers::for_home(w),
     };

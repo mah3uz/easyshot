@@ -1,11 +1,12 @@
 use super::{Place, StudioWindow};
 use crate::frame::Frames;
-use crate::keys::{CHOICE, Command};
+use crate::keys::{CHOICE, Command, Run};
 use crate::playback::{Playback, PlaybackEvent, SPEEDS, SoundState};
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use es_model::studio::Ticks;
 use es_ui::a11y::{Accessible, Range, Role};
+use es_ui::components::tooltip::with_key;
 use es_ui::components::{BarSlider, EditorButton, IconButton, Segment, Segmented};
 use es_ui::icons::IconName;
 use es_ui::theme::tokens;
@@ -108,7 +109,9 @@ impl Transport {
         cx: &Context<Self>,
     ) -> IconButton {
         let studio = self.studio.clone();
+        let help = with_key(label.clone(), &Run(command), cx);
         IconButton::new(id, icon, label)
+            .help(help)
             .size(px(32.), px(18.))
             .disabled(!self.playback.read(cx).has_video())
             .on_click(move |_, window, cx| {
@@ -272,7 +275,11 @@ impl Transport {
         let fit = EditorButton::new("timeline-fit")
             .label(fl!("studio-timeline-fit"))
             .accessible_label(fl!("studio-timeline-fit-a11y"))
-            .tip(fl!("studio-timeline-fit-a11y"))
+            .tip(with_key(
+                fl!("studio-timeline-fit-a11y"),
+                &Run(Command::Fit),
+                cx,
+            ))
             .disabled(!has_clips || is_fitted)
             .on_click(move |_, window, cx| {
                 let _ = studio.update(cx, |s, cx| s.run(Command::Fit, window, cx));

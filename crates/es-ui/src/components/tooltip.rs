@@ -1,7 +1,12 @@
 use std::time::Duration;
 
-use gpui::{App, SharedString, StatefulInteractiveElement};
-use gpui_component::tooltip::{Tooltip, TooltipDefaults};
+use gpui::{Action, App, SharedString, StatefulInteractiveElement};
+use gpui_component::{
+    kbd::Kbd,
+    tooltip::{Tooltip, TooltipDefaults},
+};
+
+use crate::fl;
 
 /// The rest on a control before its tooltip shows, the same for every control, the next one too.
 pub const SHOW_DELAY: Duration = Duration::from_millis(1500);
@@ -15,6 +20,24 @@ pub fn read_time(text: &str) -> Duration {
     READ_BASE
         .saturating_add(READ_PER_CHAR.saturating_mul(chars))
         .min(READ_CAP)
+}
+
+/// `words` with the key that now runs `action`, spelled as a menu spells it.
+pub fn with_key(words: impl Into<SharedString>, action: &dyn Action, cx: &App) -> SharedString {
+    let words: SharedString = words.into();
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    let binding = keymap.bindings_for_action(action).next_back();
+    let Some(key) = binding.and_then(|binding| binding.keystrokes().first()) else {
+        return words;
+    };
+    let shortcut = Kbd::format(key.inner());
+    fl!(
+        "ui-shortcut-help",
+        title = words.to_string(),
+        shortcut = shortcut
+    )
+    .into()
 }
 
 /// The only way a control gets a tooltip.

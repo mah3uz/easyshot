@@ -1,4 +1,5 @@
 use super::{MIN_SIZE, StudioWindow, TITLE_BAR_HEIGHT, TRANSPORT_HEIGHT};
+use crate::keys::CHOICE;
 use crate::strings::fl;
 use es_ui::a11y::{Accessible, Range, Role};
 use es_ui::theme::tokens;
@@ -213,6 +214,7 @@ impl StudioWindow {
             .accessible(Role::Splitter, fl!("studio-timeline-edge-a11y"))
             .range(range)
             .tab_index(0)
+            .key_context(CHOICE)
             .absolute()
             .top(-TRANSPORT_HEIGHT - t.metrics.hairline - GRIP / 2.)
             .left_0()

@@ -1,6 +1,6 @@
 use super::{StudioWindow, TITLE_BAR_HEIGHT};
 use crate::export::Export;
-use crate::keys::{CHOICE, Command};
+use crate::keys::{CHOICE, Command, Run};
 use crate::playback::{Playback, PlaybackEvent, Quality};
 use crate::session::is_agents;
 use crate::strings::fl;
@@ -8,6 +8,7 @@ use crate::timeline::{Timeline, Tool};
 use crate::{SaveState, State, StudioSession};
 use es_studio::ops::StepInfo;
 use es_ui::a11y::{Accessible, Role};
+use es_ui::components::tooltip::with_key;
 use es_ui::components::{ButtonKind, Capsule, EditorButton, IconButton, Segment, Segmented};
 use es_ui::icons::IconName;
 use es_ui::theme::{UI_FONT, tokens};
@@ -76,9 +77,12 @@ impl Toolbar {
         icon: IconName,
         label: String,
         command: Command,
+        cx: &Context<Self>,
     ) -> IconButton {
         let studio = self.studio.clone();
+        let help = with_key(label.clone(), &Run(command), cx);
         IconButton::new(id, icon, label)
+            .help(help)
             .size(BUTTON, px(16.))
             .on_click(move |_, window, cx| {
                 let _ = studio.update(cx, |studio, cx| studio.run(command, window, cx));
@@ -94,7 +98,11 @@ impl Toolbar {
                 Tool::Select => (IconName::MousePointer2, fl!("studio-tool-select")),
                 Tool::Split => (IconName::Scissors, fl!("studio-tool-split")),
             };
-            Segment::icon(icon, label.clone()).help(label)
+            let help = match tool {
+                Tool::Select => label.clone().into(),
+                Tool::Split => with_key(label.clone(), &Run(Command::ToggleSplitTool), cx),
+            };
+            Segment::icon(icon, label).help(help)
         });
         let (timeline, studio) = (self.timeline.clone(), self.studio.clone());
         let choice = Segmented::new("tools", fl!("studio-tools-a11y"), segments)
@@ -121,7 +129,7 @@ impl Toolbar {
         let studio = self.studio.clone();
         let button = EditorButton::new("save")
             .label(face.words)
-            .tip(face.help)
+            .tip(with_key(face.help, &Run(Command::Save), cx))
             .height(BUTTON)
             .disabled(!can_save)
             .when(can_save, |b| b.kind(ButtonKind::Bordered))
@@ -291,11 +299,11 @@ impl Render for Toolbar {
         };
         let history = Capsule::new("history", fl!("studio-history-a11y"))
             .child(
-                self.button("undo", IconName::Undo2, undo, Command::Undo)
+                self.button("undo", IconName::Undo2, undo, Command::Undo, cx)
                     .disabled(!can_undo),
             )
             .child(
-                self.button("redo", IconName::Redo2, redo, Command::Redo)
+                self.button("redo", IconName::Redo2, redo, Command::Redo, cx)
                     .disabled(!can_redo),
             );
         let studio = self.studio.clone();
@@ -315,6 +323,7 @@ impl Render for Toolbar {
                                 IconName::PanelLeft,
                                 inspector,
                                 Command::ToggleInspector,
+                                cx,
                             )
                             .disabled(!has_document),
                         )
@@ -355,10 +364,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn save_is_pressable_only_while_edits_are_not_written_and_names_its_key() {
+    fn save_is_pressable_only_while_edits_are_not_written() {
         let unsaved = face(&SaveState::Unsaved).unwrap();
         assert!(unsaved.can_save && !unsaved.is_done);
-        assert!(unsaved.help.contains("Ctrl+S"));
         let saving = face(&SaveState::Saving).unwrap();
         assert!(!saving.can_save && !saving.is_done);
         let saved = face(&SaveState::Saved).unwrap();
