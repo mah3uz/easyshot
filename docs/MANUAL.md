@@ -554,7 +554,8 @@ recording not yet saved, its length; the frame is a placeholder until ffmpeg has
 for good if ffmpeg is missing. Opening a video opens the trim viewer. A video's context menu
 also has Open in Studio, or Continue Editing once you have edited it (see
 [Easy Studio](#easy-studio)). Show in Folder and Move to Trash work as for a screenshot; trashing
-a recording that is not saved yet takes its whole project folder. Videos are not counted in the history limit. The tray's recent recordings list
+a recording that is not saved yet takes its whole project folder. Videos are not counted in the
+history limit. The tray's recent recordings list
 the same videos, newest first, and the list updates when a recording is kept, saved, exported
 or trashed.
 
@@ -941,7 +942,8 @@ key or Shift+F10 opens the menu of the focused item.
 ## Sharing
 
 Sharing uploads one file and gives you a link to it. You can share from a card in the deck, from
-the editor, from the trim viewer, after an export in Easy Studio and from a terminal, and you manage your links in the gallery.
+the editor, from the trim viewer, after an export in Easy Studio and from a terminal, and you
+manage your links in the gallery.
 Nothing is uploaded unless you press Share or run `easyshot share`.
 
 Share links are unlisted, not private: the address is long and random and is listed nowhere, but
