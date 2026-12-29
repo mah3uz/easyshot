@@ -123,7 +123,7 @@ impl Timeline {
             row.on_click(cx.listener(move |t, _, _, cx| kind.parts().split(t, &[item], frame, cx)))
         });
         let is_alone = self.selected(kind, cx).len() == 1;
-        let duplicate = is_alone.then(|| {
+        let duplicate = (is_alone && parts.can_be_copied()).then(|| {
             MenuEntry::new(fl!("studio-menu-duplicate"))
                 .icon(IconName::Copy)
                 .disabled(!can_edit || parts.copy(self, (item, place), cx).is_none())

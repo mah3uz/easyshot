@@ -236,6 +236,10 @@ studio-step-sound-remove = { $sounds ->
 }
 
 ## Images on the timeline
+studio-caption-a11y = Caption “{ $said }”, from { $start } to { $end }
+studio-caption-stays = A caption follows the words that are said, so it can't be moved. Move or trim the clip under it.
+studio-menu-caption-edit = Edit Words
+studio-menu-caption-cut = Cut from Video
 studio-image-a11y = Image { $name }, starts at { $start }, { $length } long
 studio-image-past-a11y = not seen past the end of the video
 studio-image-split-outside = The selected image isn't shown here.
@@ -285,7 +289,7 @@ studio-step-mask-remove = { $masks ->
 
 ## Adding videos, images, sounds, music, zooms, blur and highlights
 studio-add = Add
-studio-add-help = Add a video, an image, a sound, music, text, a shape, a title, a zoom, a blur or a highlight
+studio-add-help = Add a video, an image, a sound, music, text, a shape, a title, captions, a zoom, a blur or a highlight
 studio-add-video = Video
 studio-add-image = Image…
 studio-add-sound = Sound…

@@ -18,6 +18,8 @@ mod scale;
 mod slide;
 mod tracks;
 
+pub use captions::Captioned;
+pub(crate) use captions::CaptionsWanted;
 pub use drawings::DrawnShape;
 pub(crate) use edit::Seen;
 pub use edit::Tool;
@@ -51,7 +53,7 @@ use gpui::{
 };
 use incoming::Arriving;
 use kinds::levelled::levelled;
-use kinds::{PieceKind, clips, drawings, images, masks, sounds, titles, zooms};
+use kinds::{PieceKind, captions, clips, drawings, images, masks, sounds, titles, zooms};
 use lanes::Lanes;
 use marks::Naming;
 use menu::OpenMenu;
@@ -111,6 +113,7 @@ pub struct Timeline {
     titles: Vec<Titled>,
     masks: Vec<Masked>,
     sounds: Vec<Sound>,
+    captions: captions::Track,
     silenced: HashMap<ClipId, Vec<u32>>,
     all_rows: Vec<Row>,
     clips_top: f64,
@@ -141,10 +144,20 @@ impl Timeline {
         let subscriptions = [
             cx.subscribe(&session, |this, _, event: &StudioEvent, cx| match event {
                 StudioEvent::DocumentChanged(changes) => this.document_changed(*changes, cx),
-                StudioEvent::SelectionChanged | StudioEvent::StateChanged => this.redraw(cx),
+                StudioEvent::SelectionChanged => {
+                    this.keep_typed_of_an_unselected_caption(cx);
+                    this.redraw(cx);
+                }
+                StudioEvent::StateChanged => this.redraw(cx),
                 StudioEvent::SaveStateChanged | StudioEvent::Problem(_) => {}
             }),
-            cx.subscribe(&playback, |this, _, _: &PlaybackEvent, cx| this.moved(cx)),
+            cx.subscribe(&playback, |this, _, event: &PlaybackEvent, cx| {
+                if *event == PlaybackEvent::RecordsRead {
+                    this.document_changed(Changes::CAPTIONS, cx);
+                } else {
+                    this.moved(cx);
+                }
+            }),
         ];
         let this = cx.weak_entity();
         let folder = session.read(cx).dir().to_path_buf();
@@ -178,6 +191,7 @@ impl Timeline {
             titles: Vec::new(),
             masks: Vec::new(),
             sounds: Vec::new(),
+            captions: Default::default(),
             silenced: HashMap::new(),
             all_rows: Vec::new(),
             clips_top: 0.,
@@ -261,10 +275,12 @@ impl Timeline {
             | Changes::MASKS
             | Changes::ANNOTATIONS
             | Changes::TITLE_CARDS
-            | Changes::ZOOM;
+            | Changes::ZOOM
+            | Changes::CAPTIONS;
         let Some(document) = self.session.read(cx).document().cloned() else {
             return;
         };
+        self.follow_captions(changes, &document, cx);
         if changes.intersects(shown) {
             self.map = TimeMap::new(&document);
             self.images = images::images(&document);
@@ -282,6 +298,7 @@ impl Timeline {
             self.scale.set_frames(frames.max(last.unwrap_or_default()));
             self.all_rows = rows::rows_of(
                 &document,
+                self.captions.is_shown,
                 &self.images,
                 (&self.titles, &self.drawings, &self.masks),
                 &self.sounds,
@@ -346,6 +363,7 @@ impl Timeline {
     fn row_of(&self, item: Item) -> Option<Kind> {
         match PieceKind::of(item)? {
             PieceKind::Clips => Some(Kind::Clips),
+            PieceKind::Captions => Some(Kind::Captions),
             PieceKind::Images => self.image(item).map(Image::row),
             PieceKind::Zooms => Some(Kind::Zooms),
             PieceKind::Drawings => self.row_of_levelled::<Annotation>(item),
@@ -490,7 +508,8 @@ impl Render for Timeline {
             .child(measure.absolute().size_full())
             .child(self.lanes.clone().cached(over.clone()))
             .child(self.playhead.clone().cached(over))
-            .children(self.name_field(&t));
+            .children(self.name_field(&t))
+            .children(self.words_field(&t, cx));
         div()
             .id("timeline-files")
             .size_full()

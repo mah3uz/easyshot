@@ -190,7 +190,12 @@ impl Timeline {
             let gone = gone[kind as usize].iter();
             gone.filter_map(move |item| kind.parts().removal(*item))
         });
-        if self.change_all(label, ops.collect(), cx) {
+        let captions = &gone[PieceKind::Captions as usize];
+        let ops = match self.and_captions_cut(ops.collect(), captions, cx) {
+            Ok(ops) => ops,
+            Err(error) => return self.refuse(error.to_string().into(), cx),
+        };
+        if self.change_all(label, ops, cx) {
             for (stop, next) in self.stops.iter_mut().zip(next) {
                 stop.current = next;
             }
@@ -271,7 +276,10 @@ impl Timeline {
     }
 
     pub(crate) fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.cancel_gesture(cx) || self.cancel_naming(window, cx) {
+        if self.cancel_gesture(cx)
+            || self.cancel_naming(window, cx)
+            || self.cancel_typing(window, cx)
+        {
             return;
         }
         if self.session.read(cx).selection().is_empty() {

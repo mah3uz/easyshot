@@ -32,7 +32,7 @@ use crate::keys::{CONTEXT, Command, Run};
 use crate::playback::{Playback, PlaybackEvent};
 use crate::sources::Sources;
 use crate::strings::fl;
-use crate::timeline::{SettingsWanted, Timeline, TypingWanted};
+use crate::timeline::{CaptionsWanted, SettingsWanted, Timeline, TypingWanted};
 use crate::{StudioEvent, StudioSession};
 use close::Asking;
 use es_engine::player::Output;
@@ -183,9 +183,7 @@ impl StudioWindow {
                 &timeline,
                 window,
                 |this, _, wanted: &SettingsWanted, window, cx| {
-                    if !this.is_open(Place::Inspector) {
-                        this.toggle(Place::Inspector, window, cx);
-                    }
+                    this.open_inspector(window, cx);
                     this.inspector_view
                         .update(cx, |i, cx| i.show_settings(wanted, cx));
                 },
@@ -194,6 +192,15 @@ impl StudioWindow {
                 this.playback.update(cx, |p, cx| p.pause(cx));
                 this.pin.update(cx, |pin, cx| pin.type_soon(wanted, cx));
             }),
+            cx.subscribe_in(
+                &timeline,
+                window,
+                |this, _, wanted: &CaptionsWanted, window, cx| {
+                    this.open_inspector(window, cx);
+                    this.inspector_view
+                        .update(cx, |i, cx| i.do_for_captions(wanted, window, cx));
+                },
+            ),
             cx.on_focus_lost(window, |this, window, cx| {
                 // The panel and its share popover have the focus a frame before they are drawn.
                 let export = this.export.read(cx);
@@ -232,6 +239,12 @@ impl StudioWindow {
         this.fill(Place::Timeline, timeline, cx);
         this.fill(Place::Inspector, inspector, cx);
         this
+    }
+
+    fn open_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_open(Place::Inspector) {
+            self.toggle(Place::Inspector, window, cx);
+        }
     }
 
     pub fn session(&self) -> &Entity<StudioSession> {

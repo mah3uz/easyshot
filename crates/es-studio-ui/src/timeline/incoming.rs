@@ -1,6 +1,6 @@
 use super::clips::landing;
 use super::gesture::Gesture;
-use super::kinds::{PieceKind, drawings, masks, titles};
+use super::kinds::{PieceKind, captions, drawings, masks, titles};
 use super::layout::same_picture;
 use super::menu::Choices;
 use super::rows::RULER;
@@ -465,10 +465,13 @@ impl Timeline {
         let [text, shape] = drawings::add_rows(self, words, None, cx);
         let title = titles::add_row(self, fl!("studio-add-title"), None, cx);
         let mask = masks::add_row(self, fl!("studio-add-mask"), None, cx);
+        let words = [text, shape, title]
+            .into_iter()
+            .chain(captions::add_row(self, cx));
         let choices = Choices {
             own: vec![
                 vec![video, image, sound, music],
-                vec![text, shape, title],
+                words.collect(),
                 vec![zoom, mask],
             ],
             ..Choices::default()

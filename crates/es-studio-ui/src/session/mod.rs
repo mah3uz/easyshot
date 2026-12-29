@@ -9,6 +9,7 @@ mod words;
 pub(crate) use agent::is_agents;
 pub use agent::{AgentChange, AgentWork};
 pub use changes::Changes;
+pub(crate) use changes::MOVES_WORDS;
 pub use disk::{AUTOSAVE_DELAY, Closing, SaveState};
 pub use item::Item;
 pub(crate) use load::explain;

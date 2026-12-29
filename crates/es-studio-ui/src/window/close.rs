@@ -45,6 +45,7 @@ impl StudioWindow {
     pub fn request_close(&mut self, cx: &mut Context<Self>) -> Task<bool> {
         self.frames.update(cx, |frames, _| frames.stop());
         self.sources.update(cx, |s, cx| s.cancel_adding(cx));
+        self.timeline_view.update(cx, |t, cx| t.keep_typed(cx));
         let listening = self.inspector_view.update(cx, |i, cx| {
             i.keep_typed(cx);
             i.stop_captions(cx)

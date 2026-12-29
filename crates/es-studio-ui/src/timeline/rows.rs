@@ -18,11 +18,12 @@ const GAP: f64 = 6.;
 const CLIPS: f64 = 64.;
 const SOUND: f64 = 44.;
 const LEAST_SOUND: f64 = 28.;
-const BARS: f64 = 26.;
+pub const BARS: f64 = 26.;
 const IMAGES: f64 = 36.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    Captions,
     /// Counted up from the video: an image lies over those in the rows below it.
     Images(usize),
     Titles(usize),
@@ -43,7 +44,8 @@ impl Kind {
     pub fn track(self) -> Option<usize> {
         match self {
             Kind::Sound(index) | Kind::More(index, _) => Some(index),
-            Kind::Images(_)
+            Kind::Captions
+            | Kind::Images(_)
             | Kind::Titles(_)
             | Kind::Drawings(_)
             | Kind::Zooms
@@ -117,6 +119,7 @@ pub fn rows(doc: &EditDocument) -> Vec<Row> {
     let map = TimeMap::new(doc);
     rows_of(
         doc,
+        false,
         &images(doc),
         (
             &levelled(doc, &map),
@@ -140,6 +143,7 @@ pub fn free_row(rows: &mut Vec<Vec<Range<i64>>>, places: Vec<Range<i64>>) -> usi
 
 pub fn rows_of(
     doc: &EditDocument,
+    has_captions: bool,
     images: &[Image],
     (titles, drawings, masks): (&[Titled], &[DrawnShape], &[Masked]),
     sounds: &[Sound],
@@ -160,6 +164,14 @@ pub fn rows_of(
             });
         }
     };
+    let (captions, name) = (usize::from(has_captions), fl!("studio-tab-captions"));
+    bars(
+        &mut rows,
+        captions,
+        |_| Kind::Captions,
+        name,
+        IconName::Captions,
+    );
     let titles = levels(titles);
     let name = fl!("studio-lane-titles");
     bars(&mut rows, titles, Kind::Titles, name, IconName::Heading);

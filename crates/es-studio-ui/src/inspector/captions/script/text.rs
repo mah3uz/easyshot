@@ -1,4 +1,6 @@
-use es_model::studio::{ClipId, EditDocument, SourceId, Ticks, Transcript, WordId, space_between};
+use es_model::studio::{
+    ClipId, EditDocument, FrameRate, SourceId, Ticks, Transcript, WordId, space_between,
+};
 use es_studio::{Shown, Spoken, TimeMap, ends_sentence, shown, spoken};
 use gpui::SharedString;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -19,6 +21,18 @@ pub struct Word {
     pub start: Ticks,
     pub end: Ticks,
     pub has_space_after: bool,
+}
+
+/// The first and the last of the words of a caption, each with a moment at which it is said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WordRun {
+    pub first: (WordId, Ticks),
+    pub last: (WordId, Ticks),
+}
+
+pub(crate) fn frame_from(fps: FrameRate, t: Ticks) -> i64 {
+    let frame = fps.frame_at(t);
+    frame + i64::from(fps.frame_start(frame) < t)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -200,6 +214,31 @@ impl Text {
 
     pub fn place(&self, id: WordId) -> Option<usize> {
         self.first_place.get(&id).copied()
+    }
+
+    pub(crate) fn words_of(&self, run: &WordRun) -> Option<Range<usize>> {
+        let place = |(id, at): (WordId, Ticks)| {
+            let after = self.words.partition_point(|w| w.start <= at);
+            self.words[..after].iter().rposition(|w| w.id == id)
+        };
+        let (first, last) = (place(run.first)?, place(run.last)?);
+        (first <= last).then_some(first..last + 1)
+    }
+
+    pub(crate) fn said(&self, words: Range<usize>) -> String {
+        let mut said = String::new();
+        for (i, word) in self.words[words.clone()].iter().enumerate() {
+            said.push_str(&word.text);
+            if word.has_space_after && i + 1 < words.len() {
+                said.push(' ');
+            }
+        }
+        said
+    }
+
+    /// A video can be on the timeline twice, and then so are its words.
+    pub(crate) fn places(&self, words: Range<usize>) -> impl Iterator<Item = (WordId, ClipId)> {
+        self.words[words].iter().map(|w| (w.id, w.clip))
     }
 
     pub fn ids(&self, words: Range<usize>) -> Vec<WordId> {

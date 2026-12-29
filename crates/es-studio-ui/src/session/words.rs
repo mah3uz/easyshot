@@ -1,7 +1,8 @@
 use super::{Changes, EditError, StudioEvent, StudioSession};
-use es_model::studio::Transcript;
+use crate::strings::fl;
+use es_model::studio::{Transcript, WordId};
 use es_project::{ProjectFile, Result};
-use es_studio::{Correction, Undo, take_back};
+use es_studio::{Correction, Undo, correct_run, take_back};
 use gpui::Context;
 
 #[derive(Default)]
@@ -98,6 +99,13 @@ impl StudioSession {
         self.changed(cx);
         self.words_changed(cx);
         Ok(true)
+    }
+
+    pub(crate) fn reword(&mut self, words: &[WordId], text: &str, cx: &mut Context<Self>) {
+        let label = fl!("studio-step-words-correct", words = words.len());
+        if let Err(error) = self.correct(label, |t| correct_run(t, words, text), cx) {
+            tracing::warn!(%error, "the words were not corrected");
+        }
     }
 
     pub(super) fn go_over_words(&mut self, change: Undo, cx: &mut Context<Self>) {

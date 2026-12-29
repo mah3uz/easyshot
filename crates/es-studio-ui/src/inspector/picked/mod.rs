@@ -229,13 +229,16 @@ fn times(speed: Speed) -> f64 {
 }
 
 fn tab_of(item: Item) -> Option<Tab> {
-    let tab = PieceKind::of(item).map(tab_with);
+    // The words of a caption have their place in a tab, which is opened only when it is asked for.
+    let kind = PieceKind::of(item).filter(|kind| *kind != PieceKind::Captions);
+    let tab = kind.map(tab_with);
     tab.filter(|tab| tab.is_for().is_none())
 }
 
 fn tab_with(kind: PieceKind) -> Tab {
     match kind {
         PieceKind::Clips => Tab::Clip,
+        PieceKind::Captions => Tab::Captions,
         PieceKind::Images => Tab::Image,
         PieceKind::Zooms => Tab::Zoom,
         PieceKind::Drawings => Tab::Drawing,
@@ -349,6 +352,7 @@ impl Picked {
                 let sounds = self.sounds.iter();
                 sounds.map(|sound| sound::read(knob, sound)).collect()
             }
+            PieceKind::Captions => Vec::new(),
         }
     }
 
@@ -399,7 +403,7 @@ impl Picked {
                 let styled = styled::chosen(kind, &self.placed, doc);
                 styled.iter().filter_map(|s| s.patched(&patch)).collect()
             }
-            PieceKind::Clips => Vec::new(),
+            PieceKind::Clips | PieceKind::Captions => Vec::new(),
         }
     }
 
@@ -435,6 +439,9 @@ impl Inspector {
         };
         if tab == Tab::Audio {
             self.close_review(cx);
+        }
+        if tab == Tab::Captions {
+            self.show_words(false, cx);
         }
         self.show(tab, cx);
         self.scroll_to_top();
@@ -479,6 +486,7 @@ impl Inspector {
     }
 
     pub(super) fn selection_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.choose_words_of_the_selected(cx);
         let (items, clips) = (self.selected_items(cx), self.selected_clips(cx));
         let timeline = self.timeline.read(cx);
         let placed = [

@@ -6,7 +6,7 @@ use crate::strings::fl;
 use es_geom::Rgba;
 use es_model::Swatch;
 use es_model::studio::{CaptionPosition, CaptionStyle, EditDocument};
-use es_studio::ops::{CaptionStyleSet, CaptionsEnable};
+use es_studio::ops::{CaptionStyleSet, CaptionsEnable, Op};
 use es_ui::background_names::colour_name;
 use es_ui::components::{ButtonKind, EditorButton, Segment, Segmented};
 use es_ui::tokens::Tokens;
@@ -54,16 +54,21 @@ fn behind() -> Colours {
     std::iter::once(black).chain(colours(others)).collect()
 }
 
+pub(crate) fn captions_shown(shows: bool) -> (String, Op) {
+    let step = match shows {
+        true => fl!("studio-step-captions-show"),
+        false => fl!("studio-step-captions-hide"),
+    };
+    let op = CaptionsEnable {
+        enabled: shows,
+        language: None,
+    };
+    (step, op.into())
+}
+
 impl Inspector {
     pub fn show_captions(&mut self, shows: bool, cx: &mut Context<Self>) {
-        let step = match shows {
-            true => fl!("studio-step-captions-show"),
-            false => fl!("studio-step-captions-hide"),
-        };
-        let op = CaptionsEnable {
-            enabled: shows,
-            language: None,
-        };
+        let (step, op) = captions_shown(shows);
         self.change(step, op, cx);
     }
 

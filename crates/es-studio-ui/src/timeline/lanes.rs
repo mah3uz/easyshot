@@ -28,6 +28,7 @@ pub struct Drawn {
     pub clips: usize,
     pub pictures: usize,
     pub bars: usize,
+    pub captions: usize,
     pub is_waiting: bool,
 }
 

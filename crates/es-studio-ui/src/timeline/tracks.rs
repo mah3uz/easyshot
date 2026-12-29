@@ -137,9 +137,11 @@ impl Timeline {
             .icon(IconName::SquareDashed)
             .disabled(self.on_track(track).is_empty())
             .on_click(cx.listener(move |t, _, _, cx| t.select_track(track, cx)));
+        let adds = kind.parts().adds(self, None, cx);
+        let own = kind.parts().track_own(self, cx).into_iter().collect();
         let choices = Choices {
             mute: kind.parts().track_mute(self, track, cx),
-            own: vec![kind.parts().adds(self, None, cx), vec![all]],
+            own: vec![adds, vec![all], own],
             settings: Some(self.settings_row(kind, Some(track), cx)),
             ..Choices::default()
         };

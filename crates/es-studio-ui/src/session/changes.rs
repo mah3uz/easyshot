@@ -26,6 +26,13 @@ bitflags::bitflags! {
     }
 }
 
+/// What can change which words are heard, and when.
+pub(crate) const MOVES_WORDS: Changes = Changes::SOURCES
+    .union(Changes::CLIPS)
+    .union(Changes::FPS)
+    .union(Changes::AUDIO)
+    .union(Changes::WORDS);
+
 fn pictures(sources: &[Source]) -> impl Iterator<Item = Source> {
     sources.iter().cloned().map(|mut source| {
         source.offsets = Offsets {

@@ -231,6 +231,9 @@ impl Timeline {
         if is_chosen && kind.parts().brings_the_playhead() {
             self.enter(item, place, cx);
         }
+        if is_chosen && (at.is_none() || event.click_count() > 1) {
+            kind.parts().open(self, (item, place), window, cx);
+        }
         self.redraw(cx);
     }
 

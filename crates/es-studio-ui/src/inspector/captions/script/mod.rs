@@ -5,11 +5,14 @@ mod find;
 mod text;
 mod view;
 
+pub(crate) use cut::cuts;
 pub use text::Text;
+pub(crate) use text::{WordRun, frame_from};
 
 use crate::playback::{Playback, PlaybackEvent};
+use crate::session::MOVES_WORDS;
 use crate::strings::fl;
-use crate::{Changes, State, StudioEvent, StudioSession};
+use crate::{State, StudioEvent, StudioSession};
 use edit::Typing;
 use es_engine::player::Seek;
 use es_studio::ops::Batch;
@@ -58,16 +61,11 @@ impl Script {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let with_words = Changes::SOURCES
-            .union(Changes::CLIPS)
-            .union(Changes::FPS)
-            .union(Changes::AUDIO)
-            .union(Changes::WORDS);
         let mut subscriptions = vec![
-            cx.subscribe(&session, move |this, _, event: &StudioEvent, cx| {
+            cx.subscribe(&session, |this, _, event: &StudioEvent, cx| {
                 match event {
                     StudioEvent::DocumentChanged(changes) => {
-                        this.is_old |= changes.intersects(with_words);
+                        this.is_old |= changes.intersects(MOVES_WORDS);
                     }
                     StudioEvent::StateChanged => {}
                     _ => return,
@@ -240,9 +238,7 @@ impl Script {
         let (Some(word), Some(document)) = (self.text.words.get(word), document) else {
             return;
         };
-        let frame = document.fps.frame_at(word.start);
-        let is_before = document.fps.frame_start(frame) < word.start;
-        let frame = frame + i64::from(is_before);
+        let frame = frame_from(document.fps, word.start);
         self.follows = true;
         self.playback
             .update(cx, |playback, cx| playback.seek(frame, Seek::Exact, cx));
@@ -257,7 +253,8 @@ impl Script {
         let (Some(document), Some(transcript)) = (session.document(), session.transcript()) else {
             return;
         };
-        let cuts = cut::cuts(document, transcript, &self.text, chosen.clone());
+        let places = self.text.places(chosen.clone()).collect();
+        let cuts = cuts(document, transcript, &self.text, &places);
         if cuts.is_empty() {
             return;
         }
@@ -274,6 +271,17 @@ impl Script {
         self.is_old = true;
         self.read_again(cx);
         cx.notify();
+    }
+
+    pub(crate) fn choose_run(&mut self, run: &WordRun, cx: &mut Context<Self>) {
+        self.read_again(cx);
+        if let Some(words) = self.text.words_of(run) {
+            self.keep_typed(cx);
+            (self.anchor, self.head) = (words.start, words.end - 1);
+            self.has_chosen = true;
+            self.to_show = Some(words.start);
+            cx.notify();
+        }
     }
 
     pub fn chosen(&self) -> Option<Range<usize>> {

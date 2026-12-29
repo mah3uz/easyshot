@@ -18,7 +18,7 @@ use es_studio::ops::Op;
 use es_ui::components::MenuEntry;
 use es_ui::icons::IconName;
 use es_ui::tokens::Tokens;
-use gpui::{App, Context, IntoElement, ParentElement, Styled, Window, div, px};
+use gpui::{App, Context, IntoElement, ParentElement, Styled, Window, px};
 use gpui_component::Icon;
 use std::marker::PhantomData;
 use std::ops::Range;
@@ -27,7 +27,6 @@ const LENGTH: Ticks = Ticks(3 * Ticks::PER_SECOND);
 /// With less than this left of the video, a new one starts earlier instead of being this short.
 const LEAST_NEW: Ticks = Ticks::from_millis(500);
 const ICON: f64 = 12.;
-const LEAST_NAME: f64 = 20.;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Levelled<T> {
@@ -123,10 +122,7 @@ fn facts<T: OnLevels>(what: &T, room: f64, t: &Tokens) -> Facts {
     });
     let room = room - ICON - GAP;
     let is_all = room >= name.chars().count() as f64 * WIDEST_FIGURE;
-    let name = (room >= LEAST_NAME).then(|| {
-        let name = div().max_w(px(room as f32)).truncate().child(name);
-        name.into_any_element()
-    });
+    let name = bars::name(name, room);
     Facts {
         shown: icon.into_iter().chain(name).collect(),
         is_all,

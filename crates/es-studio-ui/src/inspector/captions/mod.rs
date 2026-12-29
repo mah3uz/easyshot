@@ -8,14 +8,17 @@ mod words;
 
 pub use job::Now;
 pub(super) use look::CaptionInk;
+pub(crate) use look::captions_shown;
 pub use save::{Saver, Subtitles};
 pub use script::Script;
+pub(crate) use script::{Text, WordRun, cuts, frame_from};
 pub use speech::{Asked, Speech};
 
 use super::rows::{column, reason};
 use super::{Inspector, Tab};
 use crate::export::Ended;
 use crate::strings::fl;
+use crate::timeline::CaptionsWanted;
 use es_model::studio::{EditDocument, SourceId, Transcript};
 use es_project::{corrected, not_transcribed, with_sound};
 use es_store::Paths;
@@ -27,7 +30,7 @@ use futures::FutureExt;
 use futures::channel::oneshot;
 use gpui::{
     AnyElement, App, AppContext, AsyncApp, Context, Entity, IntoElement, ParentElement,
-    SharedString, Styled, Task, WeakEntity,
+    SharedString, Styled, Task, WeakEntity, Window,
 };
 use job::{Order, Stop, Trouble};
 use speech::OnThisComputer;
@@ -148,6 +151,35 @@ impl Inspector {
         self.captions.shows_words = shows;
         self.scroll_to_top();
         cx.notify();
+    }
+
+    pub(crate) fn do_for_captions(
+        &mut self,
+        wanted: &CaptionsWanted,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show(Tab::Captions, cx);
+        self.captions.is_making_again = false;
+        self.show_words(matches!(wanted, CaptionsWanted::Typing(_)), cx);
+        match wanted {
+            CaptionsWanted::Typing(run) => self.captions.script.update(cx, |script, cx| {
+                script.choose_run(run, cx);
+                script.start_typing(window, cx);
+            }),
+            CaptionsWanted::Subtitles(kind) => {
+                self.scroll.scroll_to_bottom();
+                self.save_subtitles(*kind, cx);
+            }
+        }
+    }
+
+    pub(super) fn choose_words_of_the_selected(&self, cx: &mut Context<Self>) {
+        let run = self.timeline.read(cx).words_selected(cx);
+        if let Some(run) = run.filter(|_| self.tab == Tab::Captions) {
+            let script = &self.captions.script;
+            script.update(cx, |script, cx| script.choose_run(&run, cx));
+        }
     }
 
     pub(crate) fn keep_typed(&mut self, cx: &mut Context<Self>) {

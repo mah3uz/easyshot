@@ -1,9 +1,8 @@
 use super::Script;
-use crate::strings::fl;
+use crate::field;
 use es_model::studio::WordId;
-use es_studio::correct_run;
-use gpui::{App, AppContext, Context, Entity, Subscription, Window};
-use gpui_component::input::{InputEvent, InputState};
+use gpui::{App, Context, Entity, Subscription, Window};
+use gpui_component::input::InputState;
 use std::ops::Range;
 
 pub(super) struct Typing {
@@ -32,30 +31,12 @@ impl Script {
             return;
         }
         let words = self.chosen().unwrap_or(self.head..self.head + 1);
-        let mut said = String::new();
-        for (i, word) in self.text.words[words.clone()].iter().enumerate() {
-            said.push_str(&word.text);
-            if word.has_space_after && i + 1 < words.len() {
-                said.push(' ');
+        let said = self.text.said(words.clone());
+        let (field, typed) = field::open(said, window, cx, |this, has_entered, window, cx| {
+            this.keep_typed(cx);
+            if has_entered {
+                window.focus(&this.focus, cx);
             }
-        }
-        let field = cx.new(|cx| InputState::new(window, cx).default_value(said));
-        let typed =
-            cx.subscribe_in(
-                &field,
-                window,
-                |this, _, event: &InputEvent, window, cx| match event {
-                    InputEvent::PressEnter { .. } => {
-                        this.keep_typed(cx);
-                        window.focus(&this.focus, cx);
-                    }
-                    InputEvent::Blur => this.keep_typed(cx),
-                    InputEvent::Change | InputEvent::Focus => {}
-                },
-            );
-        field.update(cx, |field, cx| {
-            field.focus(window, cx);
-            field.select_all(window, cx);
         });
         self.typing = Some(Typing {
             ids: self.text.ids(words.clone()),
@@ -72,8 +53,9 @@ impl Script {
             return;
         };
         let text = typing.field.read(cx).value();
-        let label = fl!("studio-step-words-correct", words = typing.ids.len());
-        self.correct(label, |t| correct_run(t, &typing.ids, &text), cx);
+        self.session
+            .update(cx, |s, cx| s.reword(&typing.ids, &text, cx));
+        self.is_old = true;
         cx.notify();
     }
 

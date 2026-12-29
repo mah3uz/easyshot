@@ -273,6 +273,7 @@ fn what_lies_on_the_video_stays_where_it_was_on_it() {
     sits_on_what_is_painted(&mut studio, AT_REST + 2, "after");
 
     studio.apply([style(0., VideoAspect::NineSixteen, VideoFit::Fill)]);
+    go(&mut studio, AT_REST + 3);
     let picture = studio.update(|this, _, cx| this.canvas().read(cx).place().unwrap());
     studio.begin_crop();
     let whole = studio.update(|this, _, cx| this.canvas().read(cx).place().unwrap());
@@ -280,7 +281,7 @@ fn what_lies_on_the_video_stays_where_it_was_on_it() {
     assert!((shape(whole) - 16. / 9.).abs() < 0.02, "{whole:?}");
     studio.key("escape");
     studio.wait_for_picture();
-    go(&mut studio, AT_REST + 3);
+    go(&mut studio, AT_REST + 4);
     let again = studio.update(|this, _, cx| this.canvas().read(cx).place().unwrap());
     assert!(
         (shape(again) - 9. / 16.).abs() < 0.02,

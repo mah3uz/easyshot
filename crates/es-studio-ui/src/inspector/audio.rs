@@ -88,6 +88,7 @@ fn sounds(doc: &EditDocument) -> impl Iterator<Item = (String, &SoundTrack)> {
         Kind::Images(_)
         | Kind::Titles(_)
         | Kind::Drawings(_)
+        | Kind::Captions
         | Kind::Zooms
         | Kind::Masks(_)
         | Kind::Clips

@@ -1,4 +1,5 @@
 mod bars;
+pub mod captions;
 pub mod clips;
 pub mod drawings;
 pub mod images;
@@ -21,13 +22,14 @@ use crate::Item;
 use es_model::studio::{Annotation, EditDocument, Mask, TitleCard};
 use es_studio::ops::Op;
 use es_ui::components::MenuEntry;
-use gpui::{App, Context, Modifiers, Pixels, Point};
+use gpui::{App, Context, Modifiers, Pixels, Point, Window};
 use std::collections::BTreeSet;
 use std::ops::Range;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PieceKind {
     Clips,
+    Captions,
     Images,
     Drawings,
     Titles,
@@ -37,8 +39,9 @@ pub enum PieceKind {
 }
 
 impl PieceKind {
-    pub const ALL: [PieceKind; 7] = [
+    pub const ALL: [PieceKind; 8] = [
         Self::Clips,
+        Self::Captions,
         Self::Images,
         Self::Drawings,
         Self::Titles,
@@ -50,6 +53,7 @@ impl PieceKind {
     pub fn of(item: Item) -> Option<PieceKind> {
         match item {
             Item::Clip(_) => Some(Self::Clips),
+            Item::Caption(..) => Some(Self::Captions),
             Item::Image(_) => Some(Self::Images),
             Item::Zoom(_) => Some(Self::Zooms),
             Item::Annotation(_) => Some(Self::Drawings),
@@ -62,6 +66,7 @@ impl PieceKind {
 
     pub fn of_row(row: &Row) -> PieceKind {
         match row.kind {
+            rows::Kind::Captions => Self::Captions,
             rows::Kind::Images(_) => Self::Images,
             rows::Kind::Zooms => Self::Zooms,
             rows::Kind::Drawings(_) => Self::Drawings,
@@ -75,6 +80,7 @@ impl PieceKind {
     pub fn parts(self) -> &'static dyn Parts {
         match self {
             Self::Clips => &clips::Clips,
+            Self::Captions => &captions::Captions,
             Self::Images => &images::Images,
             Self::Zooms => &zooms::Zooms,
             Self::Drawings => &levelled::Levels::<Annotation>::PARTS,
@@ -110,6 +116,14 @@ pub trait Parts {
         None
     }
 
+    fn track_own(&self, _: &Timeline, _: &mut Context<Timeline>) -> Option<MenuEntry> {
+        None
+    }
+
+    fn can_be_copied(&self) -> bool {
+        true
+    }
+
     fn copy(&self, timeline: &Timeline, at: At, cx: &App) -> Option<(String, Vec<Op>)>;
 
     fn newest(&self, document: &EditDocument) -> Option<Item>;
@@ -139,6 +153,8 @@ pub trait Parts {
     fn brings_the_playhead(&self) -> bool {
         false
     }
+
+    fn open(&self, _: &mut Timeline, _: At, _: &mut Window, _: &mut Context<Timeline>) {}
 
     fn best_seen(&self, timeline: &Timeline, (item, place): At) -> Option<i64> {
         let piece = timeline.piece(item)?;

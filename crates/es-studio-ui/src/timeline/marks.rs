@@ -2,18 +2,16 @@ use super::Timeline;
 use super::piece::leave;
 use super::points::{self, Flag, Points};
 use super::rows::TICKS;
-use crate::keys::PANEL;
+use crate::field;
 use crate::strings::fl;
 use es_model::studio::{ClipId, EditDocument, EditRange, MarkerId};
 use es_studio::RangeError;
 use es_studio::ops::{Ends, MarkerAdd, MarkerRemove, MarkerSet, Op, RangeSet};
-use es_ui::tokens::{Tokens, Typeset};
+use es_ui::tokens::Tokens;
 use gpui::{
-    AppContext, ClickEvent, Context, Entity, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, SharedString, Styled, Subscription, Window, div, px,
+    ClickEvent, Context, Entity, IntoElement, SharedString, Styled, Subscription, Window, px,
 };
-use gpui_component::Sizable;
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::input::InputState;
 
 const FIELD: f64 = 200.;
 
@@ -224,23 +222,11 @@ impl Timeline {
         };
         self.current_flag = Some((id, clip));
         self.scale.bring(flag.frame);
-        let field = cx.new(|cx| InputState::new(window, cx).default_value(flag.name));
-        let typed =
-            cx.subscribe_in(
-                &field,
-                window,
-                |this, _, event: &InputEvent, window, cx| match event {
-                    InputEvent::PressEnter { .. } => {
-                        window.focus(&this.flag_focus, cx);
-                        this.keep_name(cx);
-                    }
-                    InputEvent::Blur => this.keep_name(cx),
-                    InputEvent::Change | InputEvent::Focus => {}
-                },
-            );
-        field.update(cx, |field, cx| {
-            field.focus(window, cx);
-            field.select_all(window, cx);
+        let (field, typed) = field::open(flag.name, window, cx, |this, has_entered, window, cx| {
+            if has_entered {
+                window.focus(&this.flag_focus, cx);
+            }
+            this.keep_name(cx);
         });
         self.naming = Some(Naming {
             id,
@@ -277,22 +263,11 @@ impl Timeline {
         let flag = flags.find(|f| (f.id, f.clip) == (naming.id, naming.clip))?;
         let x = self.scale.x(flag.frame as f64) - 1.;
         let left = x.min(self.scale.width() - FIELD - 4.).max(4.);
-        let field = Input::new(&naming.field)
-            .xsmall()
-            .typeset(t.type_scale.label)
-            .aria_label(fl!("studio-marker-name"));
-        let field = div()
-            .id("marker-name")
-            .key_context(PANEL)
-            .absolute()
+        let label = fl!("studio-marker-name");
+        let field = field::over("marker-name", &naming.field, label, t)
             .left(px(left as f32))
             .top(px(TICKS as f32 - 3.))
-            .w(px(FIELD as f32))
-            .rounded(px(6.))
-            .bg(t.window)
-            .shadow_md()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(field);
+            .w(px(FIELD as f32));
         Some(field)
     }
 

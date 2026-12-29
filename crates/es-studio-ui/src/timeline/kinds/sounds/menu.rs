@@ -85,7 +85,8 @@ pub fn track_mute(
             let ops = mute_ops(timeline.sounds(), &items, !is_muted);
             (is_muted, mute_label(!is_muted, items.len()), ops)
         }
-        Kind::Images(_)
+        Kind::Captions
+        | Kind::Images(_)
         | Kind::Titles(_)
         | Kind::Drawings(_)
         | Kind::Zooms

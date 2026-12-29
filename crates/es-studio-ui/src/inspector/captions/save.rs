@@ -24,7 +24,7 @@ pub(super) fn ask_where(folder: &Path, name: &str, cx: &mut App) -> Task<Option<
 }
 
 impl Subtitles {
-    pub(super) const ALL: [Subtitles; 2] = [Subtitles::Srt, Subtitles::Vtt];
+    pub(crate) const ALL: [Subtitles; 2] = [Subtitles::Srt, Subtitles::Vtt];
 
     fn extension(self) -> &'static str {
         match self {
@@ -40,7 +40,7 @@ impl Subtitles {
         }
     }
 
-    pub(super) fn label(self) -> String {
+    pub(crate) fn label(self) -> String {
         match self {
             Subtitles::Srt => fl!("studio-captions-srt"),
             Subtitles::Vtt => fl!("studio-captions-vtt"),

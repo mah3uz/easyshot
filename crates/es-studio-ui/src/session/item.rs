@@ -1,6 +1,6 @@
 use es_model::studio::{
     AnnotationId, ClipId, ClipTrack, EditDocument, ImageId, MarkerId, MaskId, SceneId, SoundId,
-    TitleId, ZoomId,
+    TitleId, WordId, ZoomId,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -15,6 +15,8 @@ pub enum Item {
     TitleCard(TitleId),
     Scene(SceneId),
     Marker(MarkerId),
+    /// By its first word and how many captions before it start with the same one.
+    Caption(WordId, usize),
 }
 
 impl Item {
@@ -34,6 +36,7 @@ impl Item {
             Item::TitleCard(id) => doc.title_cards.iter().any(|x| x.id == id),
             Item::Scene(id) => doc.scenes.iter().any(|x| x.id == id),
             Item::Marker(id) => doc.markers.iter().any(|x| x.id == id),
+            Item::Caption(..) => doc.captions.enabled,
         }
     }
 }

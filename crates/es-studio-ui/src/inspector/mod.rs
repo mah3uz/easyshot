@@ -17,6 +17,7 @@ mod zoom;
 
 pub use background::Library;
 pub use captions::{Asked, Now, Saver, Script, Speech, Subtitles};
+pub(crate) use captions::{Text, WordRun, captions_shown, cuts, frame_from};
 pub use crop::Side;
 pub use files::{Chooser, Wanted};
 pub use knobs::Knob;

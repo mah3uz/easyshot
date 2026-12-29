@@ -18,7 +18,7 @@ const TALK: &str = "So, um, welcome back everybody. Today I want to show you how
     Last, storage. This page shows how much space your recordings take, and what can go. \
     That is all for today. Thank you for watching, and see you next time.";
 
-fn talk() -> Recording {
+pub fn talk() -> Recording {
     let video = "gradients=s=1280x720:r=10:d=75:speed=0.02:nb_colors=5:seed=3";
     let inputs = ["-f", "lavfi", "-i", video, "-f", "lavfi", "-i", "sine=d=75"];
     let recording = Recording::made_of("Settings window.easyshotrec", &inputs);

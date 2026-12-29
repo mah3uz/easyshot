@@ -43,6 +43,8 @@ mod sources_sound_looks;
 mod sources_sounds;
 mod studio;
 mod timeline;
+mod timeline_captions;
+mod timeline_captions_looks;
 mod timeline_drawings;
 mod timeline_drawings_looks;
 mod timeline_edits;
