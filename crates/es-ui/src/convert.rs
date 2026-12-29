@@ -1,6 +1,7 @@
-use es_geom::{Point, Rect, Rgba};
-use gpui::{Bounds, Hsla, Pixels, RenderImage, px};
+use es_geom::{Affine, Point, Rect, Rgba};
+use gpui::{Bounds, Hsla, PathBuilder, Pixels, RenderImage, px};
 use image::{Frame, RgbaImage};
+use kurbo::PathEl;
 use std::sync::Arc;
 use tiny_skia::Pixmap;
 
@@ -24,6 +25,33 @@ pub fn bounds(r: Rect) -> Bounds<Pixels> {
         px_point(r.origin()),
         gpui::size(px(r.width() as f32), px(r.height() as f32)),
     )
+}
+
+pub fn add_to_path(pb: &mut PathBuilder, els: &[PathEl], ts: Affine) {
+    let mut open = false;
+    for el in els {
+        match *el {
+            PathEl::MoveTo(p) => {
+                if open {
+                    pb.close();
+                }
+                pb.move_to(px_point(ts * p));
+                open = true;
+            }
+            PathEl::LineTo(p) => pb.line_to(px_point(ts * p)),
+            PathEl::QuadTo(c, p) => pb.curve_to(px_point(ts * p), px_point(ts * c)),
+            PathEl::CurveTo(c1, c2, p) => {
+                pb.cubic_bezier_to(px_point(ts * p), px_point(ts * c1), px_point(ts * c2))
+            }
+            PathEl::ClosePath => {
+                pb.close();
+                open = false;
+            }
+        }
+    }
+    if open {
+        pb.close();
+    }
 }
 
 /// Premultiplied RGBA into GPUI's straight-alpha BGRA.

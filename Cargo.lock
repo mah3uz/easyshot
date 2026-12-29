@@ -2601,6 +2601,7 @@ dependencies = [
 name = "es-ui"
 version = "0.4.0"
 dependencies = [
+ "es-anno",
  "es-geom",
  "es-model",
  "es-protocol",
@@ -2613,6 +2614,7 @@ dependencies = [
  "i18n-embed",
  "i18n-embed-fl",
  "image",
+ "kurbo 0.13.1",
  "rust-embed",
  "thiserror 2.0.21",
  "tiny-skia 0.12.0",

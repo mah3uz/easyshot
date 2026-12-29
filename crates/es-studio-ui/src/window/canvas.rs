@@ -52,6 +52,13 @@ impl Canvas {
         self.pane
     }
 
+    pub(super) fn in_pane(&self, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+        Bounds {
+            origin: bounds.origin - self.pane.origin,
+            ..bounds
+        }
+    }
+
     fn measured(
         &mut self,
         stage: Bounds<Pixels>,

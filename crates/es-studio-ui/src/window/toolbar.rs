@@ -1,4 +1,4 @@
-use super::{StudioWindow, TITLE_BAR_HEIGHT};
+use super::{Cropping, StudioWindow, TITLE_BAR_HEIGHT};
 use crate::export::Export;
 use crate::keys::{CHOICE, Command, Run};
 use crate::playback::{Playback, PlaybackEvent, Quality};
@@ -32,9 +32,10 @@ pub struct Toolbar {
     session: Entity<StudioSession>,
     playback: Entity<Playback>,
     timeline: Entity<Timeline>,
+    cropping: Entity<Cropping>,
     export: Entity<Export>,
     inspector_open: bool,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl Toolbar {
@@ -43,12 +44,14 @@ impl Toolbar {
         session: Entity<StudioSession>,
         playback: Entity<Playback>,
         timeline: Entity<Timeline>,
+        cropping: Entity<Cropping>,
         export: Entity<Export>,
         cx: &mut Context<Self>,
     ) -> Self {
         let subscriptions = [
             cx.observe(&session, |_, _, cx| cx.notify()),
             cx.observe(&timeline, |_, _, cx| cx.notify()),
+            cx.observe(&cropping, |_, _, cx| cx.notify()),
             cx.subscribe(&playback, |_, _, event: &PlaybackEvent, cx| {
                 if *event == PlaybackEvent::Changed {
                     cx.notify();
@@ -60,6 +63,7 @@ impl Toolbar {
             session,
             playback,
             timeline,
+            cropping,
             export,
             inspector_open: true,
             _subscriptions: subscriptions,
@@ -114,6 +118,19 @@ impl Toolbar {
                 let _ = studio.update(cx, |studio, cx| studio.picked(window, cx));
             });
         div().w(px(72.)).key_context(CHOICE).child(choice)
+    }
+
+    fn crop(&self, cx: &Context<Self>) -> impl IntoElement {
+        let cropping = self.cropping.read(cx);
+        self.button(
+            "crop",
+            IconName::Crop,
+            fl!("studio-crop"),
+            Command::Crop,
+            cx,
+        )
+        .switch(cropping.is_cropping())
+        .disabled(!cropping.can_begin(cx))
     }
 
     fn save_control(&self, cx: &Context<Self>) -> Option<AnyElement> {
@@ -292,6 +309,7 @@ impl Render for Toolbar {
             fl!("studio-redo-step", step = step)
         });
         let has_document = session.document().is_some();
+        let is_cropping = self.cropping.read(cx).is_cropping();
         let inspector = if self.inspector_open {
             fl!("studio-inspector-hide")
         } else {
@@ -300,11 +318,11 @@ impl Render for Toolbar {
         let history = Capsule::new("history", fl!("studio-history-a11y"))
             .child(
                 self.button("undo", IconName::Undo2, undo, Command::Undo, cx)
-                    .disabled(!can_undo),
+                    .disabled(!can_undo || is_cropping),
             )
             .child(
                 self.button("redo", IconName::Redo2, redo, Command::Redo, cx)
-                    .disabled(!can_redo),
+                    .disabled(!can_redo || is_cropping),
             );
         let studio = self.studio.clone();
         TitleBar::new()
@@ -328,7 +346,8 @@ impl Render for Toolbar {
                             .disabled(!has_document),
                         )
                         .child(history)
-                        .child(self.tools(cx)),
+                        .child(self.tools(cx))
+                        .child(self.crop(cx)),
                 ),
             )
             .child(self.title(window, cx))

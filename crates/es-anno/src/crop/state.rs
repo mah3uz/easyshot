@@ -152,6 +152,13 @@ impl CropState {
         }
     }
 
+    pub fn kept(image: Size, rect: Rect) -> Self {
+        Self {
+            rect: rect.intersect(Rect::from_origin_size(Point::ZERO, image)),
+            ..Self::new(image)
+        }
+    }
+
     pub fn image_size(&self) -> Size {
         self.image
     }
@@ -175,6 +182,33 @@ impl CropState {
     pub fn min_size(&self) -> Size {
         let axis = |len: f64| (len * 0.01).max((len * 0.5).min(MIN_CROP_PIXELS));
         Size::new(axis(self.image.width), axis(self.image.height))
+    }
+
+    pub fn max_size(&self) -> Size {
+        let (w, h) = (self.image.width, self.image.height);
+        let (w, h) = self.ratio().map_or((w, h), |ratio| fit(w, h, ratio));
+        Size::new(w, h)
+    }
+
+    pub fn set_width(&mut self, width: f64) {
+        let width = width.min(self.max_size().width).max(self.min_size().width);
+        let height = self.ratio().map_or(self.rect.height(), |r| width / r);
+        self.set_size(width, height);
+    }
+
+    pub fn set_height(&mut self, height: f64) {
+        let height = height
+            .min(self.max_size().height)
+            .max(self.min_size().height);
+        let width = self.ratio().map_or(self.rect.width(), |r| height * r);
+        self.set_size(width, height);
+    }
+
+    fn set_size(&mut self, w: f64, h: f64) {
+        let c = self.rect.center();
+        let x = (c.x - w / 2.0).round().min(self.image.width - w).max(0.0);
+        let y = (c.y - h / 2.0).round().min(self.image.height - h).max(0.0);
+        self.rect = Rect::new(x, y, x + w, y + h);
     }
 
     /// The output size in whole pixels, as the footer shows it while cropping.

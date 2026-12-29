@@ -5,6 +5,7 @@ use es_ui::{
     components::{
         ButtonKind, EditorButton,
         choice_menu::{choice_menu, menu_trigger},
+        crop_frame::aspect_title,
     },
     icons::IconName,
     theme::tokens,
@@ -14,18 +15,6 @@ use gpui::{App, Context, Div, ParentElement, Styled, Window, div, px};
 use super::{Control, ToolOptions, section};
 use crate::strings::fl;
 use crate::toolbar::track;
-
-pub fn aspect_title(aspect: AspectPreset) -> String {
-    match aspect {
-        AspectPreset::Freeform => fl!("editor-crop-aspect-freeform"),
-        AspectPreset::Original => fl!("editor-crop-aspect-original"),
-        AspectPreset::Square => fl!("editor-aspect-1-1"),
-        AspectPreset::Landscape16x9 => fl!("editor-aspect-16-9"),
-        AspectPreset::Portrait9x16 => fl!("editor-aspect-9-16"),
-        AspectPreset::Landscape4x3 => fl!("editor-aspect-4-3"),
-        AspectPreset::Landscape3x2 => fl!("editor-aspect-3-2"),
-    }
-}
 
 /// The ratio menu, then Reset, Cancel and Apply, acting on the crop in progress.
 pub(super) fn content(page: &ToolOptions, cx: &mut Context<ToolOptions>) -> Div {

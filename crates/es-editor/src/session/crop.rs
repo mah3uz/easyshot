@@ -1,6 +1,7 @@
 use crate::session::doc::DocModel;
 use crate::session::viewport::ViewportModel;
-use es_anno::crop::{AspectPreset, CropHandle, CropState, ImageOp};
+pub use es_anno::crop::CropTarget;
+use es_anno::crop::{AspectPreset, CropDrag, CropState, ImageOp};
 use es_anno::{EditHistory, Snapshot};
 use es_geom::{Point, Rect};
 use es_render::image_ops::{self, ImageTransform};
@@ -14,12 +15,6 @@ pub const IMAGE_UNDO_STEPS: usize = 16;
 /// Pixel bytes the image steps may hold; the newest step is kept even when it alone is larger.
 pub const IMAGE_UNDO_BYTES: usize = 768 << 20;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CropTarget {
-    Move,
-    Handle(CropHandle),
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CropEvent {
     Started,
@@ -30,13 +25,6 @@ pub enum CropEvent {
     Reshaped(Rect),
     /// Crop mode ended without cropping; the rectangle is where the crop was, in image pixels.
     Cancelled(Rect),
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Drag {
-    target: CropTarget,
-    last: Point,
-    grab: kurbo::Vec2,
 }
 
 /// A base image and its shapes, with the engine history that belongs to them.
@@ -50,7 +38,7 @@ pub struct CropModel {
     doc: Entity<DocModel>,
     viewport: Entity<ViewportModel>,
     state: Option<CropState>,
-    drag: Option<Drag>,
+    drag: Option<CropDrag>,
     undo: VecDeque<ImageStep>,
     redo: Vec<ImageStep>,
     redo_revision: u64,
@@ -89,7 +77,7 @@ impl CropModel {
     }
 
     pub fn dragging(&self) -> Option<CropTarget> {
-        self.drag.map(|d| d.target)
+        self.drag.map(|d| d.target())
     }
 
     /// Commits text editing, clears the selection and starts on the whole image.
@@ -194,22 +182,7 @@ impl CropModel {
     }
 
     pub fn press(&mut self, target: CropTarget, at: Point) {
-        let Some(s) = self.state.as_ref() else {
-            return;
-        };
-        let grab = match target {
-            CropTarget::Move => kurbo::Vec2::ZERO,
-            CropTarget::Handle(h) => {
-                let r = s.rect();
-                let u = h.unit_point();
-                Point::new(r.x0 + u.x * r.width(), r.y0 + u.y * r.height()) - at
-            }
-        };
-        self.drag = Some(Drag {
-            target,
-            last: at,
-            grab,
-        });
+        self.drag = self.state.as_ref().map(|s| CropDrag::new(s, target, at));
     }
 
     /// `from_center` resizes symmetrically about the centre.
@@ -217,11 +190,7 @@ impl CropModel {
         let (Some(drag), Some(s)) = (self.drag.as_mut(), self.state.as_mut()) else {
             return;
         };
-        match drag.target {
-            CropTarget::Move => s.move_by(at - drag.last),
-            CropTarget::Handle(h) => s.resize(h, at + drag.grab, from_center),
-        }
-        drag.last = at;
+        drag.drag_to(s, at, from_center);
         cx.notify();
     }
 

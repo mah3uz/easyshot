@@ -365,6 +365,7 @@ shortcut-video-zoom-in = Zoom Timeline In
 shortcut-video-zoom-out = Zoom Timeline Out
 shortcut-video-fit = Fit Timeline
 shortcut-video-fit-also = Fit Timeline, Second Key
+shortcut-video-crop = Crop Video
 shortcut-video-inspector = Show Inspector
 shortcut-video-add-zoom = Add Zoom
 

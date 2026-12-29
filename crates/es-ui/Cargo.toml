@@ -10,6 +10,7 @@ authors.workspace = true
 workspace = true
 
 [dependencies]
+es-anno.workspace = true
 es-geom.workspace = true
 es-model.workspace = true
 es-protocol.workspace = true
@@ -19,6 +20,7 @@ gpui-component.workspace = true
 gpui-kit-assets.workspace = true
 i18n-embed.workspace = true
 image.workspace = true
+kurbo.workspace = true
 i18n-embed-fl.workspace = true
 rust-embed.workspace = true
 thiserror.workspace = true

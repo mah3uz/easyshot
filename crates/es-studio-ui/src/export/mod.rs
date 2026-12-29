@@ -80,6 +80,7 @@ pub struct Export {
     finding: Option<Task<()>>,
     phase: Phase,
     is_open: bool,
+    waits: bool,
     /// Opened by an export that ended, so the focus stays where the user has it.
     came_by_itself: bool,
     /// For a project that cannot be changed.
@@ -116,6 +117,7 @@ impl Export {
             finding: None,
             phase: Phase::Choosing,
             is_open: false,
+            waits: false,
             came_by_itself: false,
             own: None,
             visit: None,
@@ -153,7 +155,17 @@ impl Export {
 
     pub fn can_open(&self, cx: &Context<Self>) -> bool {
         let document = self.session.read(cx).document();
-        self.now().is_none() && document.is_some_and(|doc| !doc.clips.is_empty())
+        self.now().is_none() && !self.waits && document.is_some_and(|doc| !doc.clips.is_empty())
+    }
+
+    pub(crate) fn wait_for_the_crop(&mut self, waits: bool, cx: &mut Context<Self>) {
+        if self.waits != waits {
+            self.waits = waits;
+            if waits && self.is_open {
+                self.close(cx);
+            }
+            cx.notify();
+        }
     }
 
     fn document(&self, cx: &Context<Self>) -> Option<EditDocument> {

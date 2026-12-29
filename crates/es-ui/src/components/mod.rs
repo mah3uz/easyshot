@@ -39,6 +39,7 @@ pub use tile::{Tile, TileGrid};
 pub mod alignment_pad;
 pub mod choice_menu;
 pub mod coming_soon;
+pub mod crop_frame;
 pub mod dialog;
 pub mod disclosure;
 pub mod drawing;

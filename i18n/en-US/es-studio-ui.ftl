@@ -117,6 +117,26 @@ studio-cut-out = { $length } cut out here
 studio-tools-a11y = Timeline tool
 studio-tool-select = Select
 studio-tool-split = Split
+studio-crop = Crop Video
+studio-crop-help = For the whole video. Zooms and effects stay where they are on it.
+studio-crop-shape = Shape
+studio-crop-size = Size
+studio-crop-width = Width
+studio-crop-height = Height
+studio-crop-others = { $videos ->
+    [one] “{ $name }” has another shape. The same share of each side is cut from it.
+   *[other] { $videos } videos have another shape. The same share of each side is cut from them.
+}
+studio-crop-reset = Reset
+studio-crop-reset-help = Back to the whole video
+studio-crop-cancel = Cancel
+studio-crop-cancel-help = Leave the video as it was (Escape)
+studio-crop-done = Done
+studio-crop-done-help = Crop the video (Enter)
+studio-crop-frame-a11y = Crop frame
+studio-crop-value = { $width } by { $height } pixels, { $across } across, { $down } down
+studio-step-crop = Crop Video
+studio-step-no-crop = Remove Crop
 studio-snapping = Snapping
 studio-timeline-zoom = Timeline zoom
 studio-timeline-fit = Fit
@@ -496,6 +516,7 @@ studio-tab-image = Image
 studio-tab-mask = Effect
 studio-tab-drawing = Drawing
 studio-tab-title = Title
+studio-tab-crop = Crop
 studio-look-padding = Padding
 studio-look-corners = Corners
 studio-look-shadow = Shadow

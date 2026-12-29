@@ -67,6 +67,7 @@ pub struct Playback {
     resizing: Option<Task<()>>,
     records: Option<Arc<Records>>,
     whole: bool,
+    uncropped: bool,
     given: Option<Arc<EditDocument>>,
     reading: Option<Task<()>>,
     copied: Option<Arc<Shown>>,
@@ -121,6 +122,7 @@ impl Playback {
             resizing: None,
             records: None,
             whole: false,
+            uncropped: false,
             given: None,
             reading: None,
             copied: None,
@@ -258,20 +260,13 @@ impl Playback {
         let (Some(document), Some(records)) = (self.document(cx), self.records.clone()) else {
             return;
         };
-        self.fit(cx);
+        let given = self.given(&document);
+        self.fit_to(&given);
         if let Some(player) = &self.player {
             // The player tells its own later, and a seek past the old end must not wait for it.
             self.state.length = TimeMap::new(&document).frames();
-            let shown = if self.whole {
-                let mut whole = EditDocument::clone(&document);
-                whole.zoom.enabled = false;
-                whole.style.fit = VideoFit::Fit;
-                Arc::new(whole)
-            } else {
-                document
-            };
-            self.given = Some(shown.clone());
-            player.set_document(shown, records);
+            self.given = Some(given.clone());
+            player.set_document(given, records);
             cx.notify();
         }
     }
@@ -281,6 +276,31 @@ impl Playback {
             self.whole = whole;
             self.show_document(cx);
         }
+    }
+
+    pub(crate) fn show_uncropped(&mut self, uncropped: bool, cx: &mut Context<Self>) {
+        if self.uncropped != uncropped {
+            self.uncropped = uncropped;
+            self.show_document(cx);
+            cx.emit(PlaybackEvent::Changed);
+        }
+    }
+
+    pub(crate) fn is_uncropped(&self) -> bool {
+        self.uncropped
+    }
+
+    fn given(&self, document: &Arc<EditDocument>) -> Arc<EditDocument> {
+        if self.uncropped {
+            return Arc::new(picture::uncropped(document));
+        }
+        if !self.whole {
+            return document.clone();
+        }
+        let mut whole = EditDocument::clone(document);
+        whole.zoom.enabled = false;
+        whole.style.fit = VideoFit::Fit;
+        Arc::new(whole)
     }
 
     pub(crate) fn in_the_player(&self) -> Option<(Arc<EditDocument>, Arc<Records>)> {
@@ -300,13 +320,20 @@ impl Playback {
     }
 
     fn fit(&mut self, cx: &mut Context<Self>) {
-        let (Some(document), Some(player)) = (self.document(cx), &self.player) else {
+        if let Some(document) = self.document(cx) {
+            let given = self.given(&document);
+            self.fit_to(&given);
+        }
+    }
+
+    fn fit_to(&mut self, document: &EditDocument) {
+        let Some(player) = &self.player else {
             return;
         };
         if self.room.width.0 <= 0 || self.room.height.0 <= 0 {
             return;
         }
-        let short_side = self.quality.short_side(&document, self.room);
+        let short_side = self.quality.short_side(document, self.room);
         if short_side != self.short_side {
             self.short_side = short_side;
             player.set_short_side(short_side);

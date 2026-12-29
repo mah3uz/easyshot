@@ -141,6 +141,11 @@ fn drawings_on_the_timeline() {
         take(&mut studio, &format!("10-every-tab-{name}"));
         studio.inspector(|i, _, cx| i.show(Tab::Background, cx));
         take(&mut studio, &format!("10-every-tab-widest-{name}"));
+        studio.begin_crop();
+        take(&mut studio, &format!("10-every-tab-crop-{name}"));
+        studio.inspector(|i, _, cx| i.show(Tab::Background, cx));
+        take(&mut studio, &format!("10-every-tab-crop-widest-{name}"));
+        studio.cropping(|c, cx| c.done(cx));
         studio.inspector(|i, _, cx| i.show(Tab::Drawing, cx));
         let track = on_track(&mut studio, "Text & Drawings");
         studio.click(track, NONE);

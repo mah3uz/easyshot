@@ -149,7 +149,7 @@ Layer 2  IO and system mechanisms — no GPUI
   es-backend   capability traits, Caps, the provider registry, compositor modules,
                test-mode decorators, doctor report                                       → es-wayland, es-desktop, es-record, es-protocol, es-geom, es-model
 Layer 3  GPUI
-  es-ui        tokens, theme, components, motion, icons, strings, a11y helpers           → es-geom, es-model, es-protocol, es-text, gpui-component
+  es-ui        tokens, theme, components, motion, icons, strings, a11y helpers           → es-anno, es-geom, es-model, es-protocol, es-text, gpui-component
   es-app       Services global, PlatformEvent pump, RouteDispatcher, Jobs, Windows,
                CaptureCoordinator, platform_ui seams, toasts, errors::present            → layers 0–2, es-ui
   es-editor    EditorSession entities, canvas, toolbar, inspector, footer                → es-app, es-ui, es-anno, es-render, es-text, es-store, es-ocr

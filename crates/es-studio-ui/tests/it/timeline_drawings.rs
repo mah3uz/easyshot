@@ -139,7 +139,7 @@ fn drag(studio: &mut Studio, item: Item, inside: f32, from: i64, to: i64) {
     studio.release(to);
 }
 
-fn add(studio: &mut Studio, row: &str) {
+pub fn add(studio: &mut Studio, row: &str) {
     open_add(studio);
     studio.pick(row);
 }

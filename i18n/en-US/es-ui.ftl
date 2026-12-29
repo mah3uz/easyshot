@@ -135,6 +135,15 @@ panels-presets-empty = No Saved Presets
 panels-presets-add = Add Preset
 panels-presets-delete = Delete { $name }
 
+## Shapes a crop can be held to
+crop-aspect-freeform = Freeform
+crop-aspect-original = Original
+crop-aspect-1-1 = 1:1
+crop-aspect-16-9 = 16:9
+crop-aspect-9-16 = 9:16
+crop-aspect-4-3 = 4:3
+crop-aspect-3-2 = 3:2
+
 ## Coming soon panel
 coming-soon-badge = Coming soon
 coming-soon-close = Close

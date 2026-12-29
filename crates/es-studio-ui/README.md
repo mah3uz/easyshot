@@ -100,6 +100,15 @@ and its bend and no frame. A title card covers all else while it is shown, and o
 are es-ui's `text_edit`, the same as in the image editor. The document changes with each key, all in one
 step; undo and redo inside the text are `Typing`'s own. A text left empty is put back.
 
+`Cropping` is the crop while it is chosen, in pixels of the first video. The geometry is es-anno's `CropState` and
+`CropDrag` and the frame is es-ui's `crop_frame`, the same as in the image editor; snapping is that of `placed`.
+Meanwhile `Playback` gives the player a copy of the document with all of each video and no zoom, background,
+padding, captions, images or title cards, and the frame is drawn once a picture of that copy came. The document
+changes only at Done, in one step. Commands that edit, and the export, wait until then
+(`Command::waits_for_the_crop`); an edit from elsewhere leaves the frame as it is, and with no video left it
+closes. The crop is kept as parts of a video's sides, so a video of another shape loses the same parts, and the
+frame is drawn over the video at the playhead. The inspector's Crop page is there only while it is open.
+
 `Sources` is the files the video is made of. Videos, images and sounds that are chosen or dropped are read off
 the UI thread into a copy of the document, and all that can be used come into the real one as one undo
 step; they are linked, not copied. The timeline says where they go: videos between clips, images and sounds at the

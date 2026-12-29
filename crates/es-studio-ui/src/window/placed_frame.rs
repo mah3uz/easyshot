@@ -1,10 +1,11 @@
 use super::pin::{Held, Holding, How, LINE, Pin};
-use super::placed::{Grip, Hold, Placed};
+use super::placed::{Grip, Hold, Lines, Placed};
 use super::shot::Shot;
 use crate::Item;
 use crate::keys::PLACED;
 use crate::strings::fl;
 use es_anno::Handle;
+use es_geom::Size;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::text_edit::{EditsText, place_caret};
 use es_ui::theme::tokens;
@@ -224,9 +225,10 @@ impl Pin {
             if self.typing.is_some() {
                 parts.push(self.typed(&placed, &shot, cx));
             } else {
-                parts.extend(self.snap_lines(&shot, cx));
-                parts.push(self.frame(&placed, &shot, window, cx));
                 let t = tokens(cx).clone();
+                let picture = self.in_view(shot.picture, cx);
+                parts.extend(snap_lines(picture, shot.frame, self.snapped_to(), &t));
+                parts.push(self.frame(&placed, &shot, window, cx));
                 let ends = placed.ends(&shot).into_iter();
                 parts.extend(ends.map(|(end, at)| self.end(end, at, &t, cx)));
             }
@@ -241,26 +243,6 @@ impl Pin {
             parts.push(all.into_any_element());
         }
         parts
-    }
-
-    fn snap_lines(&self, shot: &Shot, cx: &App) -> Vec<AnyElement> {
-        let picture = self.in_view(shot.picture, cx);
-        let accent = tokens(cx).accent;
-        let line = |across: bool, along: f64| {
-            let thin = |whole: Pixels, part: f64| (whole - SNAPPED) * part as f32;
-            let (offset, size) = if across {
-                let x = thin(picture.size.width, along / shot.frame.width);
-                (point(x, px(0.)), size(SNAPPED, picture.size.height))
-            } else {
-                let y = thin(picture.size.height, along / shot.frame.height);
-                (point(px(0.), y), size(picture.size.width, SNAPPED))
-            };
-            let origin = picture.origin + offset;
-            at(Bounds { origin, size }).bg(accent).into_any_element()
-        };
-        let [x, y] = self.snapped_to();
-        let lines = [x.map(|x| line(true, x)), y.map(|y| line(false, y))];
-        lines.into_iter().flatten().collect()
     }
 
     fn frame(
@@ -397,7 +379,30 @@ impl Pin {
     }
 }
 
-fn outline(inset: Pixels, width: Pixels, t: &Tokens) -> Div {
+pub(super) fn snap_lines(
+    picture: Bounds<Pixels>,
+    frame: Size,
+    [x, y]: Lines,
+    t: &Tokens,
+) -> impl Iterator<Item = AnyElement> + use<> {
+    let accent = t.accent;
+    let line = |across: bool, along: f64| {
+        let thin = |whole: Pixels, part: f64| (whole - SNAPPED) * part as f32;
+        let (offset, size) = if across {
+            let x = thin(picture.size.width, along / frame.width);
+            (point(x, px(0.)), size(SNAPPED, picture.size.height))
+        } else {
+            let y = thin(picture.size.height, along / frame.height);
+            (point(px(0.), y), size(picture.size.width, SNAPPED))
+        };
+        let origin = picture.origin + offset;
+        at(Bounds { origin, size }).bg(accent).into_any_element()
+    };
+    let lines = [x.map(|x| line(true, x)), y.map(|y| line(false, y))];
+    lines.into_iter().flatten()
+}
+
+pub(super) fn outline(inset: Pixels, width: Pixels, t: &Tokens) -> Div {
     div()
         .absolute()
         .inset(inset)

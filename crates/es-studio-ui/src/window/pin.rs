@@ -53,6 +53,30 @@ pub struct Pin {
     _subscriptions: [Subscription; 5],
 }
 
+pub(super) fn follow_a_drag<V: 'static>(
+    this: Entity<V>,
+    dragged: fn(&mut V, Point<Pixels>, Modifiers, &mut Context<V>),
+    released: fn(&mut V, &mut Context<V>),
+) -> impl IntoElement {
+    let drags = canvas(
+        |_, _, _| {},
+        move |_, (), window, _| {
+            let moving = this.clone();
+            window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                if phase == DispatchPhase::Bubble {
+                    moving.update(cx, |this, cx| dragged(this, e.position, e.modifiers, cx));
+                }
+            });
+            window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Bubble && e.button == MouseButton::Left {
+                    this.update(cx, released);
+                }
+            });
+        },
+    );
+    drags.absolute().size_0()
+}
+
 impl Pin {
     pub(super) fn new(
         session: Entity<StudioSession>,
@@ -327,17 +351,17 @@ impl Pin {
     }
 
     pub(super) fn in_view(&self, bounds: Bounds<Pixels>, cx: &App) -> Bounds<Pixels> {
-        Bounds {
-            origin: bounds.origin - self.canvas.read(cx).pane().origin,
-            ..bounds
-        }
+        self.canvas.read(cx).in_pane(bounds)
     }
 }
 
 impl Render for Pin {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.type_if_shown(window, cx);
         let over = div().absolute().inset_0();
+        if self.playback.read(cx).is_uncropped() {
+            return over;
+        }
+        self.type_if_shown(window, cx);
         let parts = match self.pinned(cx) {
             Some(pinned) => Vec::from_iter(self.zoom_place(&pinned, window, cx)),
             None => self.placed_parts(window, cx),
@@ -345,23 +369,7 @@ impl Render for Pin {
         if self.held.is_none() {
             return over.children(parts);
         }
-        let this = cx.entity();
-        let drags = canvas(
-            |_, _, _| {},
-            move |_, (), window, _| {
-                let moving = this.clone();
-                window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Bubble {
-                        moving.update(cx, |this, cx| this.dragged(e.position, e.modifiers, cx));
-                    }
-                });
-                window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
-                    if phase == DispatchPhase::Bubble && e.button == MouseButton::Left {
-                        this.update(cx, |this, cx| this.released(cx));
-                    }
-                });
-            },
-        );
-        over.children(parts).child(drags.absolute().size_0())
+        let drags = follow_a_drag(cx.entity(), Self::dragged, Self::released);
+        over.children(parts).child(drags)
     }
 }

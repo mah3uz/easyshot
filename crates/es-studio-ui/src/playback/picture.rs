@@ -1,5 +1,6 @@
 use es_engine::player::Shown;
-use es_model::studio::EditDocument;
+use es_model::background::BackgroundStyle;
+use es_model::studio::{EditDocument, VideoStyle};
 use es_studio::frame_size;
 use gpui::{Bounds, DevicePixels, Pixels, RenderImage, Size, point, px, size};
 use std::sync::Arc;
@@ -53,6 +54,25 @@ fn fitting(document: &EditDocument, room: Size<DevicePixels>) -> u32 {
         }
     }
     low * 2
+}
+
+pub(super) fn uncropped(document: &EditDocument) -> EditDocument {
+    let mut doc = document.clone();
+    doc.crop = None;
+    doc.zoom.enabled = false;
+    doc.captions.enabled = false;
+    doc.images.clear();
+    doc.title_cards.clear();
+    doc.style = VideoStyle {
+        background: BackgroundStyle::None,
+        padding: 0.,
+        corner_radius: 0.,
+        shadow: 0.,
+        cursor: doc.style.cursor,
+        ..VideoStyle::default()
+    };
+    doc.style.keys.show = false;
+    doc
 }
 
 /// On whole screen pixels: a picture made for this room is drawn pixel for pixel, so it stays sharp.

@@ -1,5 +1,6 @@
 use es_anno::{DrawItem, Viewport};
 use es_geom::{Affine, BezPath, Cap, FillRule, Join, Rect, Rgba};
+use es_ui::convert::add_to_path;
 use gpui::{Bounds, FillOptions, Hsla, PathBuilder, PathStyle, Pixels, Point, point, px};
 use kurbo::{PathEl, Shape};
 
@@ -182,10 +183,6 @@ fn runs(path: &BezPath, max: usize) -> Vec<BezPath> {
     out
 }
 
-fn gp(p: kurbo::Point) -> Point<Pixels> {
-    point(px(p.x as f32), px(p.y as f32))
-}
-
 fn builder(rule: FillRule, bucket: Bucket) -> PathBuilder {
     let rule = match rule {
         FillRule::NonZero => gpui::FillRule::NonZero,
@@ -224,7 +221,7 @@ fn build_groups(
 ) {
     let mut pb = builder(rule, bucket);
     for sub in subpaths {
-        append(&mut pb, sub, ts);
+        add_to_path(&mut pb, sub, ts);
     }
     match pb.build() {
         Ok(path) if !path.vertices.is_empty() => out.push(Painted { path, color }),
@@ -255,31 +252,6 @@ fn split_subpaths(path: &BezPath) -> Vec<&[PathEl]> {
     out
 }
 
-fn append(pb: &mut PathBuilder, els: &[PathEl], ts: Affine) {
-    let mut open = false;
-    for el in els {
-        match *el {
-            PathEl::MoveTo(p) => {
-                if open {
-                    pb.close();
-                }
-                pb.move_to(gp(ts * p));
-                open = true;
-            }
-            PathEl::LineTo(p) => pb.line_to(gp(ts * p)),
-            PathEl::QuadTo(c, p) => pb.curve_to(gp(ts * p), gp(ts * c)),
-            PathEl::CurveTo(c1, c2, p) => pb.cubic_bezier_to(gp(ts * p), gp(ts * c1), gp(ts * c2)),
-            PathEl::ClosePath => {
-                pb.close();
-                open = false;
-            }
-        }
-    }
-    if open {
-        pb.close();
-    }
-}
-
 /// The dim layer: the screenshot's outline with the spotlight holes cut out of it.
 pub fn spotlight(
     clip: Rect,
@@ -297,7 +269,7 @@ pub fn spotlight(
         path.extend(hole.elements().iter().copied());
     }
     let mut pb = builder(FillRule::EvenOdd, bucket);
-    append(&mut pb, path.elements(), Affine::scale(bucket.scale()));
+    add_to_path(&mut pb, path.elements(), Affine::scale(bucket.scale()));
     match pb.build() {
         Ok(path) => vec![Painted { path, color }],
         Err(error) => {

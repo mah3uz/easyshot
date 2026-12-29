@@ -2,6 +2,7 @@ mod audio;
 mod background;
 mod captions;
 mod colours;
+mod crop;
 mod cursor;
 mod files;
 mod knobs;
@@ -16,6 +17,7 @@ mod zoom;
 
 pub use background::Library;
 pub use captions::{Asked, Now, Saver, Script, Speech, Subtitles};
+pub use crop::Side;
 pub use files::{Chooser, Wanted};
 pub use knobs::Knob;
 pub use picked::PickedKnob;
@@ -27,10 +29,12 @@ use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use crate::timeline::kinds::PieceKind;
+use crate::window::Cropping;
 use crate::{Changes, EditError, State, StudioEvent, StudioSession};
 use audio::{Fader, Sound};
 use background::Fills;
 use captions::{CaptionInk, Captions};
+use crop::Crop;
 use es_model::PointerLevel;
 use es_model::studio::EditDocument;
 use es_store::Paths;
@@ -126,6 +130,7 @@ pub struct Inspector {
     looks: Looks,
     captions: Captions,
     tidy: Tidy,
+    crop: Crop,
     thumbs: Thumbs,
     chooser: Chooser,
     refused: Option<(Wanted, SharedString)>,
@@ -153,6 +158,7 @@ impl Inspector {
         session: Entity<StudioSession>,
         playback: Entity<Playback>,
         timeline: Entity<Timeline>,
+        cropping: Entity<Cropping>,
         paths: Paths,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -183,6 +189,9 @@ impl Inspector {
                 }
             },
         ));
+        subscriptions.push(cx.observe_in(&cropping, window, |this, _, window, cx| {
+            this.crop_changed(window, cx);
+        }));
         let sliders = Knob::ALL.map(|knob| {
             let (slider, slid) = Self::slider_for(
                 What::Knob(knob),
@@ -203,6 +212,7 @@ impl Inspector {
             looks: Looks::new(&paths, cx),
             captions: Captions::new(&paths, script),
             tidy: Tidy::new(window, cx),
+            crop: Crop::new(cropping),
             session,
             playback,
             timeline,
@@ -288,7 +298,8 @@ impl Inspector {
             | Tab::Image
             | Tab::Mask
             | Tab::Drawing
-            | Tab::Title => None,
+            | Tab::Title
+            | Tab::Crop => None,
             Tab::Cursor if session.cursor_in_video() => Some(fl!("studio-cursor-in-video").into()),
             Tab::Cursor if session.pointer() == PointerLevel::None => {
                 Some(fl!("studio-no-pointer").into())
@@ -502,6 +513,7 @@ impl Render for Inspector {
                 Tab::Mask => self.picked_mask_rows(&document, &t, cx),
                 Tab::Drawing => self.picked_drawing_rows(PieceKind::Drawings, &document, &t, cx),
                 Tab::Title => self.picked_drawing_rows(PieceKind::Titles, &document, &t, cx),
+                Tab::Crop => self.crop_rows(&document, &t, cx),
             };
             why.into_iter().chain(rows).collect()
         });

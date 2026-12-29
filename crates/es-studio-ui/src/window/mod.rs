@@ -1,6 +1,7 @@
 mod agent;
 mod canvas;
 mod close;
+mod cropping;
 mod drawing;
 mod panes;
 mod pin;
@@ -16,6 +17,7 @@ mod zoom_place;
 pub use agent::{AGENT_LINE, AgentRefused};
 pub use canvas::{Canvas, CanvasEvent};
 pub use close::Answer;
+pub use cropping::Cropping;
 pub use panes::Place;
 pub use pin::Pin;
 pub(crate) use shot::{SHORT_SIDE, part_at, part_seen, text_scale};
@@ -40,8 +42,8 @@ use es_ui::components::DotGridBackground;
 use es_ui::theme::{UI_FONT, tokens};
 use gpui::{
     AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, SharedString, Size, StyleRefinement, Styled, Subscription, Task,
-    Window, div, prelude::FluentBuilder, px, size,
+    KeyDownEvent, ParentElement, Pixels, Render, SharedString, Size, StyleRefinement, Styled,
+    Subscription, Task, Window, div, prelude::FluentBuilder, px, size,
 };
 use panes::Pane;
 use std::path::PathBuf;
@@ -55,6 +57,7 @@ pub struct StudioWindow {
     playback: Entity<Playback>,
     canvas: Entity<Canvas>,
     pin: Entity<Pin>,
+    cropping: Entity<Cropping>,
     toolbar: Entity<Toolbar>,
     transport: Entity<Transport>,
     timeline_view: Entity<Timeline>,
@@ -100,6 +103,10 @@ impl StudioWindow {
             let (session, playback) = (session.clone(), playback.clone());
             Pin::new(session, playback, canvas.clone(), window, cx)
         });
+        let cropping = cx.new(|cx| {
+            let (session, playback) = (session.clone(), playback.clone());
+            Cropping::new(session, playback, canvas.clone(), cx)
+        });
         let this = cx.weak_entity();
         let timeline = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());
@@ -111,6 +118,7 @@ impl StudioWindow {
                 session,
                 playback,
                 timeline.clone(),
+                cropping.clone(),
                 paths.clone(),
                 window,
                 cx,
@@ -120,7 +128,16 @@ impl StudioWindow {
         let toolbar = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());
             let (timeline, export) = (timeline.clone(), export.clone());
-            Toolbar::new(this.clone(), session, playback, timeline, export, cx)
+            let cropping = cropping.clone();
+            Toolbar::new(
+                this.clone(),
+                session,
+                playback,
+                timeline,
+                cropping,
+                export,
+                cx,
+            )
         });
         let sources = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());
@@ -156,6 +173,11 @@ impl StudioWindow {
                     cx.notify();
                 }
             }),
+            cx.observe(&cropping, |this, cropping, cx| {
+                let waits = cropping.read(cx).is_cropping();
+                this.export
+                    .update(cx, |e, cx| e.wait_for_the_crop(waits, cx));
+            }),
             cx.observe(&sources, |_, _, cx| cx.notify()),
             cx.subscribe_in(
                 &timeline,
@@ -185,6 +207,7 @@ impl StudioWindow {
             playback,
             canvas,
             pin,
+            cropping,
             toolbar,
             transport,
             timeline_view: timeline.clone(),
@@ -227,6 +250,10 @@ impl StudioWindow {
         &self.pin
     }
 
+    pub fn cropping(&self) -> &Entity<Cropping> {
+        &self.cropping
+    }
+
     pub fn transport(&self) -> &Entity<Transport> {
         &self.transport
     }
@@ -253,6 +280,10 @@ impl StudioWindow {
 
     pub fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         if self.closing {
+            return;
+        }
+        let is_cropping = self.cropping.read(cx).is_cropping();
+        if is_cropping && command.waits_for_the_crop() {
             return;
         }
         let playback = self.playback.clone();
@@ -282,6 +313,9 @@ impl StudioWindow {
             Command::StepBack if self.export.read(cx).is_open() => {
                 self.export.update(cx, |e, cx| e.close(cx));
             }
+            Command::StepBack if is_cropping => {
+                self.cropping.update(cx, |c, cx| c.step_back(cx));
+            }
             Command::StepBack if self.pin.update(cx, |pin, cx| pin.step_back(cx)) => {}
             Command::StepBack => timeline.update(cx, |t, cx| t.step_back(window, cx)),
             Command::Split => timeline.update(cx, |t, cx| t.split_here(cx)),
@@ -303,11 +337,35 @@ impl StudioWindow {
                 timeline.update(cx, |t, cx| t.add_or_name_marker(t.now(cx), window, cx))
             }
             Command::AddZoom => timeline.update(cx, |t, cx| t.add_zoom_here(window, cx)),
+            Command::Crop => self.crop(window, cx),
             Command::PreviousEdit => timeline.update(cx, |t, cx| t.go_to_edit(false, cx)),
             Command::NextEdit => timeline.update(cx, |t, cx| t.go_to_edit(true, cx)),
             Command::ClipMenu => {
                 timeline.update(cx, |t, cx| t.open_menu_with_a_key(window, cx));
             }
+        }
+    }
+
+    fn crop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cropping.update(cx, |cropping, cx| {
+            if cropping.is_cropping() {
+                cropping.cancel(cx);
+            } else {
+                cropping.begin(window, cx);
+            }
+        });
+        if self.cropping.read(cx).is_cropping() && !self.is_open(Place::Inspector) {
+            self.toggle(Place::Inspector, window, cx);
+        }
+    }
+
+    fn enter(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let is_on_the_video =
+            self.focus.is_focused(window) || self.cropping.read(cx).has_focus(window);
+        let is_enter = event.keystroke.key == "enter" && !event.is_held;
+        if is_enter && is_on_the_video && self.cropping.read(cx).is_cropping() {
+            self.cropping.update(cx, |cropping, cx| cropping.done(cx));
+            cx.stop_propagation();
         }
     }
 
@@ -336,6 +394,7 @@ impl Render for StudioWindow {
             })
             .child(self.canvas.clone())
             .child(self.pin.clone())
+            .child(self.cropping.clone())
             .children(message)
             .child(self.sources.clone());
         let stage = div()
@@ -364,6 +423,7 @@ impl Render for StudioWindow {
                     cx.propagate();
                 }
             }))
+            .on_key_down(cx.listener(|this, e, window, cx| this.enter(e, window, cx)))
             .on_key_up(cx.listener(|this, _, _, _| this.held = None))
             .relative()
             .flex()

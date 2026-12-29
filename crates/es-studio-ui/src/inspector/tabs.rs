@@ -29,10 +29,11 @@ pub enum Tab {
     Mask,
     Drawing,
     Title,
+    Crop,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 10] = [
+    pub const ALL: [Tab; 11] = [
         Tab::Background,
         Tab::Cursor,
         Tab::Zoom,
@@ -43,6 +44,7 @@ impl Tab {
         Tab::Mask,
         Tab::Drawing,
         Tab::Title,
+        Tab::Crop,
     ];
 
     pub(super) fn label(self) -> String {
@@ -57,6 +59,7 @@ impl Tab {
             Tab::Mask => fl!("studio-tab-mask"),
             Tab::Drawing => fl!("studio-tab-drawing"),
             Tab::Title => fl!("studio-tab-title"),
+            Tab::Crop => fl!("studio-tab-crop"),
         }
     }
 
@@ -72,6 +75,7 @@ impl Tab {
             Tab::Mask => IconName::Droplet,
             Tab::Drawing => IconName::Type,
             Tab::Title => IconName::Heading,
+            Tab::Crop => IconName::Crop,
         }
     }
 
@@ -83,7 +87,12 @@ impl Tab {
             Tab::Drawing => Some(PieceKind::Drawings),
             Tab::Title => Some(PieceKind::Titles),
             Tab::Background | Tab::Cursor | Tab::Zoom | Tab::Audio | Tab::Captions => None,
+            Tab::Crop => None,
         }
+    }
+
+    fn comes_and_goes(self) -> bool {
+        self.is_for().is_some() || self == Tab::Crop
     }
 }
 
@@ -102,6 +111,9 @@ impl Inspector {
     }
 
     pub(super) fn is_there(&self, tab: Tab, cx: &App) -> bool {
+        if tab == Tab::Crop {
+            return self.crop.is_open();
+        }
         let mut selection = self.session.read(cx).selection().iter();
         let kind = tab.is_for();
         kind.is_none() || selection.any(|item| PieceKind::of(*item) == kind)
@@ -109,7 +121,7 @@ impl Inspector {
 
     pub fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
         if self.tab != tab {
-            if tab.is_for().is_some() && self.tab.is_for().is_none() {
+            if tab.comes_and_goes() && !self.tab.comes_and_goes() {
                 self.tab_before = self.tab;
             }
             self.tab = tab;

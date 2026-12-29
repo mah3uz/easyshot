@@ -53,6 +53,7 @@ pub enum Command {
     ClearRange,
     Marker,
     AddZoom,
+    Crop,
     PreviousEdit,
     NextEdit,
     Export,
@@ -79,6 +80,21 @@ impl Command {
                 | Self::PreviousClip
                 | Self::MoveClipEarlier
                 | Self::MoveClipLater
+        )
+    }
+
+    pub(crate) fn waits_for_the_crop(self) -> bool {
+        matches!(
+            self,
+            Self::Undo
+                | Self::Redo
+                | Self::Split
+                | Self::DeleteClips
+                | Self::MoveClipEarlier
+                | Self::MoveClipLater
+                | Self::AddZoom
+                | Self::Marker
+                | Self::Export
         )
     }
 
@@ -148,6 +164,7 @@ pub fn command_for(id: &str) -> Option<Command> {
         "video-clear-range" => Command::ClearRange,
         "video-marker" => Command::Marker,
         "video-add-zoom" => Command::AddZoom,
+        "video-crop" => Command::Crop,
         "video-previous-edit" => Command::PreviousEdit,
         "video-next-edit" => Command::NextEdit,
         "video-export" => Command::Export,
