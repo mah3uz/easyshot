@@ -22,7 +22,6 @@ rayon.workspace = true
 kurbo.workspace = true
 # The version that gpui draws its icons with.
 resvg = { version = "0.46", default-features = false, features = ["memmap-fonts", "raster-images", "system-fonts", "text"] }
-svgtypes = "0.16"
 sha2.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
