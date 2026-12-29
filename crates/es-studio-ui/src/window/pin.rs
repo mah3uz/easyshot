@@ -290,7 +290,7 @@ impl Pin {
 
     pub(super) fn in_view(&self, bounds: Bounds<Pixels>, cx: &App) -> Bounds<Pixels> {
         Bounds {
-            origin: bounds.origin - self.canvas.read(cx).corner(),
+            origin: bounds.origin - self.canvas.read(cx).pane().origin,
             ..bounds
         }
     }

@@ -221,6 +221,10 @@ studio-menu-image-fit = Fit
 studio-menu-image-fill = Fill the Frame
 studio-menu-image-forward = Bring Forward
 studio-menu-image-back = Send Back
+studio-step-image-place = Move Image
+studio-step-image-size = Resize Image
+studio-step-image-opacity = Change Image Opacity
+studio-step-image-corners = Change Image Corners
 studio-step-image-fit = Fit Image
 studio-step-image-fill = Fill the Frame
 studio-step-image-forward = Bring Image Forward
@@ -272,6 +276,7 @@ studio-adding-wait = Wait until the last files are in.
 studio-adding-needs = Install { $tool } to add files.
 studio-drop-at-end = Add to the end
 studio-drop-at-playhead = Add at the playhead
+studio-drop-on-picture = Add here, at the playhead
 studio-not-added = The files could not be added: { $reason }.
 studio-not-a-file = { $name } is a folder, not a file.
 studio-not-a-video = { $name } is not a video.
@@ -606,6 +611,11 @@ studio-clip-hide-cursor = Hide cursor
 studio-clip-some = { $name }, { $on } of { $clips }
 
 ## Inspector: a selected image
+studio-image = Image
+studio-image-place = Position
+studio-image-frame = In the frame
+studio-image-fit-help = Show the whole image, as large as the frame allows
+studio-image-fill-help = Cover the whole frame and cut off what is outside it
 studio-image-selected = { $images ->
     [one] Selected Image
    *[other] { $images } Selected Images

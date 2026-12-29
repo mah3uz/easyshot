@@ -17,6 +17,12 @@ pub enum ImagePlace {
 impl ImagePlace {
     pub const MIN_WIDTH: f64 = 0.001;
     pub const MAX_WIDTH: f64 = 4.0;
+
+    pub fn first([x, y]: [f64; 2], ratio: f64, frame_ratio: f64) -> Self {
+        let as_high_as_the_frame = ratio / frame_ratio;
+        let width = as_high_as_the_frame.clamp(Self::MIN_WIDTH, 0.5);
+        Self::Free { x, y, width }
+    }
 }
 
 /// The path is relative to the project folder, or absolute for a linked file.
@@ -38,6 +44,7 @@ pub struct ImagePiece {
 
 impl ImagePiece {
     pub const LENGTH: Ticks = Ticks::from_millis(3000);
+    pub const FADE: Ticks = DEFAULT_FADE;
 
     pub fn new(
         id: ImageId,
@@ -56,15 +63,10 @@ impl ImagePiece {
             place: ImagePlace::Fit,
             opacity: 1.0,
             corners: 0.0,
-            fade_in: DEFAULT_FADE,
-            fade_out: DEFAULT_FADE,
+            fade_in: Self::FADE,
+            fade_out: Self::FADE,
         };
-        let as_high_as_the_frame = piece.ratio() / frame_ratio;
-        piece.place = ImagePlace::Free {
-            x: 0.5,
-            y: 0.5,
-            width: as_high_as_the_frame.clamp(ImagePlace::MIN_WIDTH, 0.5),
-        };
+        piece.place = ImagePlace::first([0.5, 0.5], piece.ratio(), frame_ratio);
         piece
     }
 

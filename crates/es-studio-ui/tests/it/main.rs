@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
 mod agent;
+mod canvas_images;
+mod canvas_images_looks;
 mod canvas_pin;
 mod canvas_placed;
 mod canvas_placed_looks;
@@ -14,6 +16,7 @@ mod inspector_looks;
 mod inspector_picked;
 mod inspector_picked_clips;
 mod inspector_picked_clips_looks;
+mod inspector_picked_images;
 mod inspector_picked_looks;
 mod inspector_picked_sounds;
 mod inspector_saved;

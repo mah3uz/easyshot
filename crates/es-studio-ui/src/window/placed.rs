@@ -1,10 +1,11 @@
 use super::shot::{On, Shot};
 use crate::Item;
 use crate::strings::fl;
+use crate::timeline::kinds::images::place::{LEAST_WIDTH, place_op, put_in, whole_of};
 use es_geom::{Rect, Size};
-use es_model::studio::{EditDocument, Mask, MaskEffect, UnitRect};
-use es_studio::TimeMap;
+use es_model::studio::{EditDocument, ImagePiece, Mask, MaskEffect, UnitRect};
 use es_studio::ops::{MaskSet, Op};
+use es_studio::{TimeMap, image_frames};
 use gpui::{CursorStyle, Pixels, Point};
 
 const SNAP: f64 = 8.;
@@ -28,12 +29,29 @@ pub(super) struct Placed {
 }
 
 pub(super) fn has_any(doc: &EditDocument) -> bool {
-    !doc.masks.is_empty()
+    !doc.masks.is_empty() || !doc.images.is_empty()
 }
 
 pub(super) fn placed(doc: &EditDocument, map: &TimeMap, frame: i64) -> Vec<Placed> {
     let is_now = |mask: &&Mask| map.spans_of(mask.span).any(|s| s.contains(&frame));
-    doc.masks.iter().filter(is_now).map(mask).collect()
+    let masks = doc.masks.iter().filter(is_now).map(mask);
+    let is_seen = |image: &&ImagePiece| image_frames(doc.fps, image).contains(&frame);
+    let images = doc.images.iter().filter(is_seen);
+    masks.chain(images.map(|i| image(i, doc))).collect()
+}
+
+fn image(image: &ImagePiece, doc: &EditDocument) -> Placed {
+    let id = image.id;
+    Placed {
+        item: Item::Image(id),
+        on: On::Frame,
+        rect: whole_of(image, doc),
+        keeps_shape: true,
+        stays: Stays::Middle,
+        least: [LEAST_WIDTH, 0.],
+        name: fl!("studio-image"),
+        set: Box::new(move |rect| place_op(id, put_in(rect))),
+    }
 }
 
 fn mask(mask: &Mask) -> Placed {

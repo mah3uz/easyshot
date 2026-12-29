@@ -1,11 +1,13 @@
+use super::place::{aligned, place_op};
 use super::{Image, Images, image_of};
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use crate::timeline::kinds::Parts;
 use crate::{EditError, Item};
-use es_model::studio::{ImageId, ImagePlace, MIN_CLIP};
+use es_model::Alignment;
+use es_model::studio::{EditDocument, ImageId, ImagePiece, ImagePlace, MIN_CLIP};
 use es_project::ImageFound;
-use es_studio::ops::{ImageOrder, ImageReplace, ImageSet, ImageSplit, Op, Order};
+use es_studio::ops::{ImageOrder, ImageReplace, ImageSplit, Op, Order};
 use gpui::Context;
 
 impl Timeline {
@@ -36,23 +38,39 @@ impl Timeline {
         self.change_all(fl!("studio-step-image-split"), ops, cx);
     }
 
-    pub(super) fn place_images(&mut self, place: ImagePlace, cx: &mut Context<Self>) {
+    fn place_each(
+        &mut self,
+        label: String,
+        place: impl Fn(&ImagePiece, &EditDocument) -> ImagePlace,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.session.read(cx).document() else {
+            return;
+        };
         let chosen = self.selected_images(cx).into_iter();
         let chosen = chosen.filter_map(|item| self.image(item));
-        let ops = chosen.filter(|i| i.piece.place != place).map(|image| {
-            Op::from(ImageSet {
-                place: Some(place),
-                ..ImageSet::new(image.piece.id)
-            })
+        let ops = chosen.filter_map(|Image { piece, .. }| {
+            let to = place(piece, doc);
+            (to != piece.place).then(|| place_op(piece.id, to))
         });
+        let ops = ops.collect();
+        self.change_all(label, ops, cx);
+    }
+
+    pub(crate) fn align_images(&mut self, at: Alignment, cx: &mut Context<Self>) {
+        let label = fl!("studio-step-image-place");
+        self.place_each(label, |image, doc| aligned(image, doc, at), cx);
+    }
+
+    pub(crate) fn place_images(&mut self, place: ImagePlace, cx: &mut Context<Self>) {
         let label = match place {
             ImagePlace::Fill => fl!("studio-step-image-fill"),
             ImagePlace::Fit | ImagePlace::Free { .. } => fl!("studio-step-image-fit"),
         };
-        self.change_all(label, ops.collect(), cx);
+        self.place_each(label, |_, _| place, cx);
     }
 
-    pub(super) fn order_image(&mut self, item: Item, to: Order, cx: &mut Context<Self>) {
+    pub(crate) fn order_image(&mut self, item: Item, to: Order, cx: &mut Context<Self>) {
         let Some(id) = image_of(item) else {
             return;
         };

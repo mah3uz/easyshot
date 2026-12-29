@@ -9,14 +9,14 @@ use crate::strings::fl;
 use crate::{EditError, Item};
 use es_engine::player::Seek;
 use es_model::studio::{
-    ClipId, EditDocument, IdCounter, ImagePiece, Music, SoundId, Source, SourceId, SourceTime,
-    Ticks,
+    ClipId, EditDocument, IdCounter, ImagePiece, ImagePlace, Music, SoundId, Source, SourceId,
+    SourceTime, Ticks,
 };
 use es_project::{ImageFound, Lost, SoundFound};
 use es_studio::ops::{
     Batch, ClipAdd, DuckingChange, ImageAdd, Op, Ref, SoundAdd, SoundSet, SourceAdd, Span, Split,
 };
-use es_studio::{TimeMap, music_as_piece};
+use es_studio::{TimeMap, frame_ratio, music_as_piece};
 use es_ui::components::{EditorButton, Menu, MenuEntry};
 use es_ui::icons::IconName;
 use gpui::{
@@ -35,6 +35,14 @@ pub enum Spot {
         frame: i64,
         time: SourceTime,
     },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Landing {
+    pub spot: Spot,
+    pub frame: i64,
+    /// The middle of the images, in parts of the frame.
+    pub on_picture: Option<[f64; 2]>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,13 +75,21 @@ const SOUND_FILES: [&str; 11] = [
 const IMAGE_FILES: [&str; 4] = ["jpeg", "jpg", "png", "webp"];
 
 /// By their names only: what they are is known once they are read.
-pub(crate) fn look_free(files: &[PathBuf]) -> bool {
-    let is_free = |file: &PathBuf| {
+fn all_end_in(files: &[PathBuf], kinds: &[&[&str]]) -> bool {
+    let is_one = |file: &PathBuf| {
         let ending = file.extension().map(|e| e.to_ascii_lowercase());
-        let mut known = SOUND_FILES.iter().chain(&IMAGE_FILES);
+        let mut known = kinds.iter().copied().flatten();
         ending.is_some_and(|e| known.any(|known| e == *known))
     };
-    !files.is_empty() && files.iter().all(is_free)
+    !files.is_empty() && files.iter().all(is_one)
+}
+
+pub(crate) fn look_free(files: &[PathBuf]) -> bool {
+    all_end_in(files, &[&SOUND_FILES, &IMAGE_FILES])
+}
+
+pub(crate) fn look_like_images(files: &[PathBuf]) -> bool {
+    all_end_in(files, &[&IMAGE_FILES])
 }
 
 impl EventEmitter<Incoming> for Timeline {}
@@ -172,15 +188,21 @@ fn sound_ops(sounds: &[&SoundFound], first: Ticks) -> impl Iterator<Item = Op> {
     })
 }
 
-fn image_ops(images: &[&ImageFound], first: Ticks) -> impl Iterator<Item = Op> {
+fn image_ops(
+    images: &[&ImageFound],
+    first: Ticks,
+    on_picture: Option<[f64; 2]>,
+    frame_ratio: f64,
+) -> impl Iterator<Item = Op> {
     (0..).zip(images).map(move |(i, image)| {
+        let ratio = f64::from(image.width) / f64::from(image.height);
         let add = ImageAdd {
             path: image.path.clone(),
             at: first + Ticks(ImagePiece::LENGTH.0 * i),
             width: Some(image.width),
             height: Some(image.height),
             length: None,
-            place: None,
+            place: on_picture.map(|at| ImagePlace::first(at, ratio, frame_ratio)),
             r#as: None,
         };
         add.into()
@@ -270,11 +292,11 @@ impl Timeline {
     pub(crate) fn add_found(
         &mut self,
         found: &[Found],
-        spot: Spot,
-        frame: i64,
+        landing: Landing,
         cx: &mut Context<Self>,
     ) -> Result<(), EditError> {
         self.let_go(cx);
+        let Landing { spot, frame, .. } = landing;
         let Some(document) = self.session.read(cx).document().cloned() else {
             return Err(EditError::NotEditable);
         };
@@ -297,11 +319,13 @@ impl Timeline {
                 at: document.fps.frame_start(frame),
             },
         };
+        let ratio = frame_ratio(&document);
+        let images_added = image_ops(&images, placed.at, landing.on_picture, ratio);
         let batch = Batch {
             label: Some(step_name(videos.len(), images.len(), sounds.len())),
             ..Batch::new(
                 (placed.ops.into_iter())
-                    .chain(image_ops(&images, placed.at))
+                    .chain(images_added)
                     .chain(sound_ops(&sounds, placed.at)),
             )
         };

@@ -8,7 +8,8 @@ pub use missing::{Missing, What};
 use crate::inspector::Inspector;
 use crate::playback::Playback;
 use crate::strings::fl;
-use crate::timeline::{Found, Incoming, Spot, Timeline};
+use crate::timeline::{Found, Incoming, Landing, Spot, Timeline};
+use crate::window::{Canvas, part_at};
 use crate::{EditError, Item, SaveState, State, StudioEvent, StudioSession};
 use es_model::PointerLevel;
 use es_model::studio::SourceId;
@@ -18,8 +19,8 @@ use es_project::{
 use es_render::picture::{PictureFile, PictureProblem};
 use es_studio::ops::Editor;
 use gpui::{
-    App, AppContext, AsyncApp, Context, Entity, PathPromptOptions, SharedString, Subscription,
-    Task, WeakEntity, Window,
+    App, AppContext, AsyncApp, Context, Entity, PathPromptOptions, Pixels, Point, SharedString,
+    Subscription, Task, WeakEntity, Window,
 };
 use std::collections::HashSet;
 use std::ops::ControlFlow;
@@ -54,13 +55,16 @@ pub struct Adding {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct UnderFiles {
-    are_free: bool,
+enum UnderFiles {
+    Images,
+    Free,
+    Videos,
 }
 
 pub struct Sources {
     session: Entity<StudioSession>,
     playback: Entity<Playback>,
+    canvas: Entity<Canvas>,
     timeline: Entity<Timeline>,
     inspector: Entity<Inspector>,
     chooser: Chooser,
@@ -187,6 +191,7 @@ impl Sources {
     pub(crate) fn new(
         session: Entity<StudioSession>,
         playback: Entity<Playback>,
+        canvas: Entity<Canvas>,
         timeline: Entity<Timeline>,
         inspector: Entity<Inspector>,
         window: &mut Window,
@@ -215,6 +220,7 @@ impl Sources {
         Sources {
             session,
             playback,
+            canvas,
             timeline,
             inspector,
             chooser: Rc::new(ask_for_files),
@@ -272,7 +278,12 @@ impl Sources {
             Incoming::Sounds(frame) => self.choose(Wanted::Sounds, Spot::End, *frame, cx),
             Incoming::Music => self.choose_music(cx),
             Incoming::Dropped(files, spot, frame) => {
-                self.take(files.clone(), Wanted::Videos, *spot, *frame, cx);
+                let landing = Landing {
+                    spot: *spot,
+                    frame: *frame,
+                    on_picture: None,
+                };
+                self.take(files.clone(), Wanted::Videos, landing, cx);
             }
             Incoming::Replacement(item) => self.choose_replacement(*item, cx),
         }
@@ -294,11 +305,15 @@ impl Sources {
         if self.why_no_more(cx).is_some() {
             return;
         }
-        let frame = frame.unwrap_or_else(|| self.playback.read(cx).frame());
+        let landing = Landing {
+            spot,
+            frame: frame.unwrap_or_else(|| self.playback.read(cx).frame()),
+            on_picture: None,
+        };
         let choosing = (self.chooser)(wanted, cx);
         cx.spawn(async move |this, cx| {
             let files = choosing.await;
-            let _ = this.update(cx, |this, cx| this.take(files, wanted, spot, frame, cx));
+            let _ = this.update(cx, |this, cx| this.take(files, wanted, landing, cx));
         })
         .detach();
     }
@@ -391,8 +406,22 @@ impl Sources {
     }
 
     pub fn add(&mut self, files: Vec<PathBuf>, spot: Spot, cx: &mut Context<Self>) {
-        let frame = self.playback.read(cx).frame();
-        self.take(files, Wanted::Videos, spot, frame, cx);
+        let landing = Landing {
+            spot,
+            frame: self.playback.read(cx).frame(),
+            on_picture: None,
+        };
+        self.take(files, Wanted::Videos, landing, cx);
+    }
+
+    fn drop_on_picture(&mut self, files: Vec<PathBuf>, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let picture = self.canvas.read(cx).place();
+        let landing = Landing {
+            spot: Spot::End,
+            frame: self.playback.read(cx).frame(),
+            on_picture: picture.map(|picture| part_at(picture, at)),
+        };
+        self.take(files, Wanted::Videos, landing, cx);
     }
 
     fn start(&mut self, files: &[PathBuf], cx: &mut Context<Self>) -> Option<Arc<AtomicBool>> {
@@ -418,8 +447,7 @@ impl Sources {
         &mut self,
         files: Vec<PathBuf>,
         wanted: Wanted,
-        spot: Spot,
-        frame: i64,
+        landing: Landing,
         cx: &mut Context<Self>,
     ) {
         let Some(is_cancelled) = self.start(&files, cx) else {
@@ -462,9 +490,7 @@ impl Sources {
             let checked = check(&this, project, files, wanted, &is_cancelled, cx).await;
             let (found, refused) = (checked.found, checked.refused);
             if !is_cancelled.load(Ordering::Relaxed) {
-                let _ = this.update(cx, |this, cx| {
-                    this.checked(&found, refused, (spot, frame), cx)
-                });
+                let _ = this.update(cx, |this, cx| this.checked(&found, refused, landing, cx));
             }
             session.update(cx, |session, cx| session.give_back(checked.file, cx));
         })
@@ -483,7 +509,7 @@ impl Sources {
         &mut self,
         found: &[Found],
         refused: Vec<SharedString>,
-        (spot, frame): (Spot, i64),
+        landing: Landing,
         cx: &mut Context<Self>,
     ) {
         self.adding = None;
@@ -491,7 +517,7 @@ impl Sources {
         if !found.is_empty() {
             let added = self
                 .timeline
-                .update(cx, |t, cx| t.add_found(found, spot, frame, cx));
+                .update(cx, |t, cx| t.add_found(found, landing, cx));
             if let Err(error) = added {
                 self.refused.push(words::not_added(&error));
             }

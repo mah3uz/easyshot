@@ -73,7 +73,7 @@ pub struct AlignmentPad {
     id: ElementId,
     label: SharedString,
     help: Option<SharedString>,
-    selected: Alignment,
+    selected: Option<Alignment>,
     disabled: bool,
     preview: Option<(Alignment, Interaction)>,
     on_select: Option<SelectHandler>,
@@ -85,15 +85,15 @@ impl AlignmentPad {
             id: id.into(),
             label: label.into(),
             help: None,
-            selected: Alignment::Center,
+            selected: Some(Alignment::Center),
             disabled: false,
             preview: None,
             on_select: None,
         }
     }
 
-    pub fn selected(mut self, alignment: Alignment) -> Self {
-        self.selected = alignment;
+    pub fn selected(mut self, alignment: impl Into<Option<Alignment>>) -> Self {
+        self.selected = alignment.into();
         self
     }
 
@@ -132,7 +132,7 @@ impl RenderOnce for AlignmentPad {
         let whole = self.preview.map_or(Interaction::Rest, |(_, s)| s);
         let ring = !self.disabled && shows_focus(&focus, whole, window);
         let shown = if self.disabled {
-            Alignment::Center
+            Some(Alignment::Center)
         } else {
             self.selected
         };
@@ -144,7 +144,7 @@ impl RenderOnce for AlignmentPad {
             t.text.opacity(0.22),
         );
         let cells = ALIGNMENTS.iter().enumerate().map(|(i, &alignment)| {
-            let on = alignment == shown;
+            let on = Some(alignment) == shown;
             let hovered = self.preview == Some((alignment, Interaction::Hover));
             let fill = match (on, hovered) {
                 (true, _) => selected_fill,
@@ -216,11 +216,12 @@ impl RenderOnce for AlignmentPad {
             .when(ring, |d| d.child(focus_halo(&t, m.slider_radius)))
             .when_some(on_select.clone(), |d, on_select| {
                 d.on_key_down(move |event: &KeyDownEvent, window, cx| {
-                    let Some(next) = step(selected, event.keystroke.key.as_str()) else {
+                    let from = selected.unwrap_or(Alignment::Center);
+                    let Some(next) = step(from, event.keystroke.key.as_str()) else {
                         return;
                     };
                     cx.stop_propagation();
-                    if next != selected {
+                    if Some(next) != selected {
                         on_select(next, window, cx);
                     }
                 })

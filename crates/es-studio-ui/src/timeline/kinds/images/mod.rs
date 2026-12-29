@@ -1,6 +1,7 @@
 mod edits;
 mod lane;
-mod menu;
+pub(crate) mod menu;
+pub(crate) mod place;
 
 use super::sounds::whole_frames;
 use super::{At, Parts, PieceKind};

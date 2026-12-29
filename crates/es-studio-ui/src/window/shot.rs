@@ -6,11 +6,10 @@ use gpui::{Bounds, Pixels, Point, point};
 use std::path::Path;
 use std::sync::Arc;
 
-const SHORT_SIDE: u32 = 1080;
+pub(crate) const SHORT_SIDE: u32 = 1080;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum On {
-    #[cfg_attr(not(test), expect(dead_code))]
     Frame,
     Video(SourceId),
 }
@@ -29,6 +28,13 @@ pub(super) struct Shot {
     pub frame: Size,
     pub place: Rect,
     pub part: UnitRect,
+}
+
+pub(crate) fn part_at(bounds: Bounds<Pixels>, at: Point<Pixels>) -> [f64; 2] {
+    let from = at - bounds.origin;
+    let across = f64::from(from.x / bounds.size.width).clamp(0., 1.);
+    let down = f64::from(from.y / bounds.size.height).clamp(0., 1.);
+    [across, down]
 }
 
 impl Planned {
@@ -104,10 +110,7 @@ impl Shot {
     }
 
     pub fn in_clip(&self, at: Point<Pixels>) -> [f64; 2] {
-        let clip = self.clip();
-        let from = at - clip.origin;
-        let across = f64::from(from.x / clip.size.width).clamp(0., 1.);
-        let down = f64::from(from.y / clip.size.height).clamp(0., 1.);
+        let [across, down] = part_at(self.clip(), at);
         [
             self.part.x + across * self.part.w,
             self.part.y + down * self.part.h,

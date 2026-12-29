@@ -3,8 +3,7 @@ use crate::strings::fl;
 use es_ui::a11y::{Accessible, Role};
 use gpui::{
     Bounds, Context, Corners, DevicePixels, EventEmitter, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Point, Render, RenderImage, Size, Styled, Window, canvas, div, point,
-    px, size,
+    ParentElement, Pixels, Render, RenderImage, Size, Styled, Window, canvas, div, px, size,
 };
 use std::sync::Arc;
 
@@ -20,7 +19,7 @@ pub enum CanvasEvent {
 pub struct Canvas {
     picture: Option<Arc<RenderImage>>,
     room: Size<DevicePixels>,
-    corner: Point<Pixels>,
+    pane: Bounds<Pixels>,
     place: Option<Bounds<Pixels>>,
 }
 
@@ -49,8 +48,8 @@ impl Canvas {
         self.place
     }
 
-    pub(super) fn corner(&self) -> Point<Pixels> {
-        self.corner
+    pub(super) fn pane(&self) -> Bounds<Pixels> {
+        self.pane
     }
 
     fn measured(
@@ -60,7 +59,7 @@ impl Canvas {
         scale: f32,
         cx: &mut Context<Self>,
     ) {
-        self.corner = stage.origin - point(INSET, INSET);
+        self.pane = stage.dilate(INSET);
         let picture = self.picture.as_ref().map(|picture| picture.size(0));
         let place = picture.map(|picture| place(stage, scale, picture));
         if self.place != place {

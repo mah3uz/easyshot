@@ -9,6 +9,7 @@ use es_studio::ops::{CropSet, MaskAdd, Op, Span, ZoomSet};
 use es_studio_ui::Item;
 use gpui::{Bounds, Pixels, Point, point, px};
 use std::ops::Range;
+use std::time::Duration;
 
 macro_rules! needs_gpu {
     ($name:literal) => {
@@ -85,7 +86,7 @@ pub fn frame(studio: &mut Studio) -> Option<Bounds<Pixels>> {
     studio.update(|this, _, cx| this.pin().read(cx).placed_frame(cx))
 }
 
-fn lines(studio: &mut Studio) -> [Option<f64>; 2] {
+pub fn lines(studio: &mut Studio) -> [Option<f64>; 2] {
     studio.update(|this, _, cx| this.pin().read(cx).snapped_to())
 }
 
@@ -101,7 +102,7 @@ fn is_near(studio: &mut Studio, wanted: UnitRect) {
     assert!(is_near, "{got:?} is not {wanted:?}");
 }
 
-fn drag(studio: &mut Studio, from: Point<Pixels>, by: (f32, f32), keys: gpui::Modifiers) {
+pub fn drag(studio: &mut Studio, from: Point<Pixels>, by: (f32, f32), keys: gpui::Modifiers) {
     let picture = studio.update(|this, _, cx| this.canvas().read(cx).place().unwrap());
     let by = point(picture.size.width * by.0, picture.size.height * by.1);
     studio.press(from);
@@ -109,11 +110,11 @@ fn drag(studio: &mut Studio, from: Point<Pixels>, by: (f32, f32), keys: gpui::Mo
     studio.hold(from + by, keys);
 }
 
-fn corner(studio: &mut Studio) -> Point<Pixels> {
+pub fn corner(studio: &mut Studio) -> Point<Pixels> {
     frame(studio).unwrap().bottom_right()
 }
 
-fn middle(studio: &mut Studio) -> Point<Pixels> {
+pub fn middle(studio: &mut Studio) -> Point<Pixels> {
     frame(studio).unwrap().center()
 }
 
@@ -147,13 +148,23 @@ fn bright(studio: &mut Studio) -> Bounds<Pixels> {
 }
 
 /// A frame that was not shown yet, so that the picture is of the document as it is now.
-fn sits_on_what_is_painted(studio: &mut Studio, new_frame: i64, what: &str) {
+pub fn sits_on_what_is_painted(studio: &mut Studio, new_frame: i64, what: &str) {
     go(studio, new_frame);
-    let (frame, bright) = (frame(studio).unwrap(), bright(studio));
-    let away = (frame.origin - bright.origin)
-        .magnitude()
-        .max((frame.bottom_right() - bright.bottom_right()).magnitude());
-    assert!(away < 3., "{what}: {frame:?} is not on {bright:?}");
+    let mut left = 100;
+    loop {
+        let (frame, bright) = (frame(studio).unwrap(), bright(studio));
+        let away = (frame.origin - bright.origin)
+            .magnitude()
+            .max((frame.bottom_right() - bright.bottom_right()).magnitude());
+        if away < 3. {
+            return;
+        }
+        // The last edit of a drag can be planned after the frame is shown.
+        assert!(left > 0, "{what}: {frame:?} is not on {bright:?}");
+        left -= 1;
+        std::thread::sleep(Duration::from_millis(20));
+        studio.pass(Duration::from_millis(20));
+    }
 }
 
 #[test]

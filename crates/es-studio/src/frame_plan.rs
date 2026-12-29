@@ -16,7 +16,7 @@ use std::path::Path;
 const LONG_SIDE_CAP: f64 = 4096.0;
 pub(crate) const EDGE_MARGIN: f64 = 40.0;
 
-pub(crate) fn frame_ratio(doc: &EditDocument) -> f64 {
+pub fn frame_ratio(doc: &EditDocument) -> f64 {
     let crop = doc.crop.unwrap_or(UnitRect::FULL);
     let first = doc.sources.first();
     doc.style

@@ -30,7 +30,9 @@ which take the focus and have a menu each, as do the ruler and the empty parts o
 
 Images lie above everything else. Those seen at the same time have a row each, and a row lies on top of
 the rows under it, so Bring Forward moves an image up. Choosing one takes the playhead to where it has
-faded in. `media` makes the small pictures of them off the UI thread.
+faded in. `media` makes the small pictures of them off the UI thread. `place` holds the sums of where an
+image is in the frame, for the frame on the picture and for the panel alike; a filled image that is moved or
+sized goes on with all of it, also what was cut away.
 
 A lane above the clips shows the zooms, when there are any. `stretch` says where a part of a source
 plays, how much room it has there and which part it is after a move.
@@ -56,6 +58,8 @@ A selected clip and a selected image have a tab each, Clip and Image, which is t
 selected and is opened by a press on it or by Settings in the menu, never by selecting. When it goes, the
 tab before it is shown again. The choices for a clip are the ones in the clip's menu, made by the same functions of `Timeline`
 in `kinds/clips/edits`; only the slide of the speed is the inspector's, so that it is one undo step.
+The choices for an image are made the same way in `kinds/images/edits`. Size goes to the width of the frame, and
+further only while a larger image is selected.
 Mute sets the mute of each sound tied to the clip. Which of them were heard is remembered until the
 window closes; without that, turning it off lets all of them be heard.
 
@@ -69,12 +73,12 @@ all of each clip.
 A thing on the picture is a `Placed` in `placed`: its rectangle in parts of the frame or of the video,
 whether its shape is kept, what must stay inside, its least size, its name and the edit for a new rectangle.
 A new kind is one more list in `placed::placed`, and counted in `has_any`; the frame, the handles, snapping, picking with a click and
-the keys are the same for all. Masks are the first. A drag edits the document as it goes, as one step.
+the keys are the same for all. Masks and images are there. A handle that would be outside the pane is at its edge. A drag edits the document as it goes, as one step.
 
 `Sources` is the files the video is made of. Videos, images and sounds that are chosen or dropped are read off
 the UI thread into a copy of the document, and all that can be used come into the real one as one undo
 step; they are linked, not copied. The timeline says where they go: videos between clips, images and sounds at the
-playhead or where they are dropped, music at the start. `Sources` also looks for videos, images and sounds that are gone, when the project opens, when the window becomes active and when an edit names another file, and
+playhead or where they are dropped, music at the start. Images dropped on the picture have their middle where they fall. `Sources` also looks for videos, images and sounds that are gone, when the project opens, when the window becomes active and when an edit names another file, and
 puts a found file in place of a lost one in every undo step. Whoever borrows the project file from the
 session with `lend` gives it back; nothing is saved meanwhile.
 

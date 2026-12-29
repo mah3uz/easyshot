@@ -11,7 +11,9 @@ use crate::timeline::kinds::sounds::freed;
 use crate::timeline::kinds::{PieceKind, clips};
 use crate::timeline::{Incoming, Seen, SettingsWanted, Sound};
 use crate::{Changes, Item};
-use es_model::studio::{ClipId, Ducking, EditDocument, SoundTrack, Speed, ZoomCue};
+use es_model::studio::{
+    ClipId, Ducking, EditDocument, ImagePiece, SoundTrack, Speed, Ticks, ZoomCue,
+};
 use es_studio::ops::Op;
 use es_ui::components::{ButtonKind, EditorButton, InspectorSlider, Tip, ValueFormat};
 use es_ui::icons::IconName;
@@ -34,6 +36,11 @@ pub enum PickedKnob {
     SoundSpeed,
     HowMuchQuieter,
     ClipSpeed,
+    ImageSize,
+    ImageOpacity,
+    ImageCorners,
+    ImageFadeIn,
+    ImageFadeOut,
 }
 
 struct Looks {
@@ -47,7 +54,7 @@ struct Looks {
 const LONGEST_FADE: f64 = 10.;
 
 impl PickedKnob {
-    const ALL: [PickedKnob; 7] = [
+    const ALL: [PickedKnob; 12] = [
         PickedKnob::ZoomAmount,
         PickedKnob::SoundVolume,
         PickedKnob::FadeIn,
@@ -55,7 +62,29 @@ impl PickedKnob {
         PickedKnob::SoundSpeed,
         PickedKnob::HowMuchQuieter,
         PickedKnob::ClipSpeed,
+        PickedKnob::ImageSize,
+        PickedKnob::ImageOpacity,
+        PickedKnob::ImageCorners,
+        PickedKnob::ImageFadeIn,
+        PickedKnob::ImageFadeOut,
     ];
+
+    fn kind(self) -> PieceKind {
+        match self {
+            PickedKnob::ZoomAmount => PieceKind::Zooms,
+            PickedKnob::ClipSpeed => PieceKind::Clips,
+            PickedKnob::SoundVolume
+            | PickedKnob::FadeIn
+            | PickedKnob::FadeOut
+            | PickedKnob::SoundSpeed
+            | PickedKnob::HowMuchQuieter => PieceKind::Sounds,
+            PickedKnob::ImageSize
+            | PickedKnob::ImageOpacity
+            | PickedKnob::ImageCorners
+            | PickedKnob::ImageFadeIn
+            | PickedKnob::ImageFadeOut => PieceKind::Images,
+        }
+    }
 
     fn looks(self) -> Looks {
         let fade = |label, step| Looks {
@@ -82,6 +111,35 @@ impl PickedKnob {
             },
             PickedKnob::FadeIn => fade(fl!("studio-sound-fade-in"), fl!("studio-step-fade-in")),
             PickedKnob::FadeOut => fade(fl!("studio-sound-fade-out"), fl!("studio-step-fade-out")),
+            PickedKnob::ImageFadeIn => Looks {
+                default: ImagePiece::FADE.to_seconds(),
+                ..PickedKnob::FadeIn.looks()
+            },
+            PickedKnob::ImageFadeOut => Looks {
+                default: ImagePiece::FADE.to_seconds(),
+                ..PickedKnob::FadeOut.looks()
+            },
+            PickedKnob::ImageSize => Looks {
+                label: Knob::MarkSize.label(),
+                step: fl!("studio-step-image-size"),
+                default: 0.5,
+                range: image::sizes(&[]),
+                format: ValueFormat::percent(),
+            },
+            PickedKnob::ImageOpacity => Looks {
+                label: Knob::MarkOpacity.label(),
+                step: fl!("studio-step-image-opacity"),
+                default: 1.,
+                range: Knob::MarkOpacity.range(),
+                format: ValueFormat::percent(),
+            },
+            PickedKnob::ImageCorners => Looks {
+                label: Knob::Corners.label(),
+                step: fl!("studio-step-image-corners"),
+                default: 0.,
+                range: Knob::Corners.range(),
+                format: Knob::Corners.format(),
+            },
             PickedKnob::HowMuchQuieter => Looks {
                 label: fl!("studio-sound-how-much"),
                 step: fl!("studio-step-sound-how-much"),
@@ -101,6 +159,12 @@ impl PickedKnob {
             }
         }
     }
+}
+
+/// As far as the piece has room beside its other fade, so that a short one does not hold the rest back.
+fn fade_within(length: Ticks, other: Ticks, value: f64) -> Option<Ticks> {
+    let room = (length - other).max(Ticks::ZERO);
+    Ticks::from_seconds(value).map(|fade| fade.min(room))
 }
 
 fn times(speed: Speed) -> f64 {
@@ -198,22 +262,30 @@ impl Picked {
     }
 
     fn values(&self, knob: PickedKnob, doc: &EditDocument) -> Vec<f64> {
-        if knob == PickedKnob::ZoomAmount {
-            let items = self.items.iter();
-            return items.filter_map(|item| zoom::amount(*item, doc)).collect();
+        match knob.kind() {
+            PieceKind::Zooms => {
+                let items = self.items.iter();
+                items.filter_map(|item| zoom::amount(*item, doc)).collect()
+            }
+            PieceKind::Clips => {
+                let clips = clips::chosen(doc, &self.clips).into_iter();
+                clips.map(|clip| times(clip.speed_percent)).collect()
+            }
+            PieceKind::Images => {
+                let images = image::chosen(&self.images, doc).into_iter();
+                images.map(|image| image::read(knob, image, doc)).collect()
+            }
+            PieceKind::Sounds => {
+                let sounds = self.sounds.iter();
+                sounds.map(|sound| sound::read(knob, sound)).collect()
+            }
         }
-        if knob == PickedKnob::ClipSpeed {
-            let clips = clips::chosen(doc, &self.clips).into_iter();
-            return clips.map(|clip| times(clip.speed_percent)).collect();
-        }
-        let sounds = self.sounds.iter();
-        sounds.map(|sound| sound::read(knob, sound)).collect()
     }
 
     fn is_on(&self, knob: PickedKnob, doc: &EditDocument) -> bool {
         match knob {
             PickedKnob::ZoomAmount => doc.zoom.enabled,
-            PickedKnob::ClipSpeed => true,
+            _ if matches!(knob.kind(), PieceKind::Clips | PieceKind::Images) => true,
             PickedKnob::SoundVolume => self.sounds.iter().any(|s| !s.is_muted),
             PickedKnob::HowMuchQuieter => self.sounds.iter().all(Sound::is_quieter),
             // A sound that its clip silences cannot be freed.
@@ -221,13 +293,22 @@ impl Picked {
         }
     }
 
-    fn ops(&self, knob: PickedKnob, value: f64) -> Vec<Op> {
-        if knob == PickedKnob::ZoomAmount {
-            let set = |item: &Item| zoom::set(*item, |set| set.scale = Some(value));
-            return self.items.iter().filter_map(set).collect();
+    fn ops(&self, knob: PickedKnob, value: f64, doc: &EditDocument) -> Vec<Op> {
+        match knob.kind() {
+            PieceKind::Zooms => {
+                let set = |item: &Item| zoom::set(*item, |set| set.scale = Some(value));
+                self.items.iter().filter_map(set).collect()
+            }
+            PieceKind::Images => {
+                let images = image::chosen(&self.images, doc).into_iter();
+                images.map(|i| image::set(knob, i, doc, value)).collect()
+            }
+            PieceKind::Sounds => {
+                let sounds = self.before.iter();
+                sounds.flat_map(|s| sound::set(knob, s, value)).collect()
+            }
+            PieceKind::Clips => Vec::new(),
         }
-        let sounds = self.before.iter();
-        sounds.flat_map(|s| sound::set(knob, s, value)).collect()
     }
 
     fn slider(&self, knob: PickedKnob) -> &Entity<InspectorSlider> {
@@ -272,11 +353,14 @@ impl Inspector {
     }
 
     pub(super) fn slide_picked(&mut self, knob: PickedKnob, value: f64, cx: &mut Context<Self>) {
+        let Some(document) = self.document(cx) else {
+            return;
+        };
         let what = What::Picked(knob);
         if !self.goes_on(what, cx) {
             self.picked.before = self.picked.sounds.clone();
         }
-        let ops = self.picked.ops(knob, value);
+        let ops = self.picked.ops(knob, value, &document);
         self.keep_changing(what, knob.looks().step, ops, cx);
         self.pick_freed(cx);
     }
@@ -328,6 +412,12 @@ impl Inspector {
         self.picked.sounds = sound::picked(&self.picked.items, doc);
         for knob in PickedKnob::ALL {
             let values = self.picked.values(knob, doc);
+            if knob == PickedKnob::ImageSize && !self.goes_on(What::Picked(knob), cx) {
+                let sizes = image::sizes(&values);
+                self.picked
+                    .slider(knob)
+                    .update(cx, |slider, cx| slider.set_range(sizes, cx));
+            }
             if !values.is_empty() {
                 let is_on = self.can_edit(cx) && self.picked.is_on(knob, doc);
                 follow(self.picked.slider(knob), &values, is_on, window, cx);

@@ -49,7 +49,7 @@ pub fn shows(path: PathBuf, at: i64, length: i64) -> Op {
     .into()
 }
 
-fn images(studio: &mut Studio) -> Vec<ImagePiece> {
+pub fn images(studio: &mut Studio) -> Vec<ImagePiece> {
     document(studio).images
 }
 

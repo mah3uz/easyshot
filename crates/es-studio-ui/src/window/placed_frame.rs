@@ -18,6 +18,7 @@ const SIDE: (Pixels, Pixels) = (px(16.), px(6.));
 const REACH: Pixels = px(11.);
 const ROOM_FOR_SIDES: Pixels = px(48.);
 const SNAPPED: Pixels = px(1.);
+const FROM_THE_PANE: Pixels = px(6.);
 const KEY_STEP: f64 = 2. / 1080.;
 const LONG_KEY_STEP: f64 = 10. * KEY_STEP;
 
@@ -212,7 +213,10 @@ impl Pin {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = tokens(cx).clone();
-        let bounds = self.in_view(shot.bounds(shot.in_frame(placed.rect)), cx);
+        // A corner outside the pane has its handle at the edge, where it can be reached.
+        let pane = self.canvas.read(cx).pane().dilate(-FROM_THE_PANE);
+        let bounds = shot.bounds(shot.in_frame(placed.rect)).intersect(&pane);
+        let bounds = self.in_view(bounds, cx);
         let ring = self.focus.is_focused(window) && window.last_input_was_keyboard();
         let percent = |v: f64| (v * 100.).round();
         let rect = placed.rect;

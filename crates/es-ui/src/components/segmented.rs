@@ -68,7 +68,7 @@ pub struct Segmented {
     id: ElementId,
     label: SharedString,
     segments: Vec<Segment>,
-    selected: usize,
+    selected: Option<usize>,
     height: Option<Pixels>,
     by_label: bool,
     disabled: bool,
@@ -87,7 +87,7 @@ impl Segmented {
             id: id.into(),
             label: label.into(),
             segments: segments.into_iter().collect(),
-            selected: 0,
+            selected: Some(0),
             height: None,
             by_label: false,
             disabled: false,
@@ -102,6 +102,11 @@ impl Segmented {
     }
 
     pub fn selected(mut self, index: usize) -> Self {
+        self.selected = Some(index);
+        self
+    }
+
+    pub fn selected_or_none(mut self, index: Option<usize>) -> Self {
         self.selected = index;
         self
     }
@@ -161,25 +166,26 @@ impl RenderOnce for Segmented {
         };
         let hover_fill = t.bordered_fill;
         let share = 1.0 / count.max(1) as f32;
-        let thumb_at = if self.glides {
-            tween(self.id.clone(), selected as f32, THUMB_GLIDE, window, cx)
-        } else {
-            selected as f32
+        let thumb_at = selected.map(|selected| match self.glides {
+            true => tween(self.id.clone(), selected as f32, THUMB_GLIDE, window, cx),
+            false => selected as f32,
+        });
+        let thumb = |at: f32| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(relative(at * share))
+                .w(relative(share))
+                .rounded(segment_radius)
+                .border(m.hairline)
+                .border_color(selected_border)
+                .bg(t.selected_segment)
         };
-        let thumb = div()
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .left(relative(thumb_at * share))
-            .w(relative(share))
-            .rounded(segment_radius)
-            .border(m.hairline)
-            .border_color(selected_border)
-            .bg(t.selected_segment);
         let interactive = !self.disabled && self.on_select.is_some();
         let can_pick: Vec<bool> = self.segments.iter().map(|s| !s.disabled).collect();
         let segments = self.segments.into_iter().enumerate().map(|(i, segment)| {
-            let on = i == selected;
+            let on = Some(i) == selected;
             let interactive = interactive && !segment.disabled;
             let text = match (segment.disabled, on) {
                 (true, _) => t.text_tertiary,
@@ -220,7 +226,7 @@ impl RenderOnce for Segmented {
                 })
                 .when_some(on_select.filter(|_| interactive), |d, on_select| {
                     d.on_click(move |_, window, cx| {
-                        if i != selected {
+                        if !on {
                             on_select(i, window, cx);
                         }
                     })
@@ -241,10 +247,11 @@ impl RenderOnce for Segmented {
             .when(self.disabled, |d| d.opacity(DIMMED))
             .when(!self.disabled, |d| d.track_focus(&focus).tab_index(0))
             .when_some(on_key, |d, on_select| {
+                let (before, after) = selected.map_or((count, 0), |i| (i, i + 1));
                 d.on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let next = match event.keystroke.key.as_str() {
-                        "left" | "up" => (0..selected).rev().find(|&n| can_pick[n]),
-                        "right" | "down" => (selected + 1..count).find(|&n| can_pick[n]),
+                        "left" | "up" => (0..before).rev().find(|&n| can_pick[n]),
+                        "right" | "down" => (after..count).find(|&n| can_pick[n]),
                         _ => return,
                     };
                     cx.stop_propagation();
@@ -258,7 +265,7 @@ impl RenderOnce for Segmented {
                     .relative()
                     .flex()
                     .size_full()
-                    .child(thumb)
+                    .children(thumb_at.map(thumb))
                     .children(segments),
             )
             .when(ring, |d| d.child(focus_halo(&t, m.slider_radius)))

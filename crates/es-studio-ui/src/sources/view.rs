@@ -1,6 +1,6 @@
 use super::{Adding, Sources, UnderFiles};
 use crate::strings::fl;
-use crate::timeline::{Spot, look_free};
+use crate::timeline::{look_free, look_like_images};
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::{ButtonKind, EditorButton, IconButton};
 use es_ui::icons::IconName;
@@ -113,9 +113,10 @@ impl Sources {
             Some(_) => (IconName::CircleX, t.border, t.workspace.opacity(0.6)),
             None => (IconName::Plus, t.accent, t.accent.opacity(0.16)),
         };
-        let words = why_not.unwrap_or_else(|| match under.are_free {
-            true => fl!("studio-drop-at-playhead").into(),
-            false => fl!("studio-drop-at-end").into(),
+        let words = why_not.unwrap_or_else(|| match under {
+            UnderFiles::Images => fl!("studio-drop-on-picture").into(),
+            UnderFiles::Free => fl!("studio-drop-at-playhead").into(),
+            UnderFiles::Videos => fl!("studio-drop-at-end").into(),
         });
         div()
             .absolute()
@@ -141,8 +142,10 @@ impl Sources {
 
     fn files_over(&mut self, event: &DragMoveEvent<ExternalPaths>, cx: &mut Context<Self>) {
         let is_over = event.bounds.contains(&event.event.position);
-        let under = is_over.then(|| UnderFiles {
-            are_free: look_free(event.drag(cx).paths()),
+        let under = is_over.then(|| match event.drag(cx).paths() {
+            files if look_like_images(files) => UnderFiles::Images,
+            files if look_free(files) => UnderFiles::Free,
+            _ => UnderFiles::Videos,
         });
         if under != self.under_files {
             self.under_files = under;
@@ -165,9 +168,10 @@ impl Render for Sources {
             .absolute()
             .inset_0()
             .on_drag_move(cx.listener(|this, e, _, cx| this.files_over(e, cx)))
-            .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
+            .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
                 this.under_files = None;
-                this.add(files.paths().to_vec(), Spot::End, cx);
+                let at = window.mouse_position();
+                this.drop_on_picture(files.paths().to_vec(), at, cx);
                 cx.notify();
             }))
             .children(under.map(|under| self.landing(under, &t, cx)))

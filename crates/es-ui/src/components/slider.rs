@@ -166,6 +166,13 @@ impl InspectorSlider {
         self.set_values(&[value], window, cx);
     }
 
+    pub fn set_range(&mut self, range: RangeInclusive<f64>, cx: &mut Context<Self>) {
+        if self.range != range {
+            self.range = range;
+            cx.notify();
+        }
+    }
+
     pub fn set_values(&mut self, values: &[f64], window: &mut Window, cx: &mut Context<Self>) {
         let clamped = |value: &f64| value.clamp(*self.range.start(), *self.range.end());
         let finite = values.iter().filter(|value| value.is_finite());

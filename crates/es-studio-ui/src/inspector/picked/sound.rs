@@ -1,4 +1,4 @@
-use super::{PickedKnob, buttons, header, mute_name, named, times};
+use super::{PickedKnob, buttons, fade_within, header, mute_name, named, times};
 use crate::Item;
 use crate::inspector::Inspector;
 use crate::inspector::rows::{choice_row, column, heading, reason};
@@ -32,16 +32,12 @@ pub(super) fn read(knob: PickedKnob, sound: &Sound) -> f64 {
         PickedKnob::FadeOut => sound.fade_out.to_seconds(),
         PickedKnob::SoundSpeed => times(sound.speed),
         PickedKnob::HowMuchQuieter => taken(&sound.ducking.unwrap_or_default()),
-        PickedKnob::SoundVolume | PickedKnob::ZoomAmount | PickedKnob::ClipSpeed => sound.volume,
+        _ => sound.volume,
     }
 }
 
-/// As far as each sound can go, so that one short sound does not hold the others back.
 pub(super) fn set(knob: PickedKnob, sound: &Sound, value: f64) -> Vec<Op> {
-    let fade = |other: Ticks| {
-        let room = (sound.length - other).max(Ticks::ZERO);
-        Ticks::from_seconds(value).map(|fade| fade.min(room))
-    };
+    let fade = |other: Ticks| fade_within(sound.length, other, value);
     let change = |set: &mut SoundSet| match knob {
         PickedKnob::FadeIn => set.fade_in = fade(sound.fade_out),
         PickedKnob::FadeOut => set.fade_out = fade(sound.fade_in),
@@ -56,9 +52,7 @@ pub(super) fn set(knob: PickedKnob, sound: &Sound, value: f64) -> Vec<Op> {
                 ..DuckingChange::default()
             }));
         }
-        PickedKnob::SoundVolume | PickedKnob::ZoomAmount | PickedKnob::ClipSpeed => {
-            set.volume = Some(value)
-        }
+        _ => set.volume = Some(value),
     };
     match (knob, sound.item) {
         (PickedKnob::SoundVolume, Item::TiedSound(clip, audio_index)) => {

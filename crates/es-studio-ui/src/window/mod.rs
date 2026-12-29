@@ -16,6 +16,7 @@ pub use canvas::{Canvas, CanvasEvent};
 pub use close::Answer;
 pub use panes::Place;
 pub use pin::Pin;
+pub(crate) use shot::{SHORT_SIDE, part_at};
 pub use states::Fix;
 pub use toolbar::Toolbar;
 pub use transport::{Transport, clock};
@@ -119,7 +120,8 @@ impl StudioWindow {
         let sources = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());
             let (timeline, inspector) = (timeline.clone(), inspector.clone());
-            Sources::new(session, playback, timeline, inspector, window, cx)
+            let canvas = canvas.clone();
+            Sources::new(session, playback, canvas, timeline, inspector, window, cx)
         });
         let focus = cx.focus_handle();
         let frames = cx.new(|cx| Frames::new(session.clone(), playback.clone(), focus.clone(), cx));

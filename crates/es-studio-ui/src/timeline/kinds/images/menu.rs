@@ -8,6 +8,30 @@ use es_ui::components::MenuEntry;
 use es_ui::icons::IconName;
 use gpui::Context;
 
+pub(crate) struct OrderChoice {
+    pub words: String,
+    pub icon: IconName,
+    pub can_go: bool,
+    pub to: Order,
+}
+
+pub(crate) fn orders(image: &Image) -> [OrderChoice; 2] {
+    [
+        OrderChoice {
+            words: fl!("studio-menu-image-forward"),
+            icon: IconName::BringToFront,
+            can_go: image.has_one_over_it,
+            to: Order::Forward,
+        },
+        OrderChoice {
+            words: fl!("studio-menu-image-back"),
+            icon: IconName::SendToBack,
+            can_go: image.has_one_under_it(),
+            to: Order::Back,
+        },
+    ]
+}
+
 pub fn choices(timeline: &Timeline, cx: &mut Context<Timeline>) -> Choices {
     let can_edit = timeline.can_edit(cx);
     let chosen = timeline.selected_images(cx);
@@ -26,23 +50,14 @@ pub fn choices(timeline: &Timeline, cx: &mut Context<Timeline>) -> Choices {
         place(fit, IconName::RectangleHorizontal, ImagePlace::Fit),
         place(fill, IconName::Scan, ImagePlace::Fill),
     ];
-    let order = |words, icon, image: &Image, to: Order| {
-        let (item, can_go) = match to {
-            Order::Back | Order::ToBack => (image.item(), image.has_one_under_it()),
-            Order::Forward | Order::ToFront => (image.item(), image.has_one_over_it),
-        };
-        MenuEntry::new(words)
-            .icon(icon)
-            .disabled(!can_edit || !can_go)
-            .on_click(cx.listener(move |t, _, _, cx| t.order_image(item, to, cx)))
+    let order = |choice: OrderChoice, item| {
+        MenuEntry::new(choice.words)
+            .icon(choice.icon)
+            .disabled(!can_edit || !choice.can_go)
+            .on_click(cx.listener(move |t, _, _, cx| t.order_image(item, choice.to, cx)))
     };
-    let forward = fl!("studio-menu-image-forward");
-    let back = fl!("studio-menu-image-back");
     let orders = match chosen[..] {
-        [image] => vec![
-            order(forward, IconName::BringToFront, image, Order::Forward),
-            order(back, IconName::SendToBack, image, Order::Back),
-        ],
+        [image] => Vec::from(orders(image).map(|to| order(to, image.item()))),
         _ => Vec::new(),
     };
     Choices {
