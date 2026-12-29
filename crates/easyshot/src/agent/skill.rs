@@ -187,4 +187,4 @@ fn print(json: bool, action: &str, entries: &[Entry], out: &mut dyn Write) {
 
 #[cfg(test)]
 #[path = "skill_tests.rs"]
-mod tests;
+pub(super) mod tests;

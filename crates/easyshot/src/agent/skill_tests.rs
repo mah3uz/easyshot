@@ -61,7 +61,7 @@ fn frontmatter_meets_the_skill_spec() {
     assert!(skill_md().lines().count() < 500);
 }
 
-fn words(line: &str) -> Vec<String> {
+pub(in crate::agent) fn words(line: &str) -> Vec<String> {
     let (mut out, mut cur, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
     for c in line.chars() {
         match c {

@@ -6,6 +6,7 @@ mod history;
 pub(crate) mod live;
 #[cfg(feature = "gui")]
 mod pictures;
+mod skill;
 #[cfg(feature = "gui")]
 mod words;
 
@@ -25,13 +26,18 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Fixture {
+        Fixture::lasting(2)
+    }
+
+    fn lasting(seconds: u32) -> Fixture {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("demo.easyshot");
         fs::create_dir(&dir).unwrap();
         let status = Command::new("ffmpeg")
             .args(["-v", "error", "-nostdin", "-f", "lavfi", "-i"])
-            .arg("testsrc2=s=320x180:r=30:d=2")
-            .args(["-f", "lavfi", "-i", "sine=d=2", "-pix_fmt", "yuv420p"])
+            .arg(format!("testsrc2=s=320x180:r=30:d={seconds}"))
+            .args(["-f", "lavfi", "-i", &format!("sine=d={seconds}")])
+            .args(["-pix_fmt", "yuv420p"])
             .arg(dir.join("screen.mkv"))
             .status()
             .expect("ffmpeg is needed for these tests");
