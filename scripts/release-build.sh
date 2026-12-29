@@ -35,7 +35,7 @@ echo "==> $tag: building"
   cd "$src"
   EASYSHOT_RELEASE=1 CARGO_TARGET_DIR=$build \
     RUSTFLAGS="--remap-path-prefix=$src=/build/easyshot --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" \
-    cargo build --release --locked -p easyshot --features sound,player,evdev-input
+    cargo build --release --locked -p easyshot --features sound,player,evdev-input,studio
 )
 "$src/scripts/release-check.sh" "$build/release/easyshot"
 

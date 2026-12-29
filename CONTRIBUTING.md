@@ -38,11 +38,6 @@ window, else the newest one.
 Some things can only be checked by hand with the maintainer: IME, drag-out into other apps,
 pasting into other apps, GSR recordings with KMS, compositor binds and Orca.
 
-## The Studio
-
-The app opens the video Studio only when built with its feature, which no release has:
-`cargo build -p easyshot --features studio,player`.
-
 ## Tests
 
 Run the tests of the crate you changed, not the whole workspace:

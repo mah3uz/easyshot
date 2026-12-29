@@ -25,6 +25,7 @@ const FEATURES: &[(&str, bool)] = &[
     ("player", cfg!(feature = "player")),
     ("sound", cfg!(feature = "sound")),
     ("evdev-input", cfg!(feature = "evdev-input")),
+    ("studio", cfg!(feature = "studio")),
 ];
 
 #[cfg(feature = "gui")]

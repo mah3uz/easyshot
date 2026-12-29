@@ -1,7 +1,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # The features the package is built with
-shipped_features := "easyshot/sound,easyshot/player,easyshot/evdev-input"
+shipped_features := "easyshot/sound,easyshot/player,easyshot/evdev-input,easyshot/studio"
 
 # The released version, shared by every crate through [workspace.package]
 version := `sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1`

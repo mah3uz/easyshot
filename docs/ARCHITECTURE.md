@@ -162,7 +162,7 @@ Layer 3  GPUI
   es-testkit   dev-only: shared headless-window test helper; never a normal dependency  → gpui, es-geom
 ```
 
-The app uses es-studio-ui only when built with its `studio` feature, which releases leave off.
+The app uses es-studio-ui only when built with its `studio` feature, which releases have on.
 The hidden `easyshot agent studio` command is in every build. It needs no daemon, except while
 a window has the project open: then the window's document is read and edited over D-Bus
 (`agent/studio-*`), since the window holds the project's lock. The command uses es-project,
@@ -189,7 +189,7 @@ Enforcement:
 - `just gpui-guard` fails if a second gpui, zbus or wgpu copy appears (`cargo tree -d`).
 
 Cargo features cover only what changes system dependencies or must never ship: `hyprland`,
-`wlroots`, `niri` (default on); `player`, `sound`, `evdev-input`; `test-hooks` (never in release builds);
+`wlroots`, `niri` (default on); `player`, `sound`, `evdev-input`, `studio` (on in releases); `test-hooks` (never in release builds);
 `dev-inspector`. Everything else is runtime detection.
 
 ## 5. Threads and async
