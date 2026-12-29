@@ -103,6 +103,7 @@ and prints its progress on standard error.
 | Blur or highlight a part | `mask_add` |
 | Text or an arrow | `annotation_add`, `title_card_add` |
 | Image or logo | `image_add`, `watermark_set` |
+| Which of two lies on top | `annotation_order`, `image_order` |
 | Music | `sound_add`, `sound_set` |
 | Look, background, shape of the frame | `style_set` |
 | Chapters | `marker_add`, `chapters` |

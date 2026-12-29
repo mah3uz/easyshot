@@ -2,6 +2,8 @@ mod edits;
 mod make;
 mod menu;
 
+pub use make::{Draft, pointer};
+pub(crate) use menu::TOOLS;
 pub(in crate::timeline) use menu::{add_rows, edit_text_row};
 
 use super::PieceKind;

@@ -194,7 +194,7 @@ impl Timeline {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let can_move = self.tool(cx) == Tool::Select && self.can_edit(cx);
+        let can_move = self.tool(cx) != Tool::Split && self.can_edit(cx);
         // Cutting clips with the split tool leaves the keyboard where it is.
         if can_move || !matches!(item, Item::Clip(_)) {
             self.focus_piece(item, window, cx);

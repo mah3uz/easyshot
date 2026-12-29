@@ -2,6 +2,7 @@ use super::{name, text_in};
 use crate::Item;
 use crate::strings::fl;
 use crate::timeline::Timeline;
+use crate::timeline::kinds::levelled::OnLevels;
 use crate::timeline::menu::Choices;
 use es_model::Tool;
 use es_model::studio::Annotation;
@@ -10,23 +11,26 @@ use es_ui::components::{Menu, MenuEntry};
 use es_ui::icons::IconName;
 use gpui::Context;
 
-const SHAPES: [Tool; 6] = [
+pub const TOOLS: [Tool; 8] = [
+    Tool::Text,
     Tool::Rectangle,
     Tool::Ellipse,
     Tool::Line,
     Tool::Arrow,
     Tool::Highlighter,
+    Tool::Freehand,
     Tool::NumberedCircle,
 ];
 
 pub fn choices(timeline: &Timeline, cx: &mut Context<Timeline>) -> Choices {
-    let text = match &timeline.chosen_levelled::<Annotation>(cx)[..] {
-        [one] if text_in(&one.shape).is_some() => Some(Item::Annotation(one.id)),
-        _ => None,
+    let (text, only) = match timeline.chosen_levelled::<Annotation>(cx)[..] {
+        [one] => (text_in(&one.shape).map(|_| one.item()), Some(one.item())),
+        _ => (None, None),
     };
     let text = text.map(|item| edit_text_row(timeline, item, cx));
+    let orders = only.map(|item| timeline.order_rows(item, cx));
     Choices {
-        own: vec![Vec::from_iter(text)],
+        own: vec![Vec::from_iter(text), orders.unwrap_or_default()],
         ..Choices::default()
     }
 }
@@ -51,7 +55,11 @@ pub fn add_rows(
                 t.add_drawing(tool, here.unwrap_or_else(|| t.now(cx)), window, cx);
             }))
     };
-    let shapes = SHAPES.map(|tool| row(name(tool), tool, cx));
+    // These two need the pointer, or their own row.
+    let shapes = TOOLS
+        .into_iter()
+        .filter(|tool| !matches!(tool, Tool::Text | Tool::Freehand));
+    let shapes: Vec<_> = shapes.map(|tool| row(name(tool), tool, cx)).collect();
     let shapes = MenuEntry::submenu(shape, Menu::new().items(shapes)).icon(IconName::Shapes);
     let is_off = !timeline.can_edit(cx) || !timeline.has_clips();
     [row(text, Tool::Text, cx), shapes].map(|row| row.disabled(is_off))

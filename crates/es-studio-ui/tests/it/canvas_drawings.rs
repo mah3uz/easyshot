@@ -24,9 +24,9 @@ macro_rules! needs_gpu {
     };
 }
 
-const AT_REST: i64 = 20;
-const ZOOMED_IN: i64 = 140;
-const SHIFT: Modifiers = Modifiers {
+pub const AT_REST: i64 = 20;
+pub const ZOOMED_IN: i64 = 140;
+pub const SHIFT: Modifiers = Modifiers {
     shift: true,
     ..NONE
 };
@@ -129,7 +129,7 @@ pub fn select(studio: &mut Studio, index: usize) {
     studio.session(|s, cx| s.select([item], cx));
 }
 
-fn shape(studio: &mut Studio, index: usize) -> AnnoShape {
+pub fn shape(studio: &mut Studio, index: usize) -> AnnoShape {
     studio.session(|s, _| s.document().unwrap().annotations[index].shape.clone())
 }
 
@@ -158,7 +158,7 @@ fn image_editor(studio: &mut Studio, shape: &AnnoShape) -> Editor {
     editor
 }
 
-fn pointer(editor: &Editor, at: Point<Pixels>, shift: bool) -> PointerInfo {
+pub fn pointer(editor: &Editor, at: Point<Pixels>, shift: bool) -> PointerInfo {
     let screen = es_geom::Point::new(at.x.into(), at.y.into());
     PointerInfo {
         screen,
@@ -187,7 +187,7 @@ fn drag(studio: &mut Studio, from: Point<Pixels>, by: Point<Pixels>, keys: Modif
     studio.release(from + by);
 }
 
-fn is_like(got: &Value, wanted: &Value) -> bool {
+pub fn is_like(got: &Value, wanted: &Value) -> bool {
     match (got, wanted) {
         (Value::Number(a), Value::Number(b)) => {
             (a.as_f64().unwrap() - b.as_f64().unwrap()).abs() < 0.02

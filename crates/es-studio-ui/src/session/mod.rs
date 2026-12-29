@@ -273,6 +273,10 @@ impl StudioSession {
         Ok(answer)
     }
 
+    pub(crate) fn is_in_a_drag(&self) -> bool {
+        self.editing.as_ref().is_some_and(|e| e.drag.is_some())
+    }
+
     pub fn end_drag(&mut self) {
         if let Some(editing) = &mut self.editing {
             editing.drag = None;

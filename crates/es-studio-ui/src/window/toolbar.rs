@@ -4,22 +4,27 @@ use crate::keys::{CHOICE, Command, Run};
 use crate::playback::{Playback, PlaybackEvent, Quality};
 use crate::session::is_agents;
 use crate::strings::fl;
+use crate::timeline::kinds::drawings::{TOOLS, name};
 use crate::timeline::{Timeline, Tool};
 use crate::{SaveState, State, StudioSession};
 use es_studio::ops::StepInfo;
 use es_ui::a11y::{Accessible, Role};
+use es_ui::components::choice_menu::{choice_menu, menu_trigger};
+use es_ui::components::drawing::tool_icon;
 use es_ui::components::tooltip::with_key;
 use es_ui::components::{ButtonKind, Capsule, EditorButton, IconButton, Segment, Segmented};
 use es_ui::icons::IconName;
 use es_ui::theme::{UI_FONT, tokens};
 use es_ui::tokens::Typeset;
 use gpui::{
-    AnyElement, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Pixels, Render, SharedString, Stateful, Styled, Subscription, WeakEntity, Window, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, Render, SharedString, Stateful, Styled, Subscription, WeakEntity,
+    Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::TitleBar;
+use std::rc::Rc;
 
+const CHOICES: [Tool; 2] = [Tool::Select, Tool::Split];
 const BUTTON: Pixels = px(28.);
 const SAVE_WIDTH: Pixels = px(88.);
 /// In a narrower window the words before the preview's choices go, to leave the name some room.
@@ -97,24 +102,19 @@ impl Toolbar {
         let timeline = self.timeline.read(cx);
         let can_edit = timeline.can_edit(cx) && timeline.has_clips();
         let chosen = timeline.tool(cx);
-        let segments = Tool::ALL.map(|tool| {
-            let (icon, label) = match tool {
-                Tool::Select => (IconName::MousePointer2, fl!("studio-tool-select")),
-                Tool::Split => (IconName::Scissors, fl!("studio-tool-split")),
-            };
-            let help = match tool {
-                Tool::Select => label.clone().into(),
-                Tool::Split => with_key(label.clone(), &Run(Command::ToggleSplitTool), cx),
-            };
-            Segment::icon(icon, label).help(help)
-        });
+        let (select, split) = (fl!("studio-tool-select"), fl!("studio-tool-split"));
+        let split_help = with_key(split.clone(), &Run(Command::ToggleSplitTool), cx);
+        let segments = [
+            Segment::icon(IconName::MousePointer2, select),
+            Segment::icon(IconName::Scissors, split).help(split_help),
+        ];
         let (timeline, studio) = (self.timeline.clone(), self.studio.clone());
         let choice = Segmented::new("tools", fl!("studio-tools-a11y"), segments)
             .height(BUTTON)
             .disabled(!can_edit)
-            .selected(Tool::ALL.iter().position(|t| *t == chosen).unwrap_or(0))
+            .selected_or_none(CHOICES.iter().position(|t| *t == chosen))
             .on_select(move |i, window, cx| {
-                timeline.update(cx, |t, cx| t.set_tool(Tool::ALL[i], cx));
+                timeline.update(cx, |t, cx| t.set_tool(CHOICES[i], cx));
                 let _ = studio.update(cx, |studio, cx| studio.picked(window, cx));
             });
         div().w(px(72.)).key_context(CHOICE).child(choice)
@@ -131,6 +131,39 @@ impl Toolbar {
         )
         .switch(cropping.is_cropping())
         .disabled(!cropping.can_begin(cx))
+    }
+
+    fn draw_button(&self, cx: &Context<Self>) -> impl IntoElement {
+        let timeline = self.timeline.read(cx);
+        let is_off =
+            !timeline.can_edit(cx) || !timeline.has_clips() || self.cropping.read(cx).is_cropping();
+        let chosen = match timeline.tool(cx) {
+            Tool::Draw(tool) => Some(tool),
+            _ => None,
+        };
+        let icon = chosen.map_or(IconName::Shapes, tool_icon);
+        let accent = tokens(cx).accent;
+        let trigger = menu_trigger(
+            "draw",
+            fl!("studio-tool-draw"),
+            Some(icon),
+            None,
+            is_off,
+            cx,
+        )
+        .h(BUTTON)
+        .toggled(chosen.is_some())
+        .when(chosen.is_some(), |d| d.text_color(accent));
+        if is_off {
+            return trigger.into_any_element();
+        }
+        let choices = TOOLS.map(|tool| (tool, name(tool), Some(tool_icon(tool))));
+        let (timeline, studio) = (self.timeline.clone(), self.studio.clone());
+        let on_pick = Rc::new(move |tool, window: &mut Window, cx: &mut App| {
+            timeline.update(cx, |t, cx| t.set_tool(Tool::Draw(tool), cx));
+            let _ = studio.update(cx, |studio, cx| studio.picked(window, cx));
+        });
+        choice_menu(trigger, choices.into(), chosen, on_pick).into_any_element()
     }
 
     fn save_control(&self, cx: &Context<Self>) -> Option<AnyElement> {
@@ -347,6 +380,7 @@ impl Render for Toolbar {
                         )
                         .child(history)
                         .child(self.tools(cx))
+                        .child(self.draw_button(cx))
                         .child(self.crop(cx)),
                 ),
             )

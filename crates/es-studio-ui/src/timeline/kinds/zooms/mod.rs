@@ -214,7 +214,7 @@ impl Timeline {
         cx: &mut Context<Self>,
     ) {
         if let Some(at) = event.mouse_position()
-            && self.tool(cx) == Tool::Select
+            && self.tool(cx) != Tool::Split
         {
             let frame = self.split_place(at.x, event.modifiers());
             self.add_zoom(frame, window, cx);

@@ -111,7 +111,11 @@ impl Inspector {
             Some(painted) => self.keep_changing(What::Painted(painted), step, ops, cx),
             None => self.change_all(step, ops, cx),
         }
-        if let (Some(PieceKind::Drawings), Patch::Style(style)) = (self.tab.is_for(), patch) {
+        // The size of a text on a video says nothing about one on a screenshot.
+        let is_a_size = matches!(patch, Patch::Style(StylePatch::FontSize(_)));
+        if let (Some(PieceKind::Drawings), Patch::Style(style)) = (self.tab.is_for(), patch)
+            && !is_a_size
+        {
             let last = self.timeline.read(cx).drawing_style().clone();
             last.update(cx, |last, cx| {
                 let preset = style.apply_to_preset(&last.preset());
@@ -393,6 +397,9 @@ impl Inspector {
             PieceKind::Titles => slider(PickedKnob::TitleStrength),
             _ => slider(PickedKnob::DrawingOpacity),
         });
+        if let [only] = &all[..] {
+            rows.extend(self.order_row(only.item, cx));
+        }
         let edit = self.edit_text_button(&all, cx);
         rows.push(buttons(edit, self.remove_kind(kind, all.len(), cx)));
         rows

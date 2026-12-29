@@ -4,12 +4,11 @@ use crate::inspector::Inspector;
 use crate::inspector::rows::{beside, choice_row, column};
 use crate::strings::fl;
 use crate::timeline::kinds::PieceKind;
-use crate::timeline::kinds::images::menu::orders;
 use crate::timeline::kinds::images::place::{LEAST_WIDTH, alignment, sized, whole_of};
 use es_model::Alignment;
 use es_model::studio::{EditDocument, ImagePiece, ImagePlace};
 use es_studio::ops::{ImageSet, Op};
-use es_ui::components::{AlignmentPad, ButtonKind, EditorButton, Segment, Segmented};
+use es_ui::components::{AlignmentPad, Segment, Segmented};
 use es_ui::tokens::Tokens;
 use gpui::{AnyElement, Context, IntoElement, ParentElement};
 use std::ops::RangeInclusive;
@@ -96,24 +95,6 @@ impl Inspector {
         choice_row(choice, t).into_any_element()
     }
 
-    fn image_order_row(&self, item: Item, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let orders = orders(self.timeline.read(cx).image(item)?);
-        let can_edit = self.can_edit(cx);
-        let [forward, back] = orders.map(|choice| {
-            EditorButton::new(("picked-order", choice.to as usize))
-                .kind(ButtonKind::Bordered)
-                .icon(choice.icon)
-                .label(choice.words)
-                .disabled(!can_edit || !choice.can_go)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    let to = choice.to;
-                    this.timeline
-                        .update(cx, |t, cx| t.order_image(item, to, cx));
-                }))
-        });
-        Some(buttons(Some(forward), back))
-    }
-
     pub(in crate::inspector) fn picked_image_rows(
         &self,
         doc: &EditDocument,
@@ -148,7 +129,7 @@ impl Inspector {
                 PickedKnob::ImageFadeOut,
             ]),
         ];
-        rows.extend(item.and_then(|item| self.image_order_row(item, cx)));
+        rows.extend(item.and_then(|item| self.order_row(item, cx)));
         rows.push(buttons(replace, remove));
         rows
     }

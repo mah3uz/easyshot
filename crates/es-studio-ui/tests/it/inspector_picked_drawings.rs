@@ -288,14 +288,14 @@ fn edit_text_is_there_for_one_text_only() {
     let all = drawings(&mut studio);
     show(&mut studio, &all[..1], Tab::Drawing);
     before(&mut studio, PickedKnob::DrawingOpacity, 0);
-    for key in ["tab", "tab", "enter"] {
+    for key in ["tab", "tab", "tab", "enter"] {
         studio.key(key);
     }
     until_typing(&mut studio);
     studio.key("escape");
     show(&mut studio, &all[1..], Tab::Drawing);
     before(&mut studio, PickedKnob::DrawingOpacity, 0);
-    for key in ["tab", "tab", "enter"] {
+    for key in ["tab", "tab", "tab", "enter"] {
         studio.key(key);
     }
     assert!(!is_typing(&mut studio));

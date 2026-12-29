@@ -3,7 +3,11 @@ use super::placed::{self, Grip, Hold, Lines, Placed};
 use super::shot::{On, Planned, Shot};
 use super::typing::Typing;
 use crate::playback::{Playback, PlaybackEvent};
+use crate::timeline::kinds::drawings::Draft;
+use crate::timeline::{self, Timeline};
 use crate::{Item, State, StudioEvent, StudioSession};
+use es_anno::BundledText;
+use es_model::Tool;
 use es_studio::ops::{Batch, Op};
 use es_ui::text_edit::EditsText;
 use gpui::{
@@ -19,6 +23,7 @@ const DRAG_FROM: f64 = 3.;
 pub(super) enum Holding {
     ZoomPlace { on_handle: bool },
     Placed { hold: Hold, start: Box<Placed> },
+    Draft(Box<Draft>),
 }
 
 pub(super) struct Held {
@@ -40,9 +45,11 @@ pub struct Pin {
     pub(super) session: Entity<StudioSession>,
     pub(super) playback: Entity<Playback>,
     pub(super) canvas: Entity<Canvas>,
+    pub(super) timeline: Entity<Timeline>,
     pub(super) focus: FocusHandle,
     planned: Option<Planned>,
     planning: Option<Task<()>>,
+    pub(super) drawing: Option<Tool>,
     pub(super) held: Option<Held>,
     pub(super) typing: Option<Typing>,
     pub(super) typing_soon: Option<(Item, bool)>,
@@ -50,13 +57,13 @@ pub struct Pin {
     pub(super) was_on_handle: bool,
     pub(super) is_zoom_moved_by_keys: bool,
     nudged: Option<(Item, u64)>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 pub(super) fn follow_a_drag<V: 'static>(
     this: Entity<V>,
     dragged: fn(&mut V, Point<Pixels>, Modifiers, &mut Context<V>),
-    released: fn(&mut V, &mut Context<V>),
+    released: fn(&mut V, Modifiers, &mut Context<V>),
 ) -> impl IntoElement {
     let drags = canvas(
         |_, _, _| {},
@@ -69,7 +76,7 @@ pub(super) fn follow_a_drag<V: 'static>(
             });
             window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
                 if phase == DispatchPhase::Bubble && e.button == MouseButton::Left {
-                    this.update(cx, released);
+                    this.update(cx, |this, cx| released(this, e.modifiers, cx));
                 }
             });
         },
@@ -82,6 +89,7 @@ impl Pin {
         session: Entity<StudioSession>,
         playback: Entity<Playback>,
         canvas: Entity<Canvas>,
+        timeline: Entity<Timeline>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -111,6 +119,16 @@ impl Pin {
                     cx.notify();
                 }
             }),
+            cx.observe(&timeline, |this, timeline, cx| {
+                let drawing = match timeline.read(cx).tool(cx) {
+                    timeline::Tool::Draw(tool) => Some(tool),
+                    _ => None,
+                };
+                if this.drawing != drawing {
+                    this.drawing = drawing;
+                    this.let_go(cx);
+                }
+            }),
             cx.on_blur(&focus, window, |this, window, cx| {
                 if window.is_window_active() {
                     this.end_text(cx);
@@ -123,9 +141,11 @@ impl Pin {
             session,
             playback,
             canvas,
+            timeline,
             focus,
             planned: None,
             planning: None,
+            drawing: None,
             held: None,
             typing: None,
             typing_soon: None,
@@ -150,7 +170,7 @@ impl Pin {
             (Some(typing), _) => typing.item,
             (None, Some(held)) => match &held.what {
                 Holding::Placed { start, .. } => start.item,
-                Holding::ZoomPlace { .. } => return false,
+                Holding::ZoomPlace { .. } | Holding::Draft(_) => return false,
             },
             (None, None) => return false,
         };
@@ -174,7 +194,10 @@ impl Pin {
 
     fn plan(&mut self, cx: &mut Context<Self>) {
         let document = self.session.read(cx).document();
-        if !document.is_some_and(|doc| placed::has_any(doc)) && self.pinned(cx).is_none() {
+        let is_needed = self.drawing.is_some()
+            || document.is_some_and(|doc| placed::has_any(doc))
+            || self.pinned(cx).is_some();
+        if !is_needed {
             self.planned = None;
             self.planning = None;
             cx.notify();
@@ -183,15 +206,19 @@ impl Pin {
         let Some((document, records)) = self.playback.read(cx).in_the_player() else {
             return;
         };
-        let is_planned = |p: &Planned| Arc::ptr_eq(&p.document, &document);
+        let reads_words = self.drawing.is_some();
+        let is_planned = |p: &Planned| {
+            Arc::ptr_eq(&p.document, &document) && (p.words.is_some() || !reads_words)
+        };
         if self.planning.is_some() || self.planned.as_ref().is_some_and(is_planned) {
             cx.notify();
             return;
         }
         let folder = self.session.read(cx).dir().to_path_buf();
-        let words = self.planned.as_ref().and_then(|p| p.words.clone());
-        let made =
-            cx.background_spawn(async move { Planned::new(document, &records, &folder, words) });
+        let words = self.words();
+        let made = cx.background_spawn(async move {
+            Planned::new(document, &records, &folder, words, reads_words)
+        });
         self.planning = Some(cx.spawn(async move |this, cx| {
             let planned = made.await;
             let _ = this.update(cx, |this, cx| {
@@ -201,6 +228,10 @@ impl Pin {
                 this.plan(cx);
             });
         }));
+    }
+
+    pub(super) fn words(&self) -> Option<Arc<BundledText>> {
+        self.planned.as_ref()?.words.clone()
     }
 
     pub(super) fn shot(&self, on: On, cx: &App) -> Option<Shot> {
@@ -225,7 +256,10 @@ impl Pin {
         let selected = self.selected(cx);
         self.typing_soon
             .take_if(|(item, _)| Some(*item) != selected);
-        self.held = None;
+        let held = self.held.take().map(|held| held.what);
+        if let Some(Holding::Draft(_)) = held {
+            self.session.update(cx, |s, cx| s.cancel_drag(cx));
+        }
         self.is_zoom_moved_by_keys = false;
         self.show_whole_or_not(cx);
         self.plan(cx);
@@ -294,6 +328,9 @@ impl Pin {
         let Some(held) = &mut self.held else {
             return;
         };
+        if let Holding::Draft(_) = held.what {
+            return self.draw_to(to, keys, cx);
+        }
         held.to = to;
         if !held.is_moved && (to - held.from).magnitude() >= DRAG_FROM {
             held.is_moved = true;
@@ -303,7 +340,7 @@ impl Pin {
         cx.notify();
     }
 
-    fn released(&mut self, cx: &mut Context<Self>) {
+    fn released(&mut self, keys: Modifiers, cx: &mut Context<Self>) {
         let Some(held) = self.held.take() else {
             return;
         };
@@ -313,6 +350,7 @@ impl Pin {
                     self.put_zoom_place(held.to, cx);
                 }
             }
+            Holding::Draft(draft) => self.end_drawing(*draft, held.to, keys, cx),
             Holding::Placed { hold, .. } => {
                 self.session.update(cx, |session, _| session.end_drag());
                 if !held.is_moved && hold == Hold::By(Grip::INSIDE) {
@@ -362,9 +400,10 @@ impl Render for Pin {
             return over;
         }
         self.type_if_shown(window, cx);
-        let parts = match self.pinned(cx) {
-            Some(pinned) => Vec::from_iter(self.zoom_place(&pinned, window, cx)),
-            None => self.placed_parts(window, cx),
+        let parts = match (self.drawing, self.pinned(cx)) {
+            (Some(tool), _) => self.paper(tool, cx),
+            (None, Some(pinned)) => Vec::from_iter(self.zoom_place(&pinned, window, cx)),
+            (None, None) => self.placed_parts(window, cx),
         };
         if self.held.is_none() {
             return over.children(parts);

@@ -7,6 +7,7 @@ mod editor;
 mod image;
 mod lanes;
 mod look;
+mod order;
 mod output;
 mod piece;
 mod scenes;
@@ -20,17 +21,18 @@ pub use edit::OpError;
 pub use editor::{ApplyError, Editor, MAX_UNDO, StepInfo};
 pub use image::{
     ImageAdd, ImageDuplicate, ImageMove, ImageOrder, ImageRemove, ImageReplace, ImageSet,
-    ImageSplit, ImageTrim, Order,
+    ImageSplit, ImageTrim,
 };
 pub use lanes::{
-    AnnotationAdd, AnnotationRemove, AnnotationSet, AutoCue, AutoZoom, MarkerAdd, MarkerRemove,
-    MarkerSet, MaskAdd, MaskRemove, MaskSet, TitleCardAdd, TitleCardRemove, TitleCardSet, ZoomAdd,
-    ZoomApplyAll, ZoomMove, ZoomRemove, ZoomSet,
+    AnnotationAdd, AnnotationOrder, AnnotationRemove, AnnotationSet, AutoCue, AutoZoom, MarkerAdd,
+    MarkerRemove, MarkerSet, MaskAdd, MaskRemove, MaskSet, TitleCardAdd, TitleCardRemove,
+    TitleCardSet, ZoomAdd, ZoomApplyAll, ZoomMove, ZoomRemove, ZoomSet,
 };
 pub use look::{
     CameraSet, CropSet, CursorSet, GradientChange, KeysSet, PresetApply, RippleChange, StyleSet,
     UnitPointChange, WatermarkSet,
 };
+pub use order::Order;
 pub use output::{
     AudioSet, CaptionStyleSet, CaptionsEnable, CoverSet, DenoiseSet, DuckingChange, Ends,
     ExportSet, LoudnessSet, MonoSet, MusicSet, OffsetChange, RangeSet, SourceAdd, SourceOffset,
@@ -122,6 +124,7 @@ ops! {
     "mask_remove": MaskRemove,
     "annotation_add": AnnotationAdd,
     "annotation_set": AnnotationSet,
+    "annotation_order": AnnotationOrder,
     "annotation_remove": AnnotationRemove,
     "title_card_add": TitleCardAdd,
     "title_card_set": TitleCardSet,

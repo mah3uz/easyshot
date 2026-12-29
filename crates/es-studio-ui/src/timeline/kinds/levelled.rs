@@ -282,17 +282,34 @@ impl Timeline {
             self.refuse(fl!("studio-placed-outside").into(), cx);
             return None;
         };
-        let item = self.add_piece(T::KIND, label, add(span), window, cx)?;
+        self.add_faded(T::KIND, label, add(span), window, cx)
+    }
+
+    pub(super) fn add_faded(
+        &mut self,
+        kind: PieceKind,
+        label: String,
+        op: Op,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Item> {
+        let item = self.add_piece(kind, label, op, window, cx)?;
+        self.go_past_the_fade(item, cx);
+        Some(item)
+    }
+
+    /// On the frame where it starts it has not faded in yet.
+    pub(super) fn go_past_the_fade(&self, item: Item, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
-        // On the frame where it starts it has not faded in yet.
         cx.defer(move |cx| {
             let _ = this.update(cx, |this, cx| {
-                if let Some(to) = this.best_seen((item, 0)).filter(|to| *to > this.now(cx)) {
+                let is_playing = this.playback.read(cx).is_playing();
+                let to = this.best_seen((item, 0)).filter(|to| *to > this.now(cx));
+                if let Some(to) = to.filter(|_| !is_playing) {
                     this.seek(to, cx);
                 }
             });
         });
-        Some(item)
     }
 
     pub(super) fn seen_at(&self, frame: i64, cx: &App) -> UnitRect {
@@ -305,7 +322,7 @@ impl Timeline {
         seen.or_else(|| document?.crop).unwrap_or(UnitRect::FULL)
     }
 
-    fn span_of_a_new_one(&self, frame: i64) -> Option<SourceSpan> {
+    pub(super) fn span_of_a_new_one(&self, frame: i64) -> Option<SourceSpan> {
         let (fps, run) = (self.map.fps(), stretch::run(&self.map, frame));
         let length = frames(fps, LENGTH);
         let is_near_the_end = run.end - frame < frames(fps, LEAST_NEW);

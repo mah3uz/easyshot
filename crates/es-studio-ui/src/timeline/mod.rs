@@ -464,7 +464,7 @@ impl Render for Timeline {
             |_, (), _, _| {},
         );
         let cursor = match self.tool(cx) {
-            Tool::Select => CursorStyle::Arrow,
+            Tool::Select | Tool::Draw(_) => CursorStyle::Arrow,
             Tool::Split => CursorStyle::Crosshair,
         };
         let names = div()

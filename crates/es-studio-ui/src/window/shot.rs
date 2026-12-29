@@ -49,13 +49,15 @@ impl Planned {
         records: &Records,
         folder: &Path,
         words: Option<Arc<BundledText>>,
+        reads_words: bool,
     ) -> Self {
         let size = frame_size(&document, SHORT_SIDE);
-        let has_drawings = !document.annotations.is_empty() || !document.title_cards.is_empty();
+        let reads_words =
+            reads_words || !document.annotations.is_empty() || !document.title_cards.is_empty();
         Planned {
             planner: Planner::new(&document, &records.borrowed(), size, folder),
             map: TimeMap::new(&document),
-            words: words.or_else(|| has_drawings.then(|| Arc::new(BundledText::installed()))),
+            words: words.or_else(|| reads_words.then(|| Arc::new(BundledText::installed()))),
             document,
             size,
         }
@@ -112,6 +114,15 @@ impl Shot {
 
     pub fn clip(&self) -> Bounds<Pixels> {
         self.bounds(self.place)
+    }
+
+    pub fn seen(&self) -> Bounds<Pixels> {
+        self.clip().intersect(&self.picture)
+    }
+
+    pub fn in_seen(&self, at: gpui::Point<Pixels>) -> [f64; 2] {
+        let seen = self.seen();
+        self.in_clip(at.max(&seen.origin).min(&seen.bottom_right()))
     }
 
     pub fn in_frame(&self, r: UnitRect) -> Rect {

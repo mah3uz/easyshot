@@ -1,6 +1,6 @@
 mod edits;
 mod lane;
-pub(crate) mod menu;
+mod menu;
 pub(crate) mod place;
 
 use super::sounds::whole_frames;

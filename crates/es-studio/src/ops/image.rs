@@ -1,4 +1,5 @@
 use super::edit::{Edit, Result, fail};
+use super::order::{Order, reorder};
 use super::piece::{
     Piece, cut_of, fit_fades, halves, move_to, put, reach, set_fades, tell_place, trimmed,
 };
@@ -39,16 +40,6 @@ impl Wire<ImagePlace> for Place {
             Place::Fill => ImagePlace::Fill,
         }
     }
-}
-
-/// `forward` and `back` pass the nearest image that is seen at the same time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Order {
-    Forward,
-    Back,
-    ToFront,
-    ToBack,
 }
 
 adds! {
@@ -238,33 +229,11 @@ impl ImageDuplicate {
 
 impl ImageOrder {
     pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
-        let index = edit.find::<ImagePiece>("id", &self.id)?;
         let fps = edit.doc.fps;
-        let images = &mut edit.doc.images;
-        let image = images[index].clone();
-        let seen = image_frames(fps, &image);
-        let is_seen_with = |other: &ImagePiece| {
-            let other = image_frames(fps, other);
-            other.start < seen.end && seen.start < other.end
-        };
-        let to = match self.to {
-            Order::Forward => {
-                let above = images[index + 1..].iter().position(is_seen_with);
-                above.map_or(index, |n| index + 1 + n)
-            }
-            Order::Back => {
-                let below = images[..index].iter().rposition(is_seen_with);
-                below.unwrap_or(index)
-            }
-            Order::ToFront => images.len() - 1,
-            Order::ToBack => 0,
-        };
-        if to != index {
-            edit.moved = Some(image.id.to_string());
-            images.remove(index);
-            images.insert(to, image);
-        }
-        Ok(())
+        reorder(edit, &self.id, self.to, |a: &ImagePiece, b| {
+            let (a, b) = (image_frames(fps, a), image_frames(fps, b));
+            a.start < b.end && b.start < a.end
+        })
     }
 }
 

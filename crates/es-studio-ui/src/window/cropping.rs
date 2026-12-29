@@ -382,7 +382,7 @@ impl Cropping {
         cx.notify();
     }
 
-    fn released(&mut self, cx: &mut Context<Self>) {
+    fn released(&mut self, _: Modifiers, cx: &mut Context<Self>) {
         self.drag = None;
         self.lines = Lines::default();
         cx.notify();

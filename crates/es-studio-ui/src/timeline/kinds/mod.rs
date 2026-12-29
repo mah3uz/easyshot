@@ -5,6 +5,7 @@ pub mod drawings;
 pub mod images;
 pub mod levelled;
 pub mod masks;
+mod order;
 pub mod sounds;
 mod spanned;
 mod stretch;

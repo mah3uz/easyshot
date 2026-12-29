@@ -1,3 +1,4 @@
+use super::drawing::order_case;
 use super::image_cases::image_cases;
 use super::sound_cases::sound_cases;
 use super::{apply, editor, saved};
@@ -221,6 +222,7 @@ fn lane_cases() -> Vec<Case> {
             "ops[0].shape.kind.arrow.color: \
              \"green\" is not a colour; use #rrggbb or #rrggbbaa",
         ),
+        order_case(),
         case(
             json!({"op": "annotation_remove", "id": "ann_9"}),
             json!({"removed": ["ann_9"]}),

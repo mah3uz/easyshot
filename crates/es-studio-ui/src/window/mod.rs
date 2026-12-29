@@ -2,6 +2,7 @@ mod agent;
 mod canvas;
 mod close;
 mod cropping;
+mod draw;
 mod drawing;
 mod panes;
 mod pin;
@@ -99,10 +100,6 @@ impl StudioWindow {
         let session = cx.new(|cx| StudioSession::open(dir, paths.clone(), cx));
         let canvas = cx.new(|_| Canvas::default());
         let playback = cx.new(|cx| Playback::new(session.clone(), canvas.clone(), output, cx));
-        let pin = cx.new(|cx| {
-            let (session, playback) = (session.clone(), playback.clone());
-            Pin::new(session, playback, canvas.clone(), window, cx)
-        });
         let cropping = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());
             Cropping::new(session, playback, canvas.clone(), cx)
@@ -111,6 +108,11 @@ impl StudioWindow {
         let timeline = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());
             Timeline::new(session, playback, paths.clone(), cx)
+        });
+        let pin = cx.new(|cx| {
+            let (session, playback) = (session.clone(), playback.clone());
+            let (canvas, timeline) = (canvas.clone(), timeline.clone());
+            Pin::new(session, playback, canvas, timeline, window, cx)
         });
         let inspector = cx.new(|cx| {
             let (session, playback) = (session.clone(), playback.clone());

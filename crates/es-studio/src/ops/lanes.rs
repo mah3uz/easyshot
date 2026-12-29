@@ -1,6 +1,8 @@
 use super::edit::{Edit, Result};
+use super::order::{Order, reorder};
 use super::shape::{ShapeChange, TextChange};
 use super::wire::{As, Given, Moment, Rect, Ref, Secs, Span, Wire};
+use crate::time_map::TimeMap;
 use es_model::studio::*;
 use es_model::{AnnoShape, TextProps};
 use schemars::JsonSchema;
@@ -102,6 +104,12 @@ adds! {
         ? fade_in: Ticks = "Given::<Secs>",
         ? fade_out: Ticks = "Given::<Secs>",
         ? r#as: String = "Given::<String>",
+    }
+
+    /// Which drawing lies over which; a new one lies over all others.
+    AnnotationOrder {
+        id: Ref<AnnotationId> = "As::<Ref<AnnotationId>>",
+        to: Order = "As::<Order>",
     }
 
     TitleCardAdd {
@@ -266,6 +274,16 @@ impl AnnotationAdd {
         item.fade_in = self.fade_in.unwrap_or(item.fade_in);
         item.fade_out = self.fade_out.unwrap_or(item.fade_out);
         edit.add(&self.r#as, item)
+    }
+}
+
+impl AnnotationOrder {
+    pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
+        let map = TimeMap::new(&edit.doc);
+        reorder(edit, &self.id, self.to, |a: &Annotation, b| {
+            let mut places = map.spans_of(a.span);
+            places.any(|a| (map.spans_of(b.span)).any(|b| a.start < b.end && b.start < a.end))
+        })
     }
 }
 

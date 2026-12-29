@@ -1,8 +1,8 @@
 use super::placed::{Grip, Hold, Lines, SNAP, axes, lines};
 use super::shot::Shot;
-use crate::timeline::kinds::drawings;
+use crate::timeline::kinds::drawings::{self, pointer};
 use es_anno::editor::interaction::snap_angle;
-use es_anno::{BundledText, Editor, GestureId, Handle, PointerButton, PointerInfo, Viewport};
+use es_anno::{BundledText, Editor, GestureId, Handle, Viewport};
 use es_geom::{Affine, PVec, Point, Size};
 use es_model::shape::FillStyle;
 use es_model::studio::UnitRect;
@@ -135,17 +135,11 @@ impl Drawing {
         }
         editor.grab(by, start);
         let page = Point::new(to.x, to.y);
-        editor.pointer_move(PointerInfo {
-            screen: view.page_to_screen(page),
-            page,
+        let keys = Modifiers {
             shift,
-            alt: false,
-            ctrl: false,
-            is_pen: false,
-            pressure: 0.5,
-            click_count: 0,
-            button: PointerButton::Primary,
-        });
+            ..Modifiers::default()
+        };
+        editor.pointer_move(pointer(&view, page, keys));
         self.after(&editor)
     }
 

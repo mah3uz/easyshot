@@ -2,6 +2,7 @@ mod clip;
 pub(super) mod drawing;
 mod image;
 mod mask;
+mod order;
 mod sound;
 mod styled;
 mod zoom;

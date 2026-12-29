@@ -3,6 +3,8 @@
 mod agent;
 mod canvas_crop;
 mod canvas_crop_looks;
+mod canvas_draw;
+mod canvas_draw_looks;
 mod canvas_drawings;
 mod canvas_drawings_looks;
 mod canvas_images;

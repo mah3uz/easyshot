@@ -48,7 +48,7 @@ impl Pin {
         (!is_empty(&seen)).then_some((shot, seen))
     }
 
-    fn top_at(&self, at: Point<Pixels>, cx: &App) -> Option<Placed> {
+    pub(super) fn top_at(&self, at: Point<Pixels>, cx: &App) -> Option<Placed> {
         let is_there = |p: &Placed| {
             self.seen(p, cx)
                 .is_some_and(|(shot, seen)| seen.contains(&at) && p.is_hit(&shot, at))
@@ -78,7 +78,8 @@ impl Pin {
     }
 
     pub fn placed_frame(&self, cx: &App) -> Option<Bounds<Pixels>> {
-        let (placed, shot) = self.framed(cx).filter(|(p, _)| p.has_frame())?;
+        let is_framed = |p: &Placed| p.has_frame() && self.drawing.is_none();
+        let (placed, shot) = self.framed(cx).filter(|(p, _)| is_framed(p))?;
         Some(shot.bounds(shot.in_frame(placed.rect)))
     }
 
@@ -221,17 +222,16 @@ impl Pin {
                 parts.push(part.into_any_element());
             }
         }
-        if let Some((placed, shot)) = self.framed(cx) {
-            if self.typing.is_some() {
-                parts.push(self.typed(&placed, &shot, cx));
-            } else {
-                let t = tokens(cx).clone();
-                let picture = self.in_view(shot.picture, cx);
-                parts.extend(snap_lines(picture, shot.frame, self.snapped_to(), &t));
-                parts.push(self.frame(&placed, &shot, window, cx));
-                let ends = placed.ends(&shot).into_iter();
-                parts.extend(ends.map(|(end, at)| self.end(end, at, &t, cx)));
-            }
+        parts.extend(self.typed_now(cx));
+        if let Some((placed, shot)) = self.framed(cx)
+            && self.typing.is_none()
+        {
+            let t = tokens(cx).clone();
+            let picture = self.in_view(shot.picture, cx);
+            parts.extend(snap_lines(picture, shot.frame, self.snapped_to(), &t));
+            parts.push(self.frame(&placed, &shot, window, cx));
+            let ends = placed.ends(&shot).into_iter();
+            parts.extend(ends.map(|(end, at)| self.end(end, at, &t, cx)));
         }
         if let Some(Held {
             what: Holding::Placed { hold, .. },
@@ -243,6 +243,12 @@ impl Pin {
             parts.push(all.into_any_element());
         }
         parts
+    }
+
+    pub(super) fn typed_now(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.typing.as_ref()?;
+        let (placed, shot) = self.framed(cx)?;
+        Some(self.typed(&placed, &shot, cx))
     }
 
     fn frame(

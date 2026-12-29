@@ -67,7 +67,7 @@ impl View {
         for row in &mut rows {
             row.top -= down;
         }
-        let can_edit = timeline.can_edit(cx) && timeline.tool(cx) == Tool::Select;
+        let can_edit = timeline.can_edit(cx) && timeline.tool(cx) != Tool::Split;
         let (lifted, by) = timeline.lifted().unwrap_or_default();
         let stop = |kind| {
             let focus = timeline.focus_of(kind).clone();

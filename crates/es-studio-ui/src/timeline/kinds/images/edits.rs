@@ -7,7 +7,7 @@ use crate::{EditError, Item};
 use es_model::Alignment;
 use es_model::studio::{EditDocument, ImageId, ImagePiece, ImagePlace, MIN_CLIP};
 use es_project::ImageFound;
-use es_studio::ops::{ImageOrder, ImageReplace, ImageSplit, Op, Order};
+use es_studio::ops::{ImageReplace, ImageSplit, Op};
 use gpui::Context;
 
 impl Timeline {
@@ -68,20 +68,6 @@ impl Timeline {
             ImagePlace::Fit | ImagePlace::Free { .. } => fl!("studio-step-image-fit"),
         };
         self.place_each(label, |_, _| place, cx);
-    }
-
-    pub(crate) fn order_image(&mut self, item: Item, to: Order, cx: &mut Context<Self>) {
-        let Some(id) = image_of(item) else {
-            return;
-        };
-        let label = match to {
-            Order::Forward | Order::ToFront => fl!("studio-step-image-forward"),
-            Order::Back | Order::ToBack => fl!("studio-step-image-back"),
-        };
-        let id = id.into();
-        if self.change_all(label, vec![ImageOrder { id, to }.into()], cx) {
-            self.bring_later(item, cx);
-        }
     }
 
     pub(crate) fn replace_image(

@@ -18,10 +18,7 @@ const REFUSAL_STAYS: Duration = Duration::from_secs(5);
 pub enum Tool {
     Select,
     Split,
-}
-
-impl Tool {
-    pub const ALL: [Tool; 2] = [Tool::Select, Tool::Split];
+    Draw(es_model::Tool),
 }
 
 pub(crate) struct Seen {
@@ -38,14 +35,14 @@ impl Timeline {
         }
     }
 
-    pub(crate) fn set_tool(&mut self, tool: Tool, cx: &mut Context<Self>) {
+    pub fn set_tool(&mut self, tool: Tool, cx: &mut Context<Self>) {
         self.tool = tool;
         self.redraw(cx);
     }
 
     pub(crate) fn toggle_split_tool(&mut self, cx: &mut Context<Self>) {
         let tool = match self.tool {
-            Tool::Select => Tool::Split,
+            Tool::Select | Tool::Draw(_) => Tool::Split,
             Tool::Split => Tool::Select,
         };
         self.set_tool(tool, cx);
@@ -282,7 +279,9 @@ impl Timeline {
         {
             return;
         }
-        if self.session.read(cx).selection().is_empty() {
+        // What was drawn last stays selected, now with its frame to change it by.
+        let is_drawing = matches!(self.tool, Tool::Draw(_));
+        if is_drawing || self.session.read(cx).selection().is_empty() {
             self.set_tool(Tool::Select, cx);
         } else {
             self.session.update(cx, |s, cx| s.select([], cx));

@@ -365,15 +365,16 @@ fn a_drawing_and_a_title_are_moved_trimmed_split_and_removed() {
         assert_eq!(in_the_source(&mut studio), [80..170]);
         assert_eq!(undo_steps(&mut studio), 3);
         let at = on(&mut studio, item, 100);
+        let orders: &[_] = match name {
+            "Title Card" => &[],
+            _ => &["Bring Forward", "Send Back"],
+        };
         let rows = [
-            "Go To",
-            "Split Here",
-            "Duplicate",
-            of_it,
-            "Settings",
-            removal,
+            &["Go To", "Split Here", "Duplicate", of_it],
+            orders,
+            &["Settings", removal],
         ];
-        assert_eq!(opened(&mut studio, at), rows);
+        assert_eq!(opened(&mut studio, at), rows.concat());
         pick(&mut studio, at, "Split Here");
         assert_eq!(in_the_source(&mut studio), [80..100, 100..170]);
         pick(&mut studio, at, "Duplicate");

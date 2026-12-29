@@ -1,4 +1,5 @@
 mod batch;
+mod drawing;
 mod each;
 mod editor;
 mod image;

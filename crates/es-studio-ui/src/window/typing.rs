@@ -6,6 +6,7 @@ use crate::Item;
 use crate::keys::{Command, Run};
 use crate::strings::fl;
 use crate::timeline::TypingWanted;
+use crate::timeline::kinds::drawings::Draft;
 use es_geom::{Affine, Point, Rect};
 use es_text::TextLayout;
 use es_ui::a11y::{Accessible, Role};
@@ -28,6 +29,8 @@ type Before = (String, Range<usize>);
 
 pub(super) struct Typing {
     pub item: Item,
+    /// Not there before, so that it and its words are one step.
+    draft: Option<Box<Draft>>,
     text: String,
     first: String,
     edit: TextEdit,
@@ -43,15 +46,22 @@ impl Typing {
 
 impl Pin {
     pub(super) fn start_typing(&mut self, cx: &mut Context<Self>) -> bool {
+        self.type_in(None, cx)
+    }
+
+    pub(super) fn type_in(&mut self, draft: Option<Box<Draft>>, cx: &mut Context<Self>) -> bool {
         let Some(placed) = self.selected_placed(cx).filter(|_| self.can_edit(cx)) else {
             return false;
         };
         let Some(text) = placed.words().and_then(|drawing| drawing.text()) else {
             return false;
         };
-        self.session.update(cx, |session, _| session.end_drag());
+        if draft.is_none() {
+            self.session.update(cx, |session, _| session.end_drag());
+        }
         self.typing = Some(Typing {
             item: placed.item,
+            draft,
             text: text.to_owned(),
             first: text.to_owned(),
             edit: TextEdit::at_the_end_of(text),
@@ -94,8 +104,16 @@ impl Pin {
             return;
         };
         let place = Place::Shape(Box::new(drawing.with_text(text)));
+        let is_in_a_drag = self.session.read(cx).is_in_a_drag();
         if let Some(typing) = &mut self.typing {
             typing.text = text.to_owned();
+            if let Some(draft) = typing.draft.as_mut().filter(|_| is_in_a_drag) {
+                draft.write(text);
+                let (op, label) = (draft.op(false), draft.label());
+                self.show_draft(op, label, cx);
+                return self.type_on_in_the_drawn(cx);
+            }
+            typing.draft = None;
         }
         if let Some(op) = placed.put(&place) {
             let label = fl!("studio-step-words", name = placed.name.clone());
@@ -233,6 +251,11 @@ impl EditsText for Pin {
             return;
         };
         let is_undone = typing.text == typing.first || typing.text.trim().is_empty();
+        let is_in_a_drag = self.session.read(cx).is_in_a_drag();
+        if let Some(draft) = typing.draft.filter(|_| is_in_a_drag && !is_undone) {
+            self.keep_draft(&draft, cx);
+            return cx.notify();
+        }
         self.session.update(cx, |session, cx| match is_undone {
             true => session.cancel_drag(cx),
             false => session.end_drag(),
