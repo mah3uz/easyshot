@@ -5,13 +5,23 @@
 ### New
 
 - Show or hide the cursor in any recording, from the recording panel, Settings or `agent record start --no-cursor`.
+- Easy Studio, a video editor: Open in Studio is on a recording's deck card, in the trim viewer and in a video's gallery menu.
+- Cut, trim, move and speed up clips, add more videos and set markers that become chapters.
+- Zoom in where you choose, or at your clicks in recordings made with Keystrokes on.
+- Adjust the microphone and system sound, add music and sounds, and reduce noise.
+- Add images, text, shapes, arrows and title cards.
+- Blur, pixelate or highlight a fixed place, and crop the video.
+- Set the background, padding, corners, shadow, shape and watermark, and save them as a look.
+- Make captions on your computer, edit the video by its words and save SRT or VTT.
+- Remove silences and English filler words.
+- Export MP4, WebM or GIF, up to 4K, then share it.
+- Edits are saved beside the recording, which never changes, with undo and redo.
 
 ### Bug fixes
 
 - Accents and vowel signs in text on a picture sit on their letter, in Bengali, Arabic and any text with combining marks.
 - Bengali letters that join, such as গ্র and প্র, are drawn joined in text on a picture.
 - The X in the image editor's title bar asks before closing with unsaved changes.
-- Settings › Shortcuts no longer lists video editing keys that do nothing.
 
 ## 0.4.0 - 2026-12-26T14:20:13+06:00
 

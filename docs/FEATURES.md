@@ -259,7 +259,7 @@ More in the manual: [The Home window](MANUAL.md#the-home-window) and [History an
 - Shows Stop Recording in the tray while a recording runs.
 - Keeps each recording as its own project folder.
 - Shows a finished recording as a deck card and opens it in a trim viewer with export.
-- Has Open in Studio in the trim viewer and in a video's gallery menu; it opens a panel saying Video Studio is coming soon.
+- Has Open in Studio on a recording's deck card, in the trim viewer and in a video's gallery menu; it opens the video in [Easy Studio](MANUAL.md#easy-studio).
 - Saves recordings and exports to a dated file in `easyshot` inside your Videos folder, never replacing an earlier one.
 - Records your clicks and shortcut keys, never plain typing, when Keystrokes is on, for click effects and key badges.
 - Stops reading your keyboard and mouse while the screen is locked or switched away.
@@ -277,6 +277,36 @@ More in the manual: [The Home window](MANUAL.md#the-home-window) and [History an
 - Never takes your keyboard with the recording control bar, so you keep typing in the app you record.
 
 More in the manual: [Recording](MANUAL.md#recording).
+
+## Easy Studio
+
+- Edits videos: cut, zoom, add sound, pictures, text and captions, then export.
+- Never changes the recording: edits are kept beside it, and Export makes a new file.
+- Opens a recording or another video, but not a GIF; a video it exported opens its project again while the file is unchanged.
+- Marks an edited video Edited in the gallery, where the menu reads Continue Editing.
+- Splits, deletes, trims, moves, duplicates and speeds up or slows down clips, and adds more videos.
+- Sets where the export starts and ends, and adds markers that become chapters.
+- Zooms in where you choose, or at your clicks in a recording made with Keystrokes on; a zoom follows the area or your clicks, or holds a place.
+- Gives the microphone, system sound and each added video's sound their own tracks, with volume and fades.
+- Adds your own sounds and music, which can repeat and get quieter under speech.
+- Reduces noise, puts the same sound on both sides and evens out loudness.
+- Adds images, text, shapes, arrows, highlighter, freehand, numbered steps and title cards.
+- Blurs, pixelates or highlights a fixed place on the video for as long as you set.
+- Crops the whole video.
+- Puts the video on a colour, gradient or wallpaper, with padding, corners, shadow, shape and a watermark.
+- Saves the background, frame, cursor and zoom style as a look, and can start new videos with it.
+- Shows click effects and keys for recordings made with Keystrokes on; keys need Cursor off and a click in the recording.
+- Writes captions from what is said, with the sound staying on your computer (needs a processor with AVX2), and saves them as SRT or VTT.
+- Cuts words out of the video by choosing them in the transcript, and finds and replaces what is written.
+- Finds silences and English filler words, and removes the ones you leave ticked.
+- Exports MP4, WebM or GIF at 720p, 1080p or 4K (GIF up to 720p), 30 or 60 frames a second.
+- Shows the exported file in its folder, or shares it.
+- Copies the current frame, opens it in the image editor or uses it as the MP4's cover.
+- Saves by itself, with undo and redo of the last 200 steps.
+- Names a missing file and offers to find it, choose another or remove it.
+- Works from the keyboard, with keys you can change in Settings › Shortcuts.
+
+More in the manual: [Easy Studio](MANUAL.md#easy-studio).
 
 ## Settings
 

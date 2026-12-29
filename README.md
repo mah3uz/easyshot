@@ -31,6 +31,8 @@ Website and how-to guide: https://easyshot.site
   record through gpu-screen-recorder (preferred) or wf-recorder; a window records from its own
   frames where the compositor allows it, even when covered or on another workspace. A trim
   viewer opens when you stop.
+- Easy Studio, a video editor: cut, zoom, add sound, text and captions, and export to a new
+  file; the recording is never changed.
 
 **Share**
 - Send a capture or recording as a link, from a deck card, the editor, the trim viewer or
@@ -58,8 +60,7 @@ deck, the editor, settings, gallery, tray, recording and the command line.
   supported.
 - Recording needs gpu-screen-recorder or wf-recorder. The screen-cast portal is not used.
 - easyshot never edits your compositor config; you add the key binds yourself.
-- There is no video studio (timeline, zooms, captions), camera recording,
-  built-in updater or Flatpak.
+- There is no camera recording, built-in updater or Flatpak.
 
 ## Install
 
