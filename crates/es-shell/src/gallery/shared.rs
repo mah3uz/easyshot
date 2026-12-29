@@ -135,6 +135,7 @@ pub struct Offer {
     pub local: bool,
     pub cloud: bool,
     pub edited: bool,
+    pub import: bool,
     pub share: Vec<ShareAction>,
 }
 
@@ -165,6 +166,7 @@ impl Gallery {
             local: item.local,
             cloud: self.section == Section::Cloud,
             edited: self.is_edited(id),
+            import: item.is_import(),
             share: self.share_actions(id),
         })
     }

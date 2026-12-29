@@ -19,13 +19,13 @@ impl GalleryFiles for NoFiles {
 }
 
 /// A Trash kept in a directory the test owns.
-struct DirTrash {
+pub(super) struct DirTrash {
     dir: PathBuf,
     moved: Mutex<Vec<(PathBuf, PathBuf)>>,
 }
 
 impl DirTrash {
-    fn new(dir: &Path) -> Arc<Self> {
+    pub(super) fn new(dir: &Path) -> Arc<Self> {
         std::fs::create_dir_all(dir).unwrap();
         Arc::new(Self {
             dir: dir.to_owned(),

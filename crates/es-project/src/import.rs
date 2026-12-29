@@ -4,9 +4,10 @@ use crate::save::ProjectFile;
 use es_media::Info;
 use es_model::studio::{Clip, EditDocument, SoundTrack, SourceKind, SourceSpan, Ticks};
 use es_model::{RecordingCapture, RecordingProject};
-use es_store::edit::HeldBy;
+use es_store::edit::{HeldBy, LOCK};
 use es_store::media::FOLDER_SUFFIX;
-use es_store::{recording, sources};
+use es_store::recording::IMPORT;
+use es_store::{imports, recording, sources};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
@@ -95,23 +96,44 @@ pub fn import(
     let name = video.path.file_stem().unwrap_or_default();
     let name = name.to_string_lossy();
     let dir = sources::create_project(recordings_dir, &name).map_err(Error::Store)?;
-    let filled = fill(&dir, &name, &video, link, progress);
+    let mut file = ProjectFile::new(&dir, None);
+    // Held to the end: a starting daemon removes an unfinished import that nobody holds.
+    if let Err(error) = file.lock(HeldBy::Window) {
+        if !matches!(error, Error::Locked(_)) {
+            let _ = std::fs::remove_file(dir.join(LOCK));
+        }
+        let _ = std::fs::remove_dir(&dir);
+        return Err(error);
+    }
+    let mut copied = None;
+    let filled = fill(&mut file, &name, &video, link, &mut copied, progress);
     if filled.is_err() {
-        let _ = std::fs::remove_dir_all(&dir);
+        if let Some(copy) = &copied {
+            sources::remove_copy(&dir, copy);
+        }
+        match imports::discard(file.held()?) {
+            Ok(true) => {}
+            Ok(false) => tracing::warn!(dir = %dir.display(), "a failed import is kept"),
+            Err(error) => tracing::warn!(%error, "a failed import is not removed"),
+        }
     }
     filled.map(|()| dir)
 }
 
 fn fill(
-    dir: &Path,
+    file: &mut ProjectFile,
     name: &str,
     video: &Video,
     link: Option<PathBuf>,
+    copied: &mut Option<PathBuf>,
     progress: &mut dyn FnMut(u64, u64) -> ControlFlow<()>,
 ) -> Result<()> {
+    let dir = file.dir().to_path_buf();
     let path = match link {
         Some(link) => link,
-        None => sources::copy_in(dir, &video.path, progress)?,
+        None => copied
+            .insert(sources::copy_in(&dir, &video.path, progress)?)
+            .clone(),
     };
     let info = &video.info;
     let mut doc = EditDocument {
@@ -138,8 +160,6 @@ fn fill(
     let (width, height) = (source.width, source.height);
     doc.sources.push(source);
 
-    let mut file = ProjectFile::new(dir, None);
-    file.lock(HeldBy::Window)?;
     file.save(&doc)?;
     let now = OffsetDateTime::now_utc();
     let project = RecordingProject {
@@ -148,20 +168,20 @@ fn fill(
         file_name: String::new(),
         ..RecordingProject::default()
     };
-    recording::write(dir, &project).map_err(Error::Store)?;
+    recording::write(&dir, &project).map_err(Error::Store)?;
     let capture = RecordingCapture {
         created_at: now,
         duration_secs: info.duration.to_seconds(),
         pixel_width: width,
         pixel_height: height,
-        // Empty keeps the project out of the library, which would list a linked original as its own.
+        // Empty: the movie of a recording is its own, and a linked original never is.
         video_file: String::new(),
         fps: info.fps.as_f64().round() as u32,
         codec: String::new(),
         container: String::new(),
-        recorder: "import".into(),
+        recorder: IMPORT.into(),
         ..RecordingCapture::default()
     };
     // Last: a folder without it is one that never finished.
-    recording::write(dir, &capture).map_err(Error::Store)
+    recording::write(&dir, &capture).map_err(Error::Store)
 }

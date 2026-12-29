@@ -1,5 +1,6 @@
 use super::files::{GalleryFiles, capture_files};
 use super::model::{self, Category, Item, MediaKind, Section};
+use super::projects;
 use super::shared::ShareAction;
 use super::view::{Gallery, GalleryEvent};
 use crate::strings::fl;
@@ -23,10 +24,13 @@ pub(super) struct Ask {
 struct Doomed {
     id: Uuid,
     files: Vec<PathBuf>,
+    project: Option<PathBuf>,
 }
 
 /// An item whose files cannot all go keeps them all.
 fn move_out(files: &dyn GalleryFiles, doomed: Doomed) -> Result<Doomed, (Uuid, String)> {
+    let held = doomed.project.as_deref().map(projects::hold).transpose();
+    let _held = held.map_err(|error| (doomed.id, error))?;
     for (at, file) in doomed.files.iter().enumerate() {
         if let Err(error) = files.trash(file) {
             tracing::warn!(%error, "cannot move the item to the Trash");
@@ -141,18 +145,23 @@ impl Gallery {
             MediaKind::Video => vec![item.project.clone().unwrap_or_else(|| item.file.clone())],
             MediaKind::Screenshot => capture_files(&item.file),
         };
-        Some((item, Doomed { id, files }))
+        let project = item.project.clone();
+        Some((item, Doomed { id, files, project }))
     }
 
     pub fn trash(&mut self, ids: &[Uuid], cx: &mut Context<Self>) {
-        let mut doomed = Vec::new();
+        let (mut doomed, mut refused) = (Vec::new(), Vec::new());
         let mut videos = false;
         for (item, d) in ids.iter().filter_map(|id| self.doomed(*id)) {
+            if let Some(why) = self.why_not_trash(item, cx) {
+                refused.push((d.id, why));
+                continue;
+            }
             videos |= item.kind == MediaKind::Video;
             doomed.push(d);
         }
         if doomed.is_empty() {
-            return;
+            return self.keep_failed(refused, cx);
         }
         let history = self.history.clone();
         let mut entries: Vec<HistoryEntry> = {
@@ -173,7 +182,7 @@ impl Gallery {
                 .collect::<Vec<_>>()
         });
         cx.spawn(async move |this, cx| {
-            let (mut gone, mut failed) = (Vec::new(), Vec::new());
+            let (mut gone, mut failed) = (Vec::new(), refused);
             for result in moved.await {
                 match result {
                     Ok(d) => gone.push(d),
@@ -362,8 +371,12 @@ impl Gallery {
     fn picked_files(&mut self, cx: &mut Context<Self>) -> Vec<Item> {
         let (there, missing): (Vec<Item>, Vec<Item>) =
             self.picked_items().cloned().partition(|i| i.file.is_file());
-        if there.is_empty() && !missing.is_empty() {
-            self.error = Some(fl!("gallery-error-missing"));
+        if let Some(first) = missing.first().filter(|_| there.is_empty()) {
+            self.error = Some(if first.is_import() {
+                fl!("gallery-error-project-no-video")
+            } else {
+                fl!("gallery-error-missing")
+            });
             cx.notify();
         }
         there
@@ -400,8 +413,12 @@ impl Gallery {
     }
 
     pub fn show_selected_in_folder(&mut self, cx: &mut Context<Self>) {
-        let files: Vec<PathBuf> = self.picked_files(cx).into_iter().map(|i| i.file).collect();
-        if !files.is_empty() {
+        let picked = self.picked_items().map(|i| i.file.clone());
+        let (files, missing): (Vec<PathBuf>, Vec<PathBuf>) = picked.partition(|f| f.exists());
+        if files.is_empty() && !missing.is_empty() {
+            self.error = Some(fl!("gallery-error-missing"));
+            cx.notify();
+        } else if !files.is_empty() {
             let request = self.files.show_all_in_folder(files);
             self.report(request, cx);
         }

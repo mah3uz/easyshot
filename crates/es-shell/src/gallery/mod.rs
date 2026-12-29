@@ -9,6 +9,7 @@ mod marquee;
 mod menu;
 pub mod model;
 mod preview;
+mod projects;
 mod rename;
 mod render;
 mod selection;

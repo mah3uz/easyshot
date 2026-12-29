@@ -1,11 +1,13 @@
 use es_app::deck::{Deck, DeckItem};
-use es_editor::session::journal::{self, Recovered};
+use es_editor::session::journal;
+use es_record::project::{CommandRunner, SystemRunner};
+use es_record::recovery::Recovered;
 use es_store::Paths;
 use gpui::{App, Entity};
 use std::path::Path;
 use time::OffsetDateTime;
 
-pub fn reopen_recovered(wiring: &super::Wiring, recovered: Vec<Recovered>, cx: &mut App) {
+pub fn reopen_recovered(wiring: &super::Wiring, recovered: Vec<journal::Recovered>, cx: &mut App) {
     let mut opened = 0;
     for found in recovered {
         match wiring.recover(&found.entry.display, found.path, cx) {
@@ -38,7 +40,7 @@ pub fn run(
     deck: &Entity<Deck>,
     recordings: &super::recording::Recordings,
     cx: &mut App,
-) -> Vec<Recovered> {
+) -> Vec<journal::Recovered> {
     match es_store::Deck::new(paths).restore(OffsetDateTime::now_utc()) {
         Ok(items) => deck.update(cx, |deck, cx| {
             for manifest in &items {
@@ -48,22 +50,9 @@ pub fn run(
         Err(e) => tracing::warn!(error = %e, "deck staging not restored"),
     }
     let recordings_dir = paths.recordings_dir();
-    let found = cx.background_executor().spawn(async move {
-        match es_record::recovery::recover(&recordings_dir, &es_record::project::SystemRunner) {
-            Ok(report) => {
-                tracing::info!(
-                    recovered = report.recovered.len(),
-                    unplayable = report.unplayable.len(),
-                    "recording recovery"
-                );
-                report.recovered
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "recording recovery");
-                Vec::new()
-            }
-        }
-    });
+    let found = cx
+        .background_executor()
+        .spawn(async move { recover_recordings(&recordings_dir, &SystemRunner) });
     let shown = recordings.clone();
     cx.spawn(async move |cx| {
         let found = found.await;
@@ -72,6 +61,26 @@ pub fn run(
     .detach();
     sweep_orphans(paths);
     journal::recover(paths)
+}
+
+fn recover_recordings(recordings_dir: &Path, runner: &dyn CommandRunner) -> Vec<Recovered> {
+    for import in es_store::imports::sweep(recordings_dir) {
+        tracing::info!(dir = %import.display(), "stopped import removed");
+    }
+    match es_record::recovery::recover(recordings_dir, runner) {
+        Ok(report) => {
+            tracing::info!(
+                recovered = report.recovered.len(),
+                unplayable = report.unplayable.len(),
+                "recording recovery"
+            );
+            report.recovered
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "recording recovery");
+            Vec::new()
+        }
+    }
 }
 
 fn session_of_staged(file: &Path) -> Option<String> {
@@ -104,6 +113,22 @@ fn sweep_orphans(paths: &Paths) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_start_removes_a_stopped_studio_import_and_keeps_one_with_a_foreign_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let stopped = |name: &str| {
+            let project = dir.path().join(name);
+            std::fs::create_dir(&project).unwrap();
+            std::fs::write(project.join("edit.lock"), b"").unwrap();
+            project
+        };
+        let (gone, kept) = (stopped("a.easyshotrec"), stopped("b.easyshotrec"));
+        std::fs::write(kept.join("notes.txt"), b"mine").unwrap();
+        recover_recordings(dir.path(), &SystemRunner);
+        assert!(!gone.exists());
+        assert_eq!(std::fs::read(kept.join("notes.txt")).unwrap(), b"mine");
+    }
 
     #[test]
     fn only_bases_without_any_journal_are_swept() {

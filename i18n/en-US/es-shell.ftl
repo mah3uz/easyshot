@@ -610,6 +610,8 @@ gallery-error-trash =
         [one] Couldn’t move { $count } item to the Trash. { $error }
        *[other] Couldn’t move { $count } items to the Trash. { $error }
     }
+gallery-trash-open-in-studio = It is open in the Studio. Close it there first.
+gallery-trash-agent-editing = An agent is editing it. Try again when the agent is done.
 gallery-trash-confirm = Move to Trash
 gallery-delete-cloud-alert-title = Delete this cloud share?
 gallery-delete-cloud-alert-message = The shared copy of “{ $title }” will be permanently deleted and its link will stop working. Local files stay on your computer.
@@ -630,6 +632,7 @@ gallery-remove-expired-message = They no longer open for anyone. Local files sta
 gallery-remove-expired-confirm = Remove Links
 gallery-deleting = Deleting…
 gallery-error-missing = This file was moved or deleted. Refresh the gallery.
+gallery-error-project-no-video = A Studio project is not a video file. Open it in the Studio and export it first.
 gallery-error-open-link = Couldn’t open the link. Try again or copy it.
 gallery-error-copy-link = Couldn’t copy the link. Try again.
 gallery-error-delete-share = Couldn’t delete the cloud share. { $error }

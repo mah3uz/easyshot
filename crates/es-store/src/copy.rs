@@ -14,7 +14,7 @@ pub fn copy_new(source: &Path, dir: &Path, name: &str) -> Result<PathBuf> {
     };
     let mut from = File::open(source).map_err(io(source))?;
     let mut tmp = tempfile::Builder::new()
-        .prefix(".easyshot-tmp-")
+        .prefix(crate::atomic::TEMP_PREFIX)
         .permissions(Permissions::from_mode(0o666))
         .tempfile_in(dir)
         .map_err(io(dir))?;

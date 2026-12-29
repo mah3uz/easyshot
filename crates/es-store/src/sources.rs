@@ -1,4 +1,4 @@
-use crate::atomic::ensure_private_dir;
+use crate::atomic::{TEMP_PREFIX, ensure_private_dir};
 use crate::error::{Error, Result, io};
 use crate::media::FOLDER_SUFFIX;
 use crate::naming::{exists, unique_path};
@@ -74,7 +74,7 @@ fn copy(
 ) -> Result<std::ffi::OsString> {
     check_space(dir, size)?;
     let mut part = tempfile::Builder::new()
-        .prefix(".easyshot-tmp-")
+        .prefix(TEMP_PREFIX)
         .tempfile_in(dir)
         .map_err(io(dir))?;
     let mut chunk = vec![0; CHUNK];

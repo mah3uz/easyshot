@@ -7,6 +7,8 @@ use es_studio_ui::StudioWindow;
 use es_studio_ui::window::Answer;
 use std::os::unix::fs::PermissionsExt;
 
+mod projects;
+
 fn video(rig: &Rig, name: &str) -> PathBuf {
     let out = rig.dir.path().join(name);
     let status = std::process::Command::new("ffmpeg")

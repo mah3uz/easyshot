@@ -1,5 +1,6 @@
+use crate::edit;
 use crate::paths::Paths;
-use crate::recording::{self, RecordingFile};
+use crate::recording::{self, IMPORT, RecordingFile};
 use es_model::HistoryEntry;
 use es_model::recording::{RecordingCapture, RecordingProject};
 use std::path::{Path, PathBuf};
@@ -70,6 +71,13 @@ fn saved_video(file: PathBuf) -> Option<MediaFile> {
     })
 }
 
+fn display_name(dir: &Path) -> Option<String> {
+    read::<RecordingProject>(dir)
+        .map(|p| p.display_name)
+        .filter(|n| !n.is_empty())
+        .or_else(|| dir.file_stem().map(|s| s.to_string_lossy().into_owned()))
+}
+
 /// A finished project has a `capture.json`; one without it is still being recorded or waits for recovery.
 fn project_video(dir: PathBuf) -> Option<MediaFile> {
     let capture: RecordingCapture = read(&dir)?;
@@ -77,10 +85,7 @@ fn project_video(dir: PathBuf) -> Option<MediaFile> {
         .chain(PROJECT_VIDEOS)
         .map(|name| dir.join(name))
         .find(|f| f.is_file())?;
-    let name = read::<RecordingProject>(&dir)
-        .map(|p| p.display_name)
-        .filter(|n| !n.is_empty())
-        .or_else(|| dir.file_stem().map(|s| s.to_string_lossy().into_owned()))?;
+    let name = display_name(&dir)?;
     Some(MediaFile {
         id: id_for(&file),
         kind: MediaKind::Video,
@@ -102,14 +107,49 @@ fn entries(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
         .map(|e| e.path())
 }
 
+fn projects(paths: &Paths) -> impl Iterator<Item = PathBuf> + use<> {
+    entries(&paths.recordings_dir())
+        .filter(|p| p.is_dir() && p.extension().is_some_and(|e| e == FOLDER_SUFFIX))
+}
+
+/// The folder stands for the project: the video it links to belongs to the user.
+fn imported_project(dir: PathBuf) -> Option<MediaFile> {
+    let capture: RecordingCapture = read(&dir)?;
+    if capture.recorder != IMPORT {
+        return None;
+    }
+    Some(MediaFile {
+        id: id_for(&dir),
+        kind: MediaKind::Video,
+        name: display_name(&dir)?,
+        file: dir.clone(),
+        created_at: capture.created_at,
+        duration_secs: Some(capture.duration_secs).filter(|d| *d > 0.),
+        bytes: 0,
+        pixel_size: None,
+        project: Some(dir),
+    })
+}
+
+pub fn imports(paths: &Paths) -> Vec<MediaFile> {
+    projects(paths).filter_map(imported_project).collect()
+}
+
+/// The video whose picture stands for `file`: its own, or the first one of a project folder.
+pub fn pictured(file: &Path) -> Option<PathBuf> {
+    if !file.is_dir() {
+        return Some(file.to_path_buf());
+    }
+    let document = edit::read(file).ok()??.document;
+    Some(file.join(&document.sources.first()?.path))
+}
+
 /// Saved videos and exports from the videos folder plus unsaved recording projects, newest first.
 pub fn videos(paths: &Paths) -> Vec<MediaFile> {
     let saved = entries(&paths.videos_dir())
         .filter(|p| is_video(p))
         .filter_map(saved_video);
-    let unsaved = entries(&paths.recordings_dir())
-        .filter(|p| p.is_dir() && p.extension().is_some_and(|e| e == FOLDER_SUFFIX))
-        .filter_map(project_video);
+    let unsaved = projects(paths).filter_map(project_video);
     let mut all: Vec<MediaFile> = saved.chain(unsaved).collect();
     all.sort_by_key(|m| std::cmp::Reverse(m.created_at));
     all

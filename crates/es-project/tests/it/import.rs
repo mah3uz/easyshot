@@ -398,3 +398,54 @@ fn a_moved_file_is_reported_and_relinking_repairs_it() {
     assert_eq!(open(&dir).unwrap().warnings, []);
     assert_eq!(stamp(&movie), before);
 }
+
+fn copy_folder(from: &Path, to: &Path) {
+    let status = Command::new("cp").arg("-r").args([from, to]).status();
+    assert!(status.unwrap().success());
+}
+
+#[test]
+fn an_import_killed_while_it_copies_is_swept_and_the_running_one_is_not() {
+    let sandbox = Sandbox::new();
+    let video = sandbox.video("a.mp4", "160x90", 1, 0);
+    let before = stamp(&video);
+    let recordings = sandbox.recordings();
+    let running = recordings.join("a.easyshotrec");
+    let killed = recordings.join("killed.easyshotrec");
+    let mut swept = Vec::new();
+    let mut progress = |done, _| {
+        if done > 0 && swept.is_empty() {
+            copy_folder(&running, &killed);
+            assert_eq!(fs::read_dir(killed.join("sources")).unwrap().count(), 1);
+            swept = es_store::imports::sweep(&recordings);
+        }
+        ControlFlow::Continue(())
+    };
+    let dir = import(&recordings, &video, Keep::Copy, &mut progress).unwrap();
+    assert_eq!(swept, [killed]);
+    assert_eq!(dir, running);
+    assert_eq!(open(&dir).unwrap().warnings, []);
+
+    let linked = import(&recordings, &video, Keep::Link, &mut go()).unwrap();
+    fs::remove_file(linked.join("capture.json")).unwrap();
+    assert_eq!(es_store::imports::sweep(&recordings), [linked]);
+    assert_eq!(sandbox.projects(), 1);
+    assert_eq!(stamp(&video), before);
+}
+
+#[test]
+fn a_cancelled_import_keeps_a_file_that_someone_put_into_its_folder() {
+    let sandbox = Sandbox::new();
+    let video = sandbox.video("a.mp4", "160x90", 1, 0);
+    let note = sandbox.recordings().join("a.easyshotrec/note.txt");
+    let mut progress = |done, _| {
+        if done == 0 {
+            return ControlFlow::Continue(());
+        }
+        fs::write(&note, "mine").unwrap();
+        ControlFlow::Break(())
+    };
+    let cancelled = import(&sandbox.recordings(), &video, Keep::Copy, &mut progress);
+    assert!(matches!(cancelled, Err(Error::Cancelled)), "{cancelled:?}");
+    assert_eq!(fs::read(&note).unwrap(), b"mine");
+}

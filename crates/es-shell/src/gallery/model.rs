@@ -50,7 +50,7 @@ pub struct Item {
     pub duration_secs: Option<f64>,
     pub bytes: u64,
     pub pixel_size: Option<(u32, u32)>,
-    /// What moves to the Trash with the item: the recording folder of an unsaved video.
+    /// What moves to the Trash with the item: the folder of an unsaved recording or of a Studio project.
     pub project: Option<PathBuf>,
     pub share: Option<ShareRecord>,
     /// False for a shared item whose file is gone.
@@ -60,6 +60,9 @@ pub struct Item {
 impl Item {
     /// The name is the file stem, so the extension is drawn apart from it.
     pub fn extension_suffix(&self) -> String {
+        if self.is_import() {
+            return String::new();
+        }
         self.file
             .extension()
             .map(|e| format!(".{}", e.to_string_lossy()))

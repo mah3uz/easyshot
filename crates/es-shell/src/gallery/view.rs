@@ -3,6 +3,7 @@ use super::layout::{self, Layout, Spec, Step};
 use super::marquee::Marquee;
 use super::model::{self, Category, Item, MediaKind, Section, SortOrder, ViewMode};
 use super::preview::Preview;
+use super::projects::IsOpen;
 use super::selection::Selection;
 use super::shared;
 use super::thumbs::{self, Thumbs};
@@ -47,6 +48,7 @@ pub struct Gallery {
     pub(super) paths: Paths,
     pub(super) files: Arc<dyn GalleryFiles>,
     pub(super) shares: Option<Entity<Shares>>,
+    pub(super) studio: Option<IsOpen>,
     pub(super) clipboard: Option<Rc<dyn ClipboardSink>>,
     pub(super) items: Vec<Item>,
     pub(super) cloud: Vec<Item>,
@@ -131,6 +133,7 @@ impl Gallery {
             paths,
             files,
             shares: None,
+            studio: None,
             clipboard: None,
             items: Vec::new(),
             cloud: Vec::new(),
@@ -345,6 +348,7 @@ impl Gallery {
         };
         let entries = self.history.read(cx).entries();
         self.items = model::local(&self.paths, entries);
+        self.items.extend(self.imports());
         shared::attach(&mut self.items, &records, OffsetDateTime::now_utc());
         self.cloud = shared::cloud(&records, &self.items, entries);
         self.deleting
@@ -488,6 +492,9 @@ impl Gallery {
     }
 
     pub fn open(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        if self.is_import(id) {
+            return self.open_studio(id, cx);
+        }
         if let Some(file) = self.live_file(id, cx) {
             cx.emit(GalleryEvent::Open(file));
         }
@@ -520,8 +527,9 @@ impl Gallery {
     }
 
     fn live_file(&mut self, id: Uuid, cx: &mut Context<Self>) -> Option<PathBuf> {
-        let file = self.item(id)?.file.clone();
-        if file.is_file() {
+        let item = self.item(id)?;
+        let file = item.file.clone();
+        if file.is_file() || (item.is_import() && file.is_dir()) {
             return Some(file);
         }
         self.error = Some(fl!("gallery-error-missing"));

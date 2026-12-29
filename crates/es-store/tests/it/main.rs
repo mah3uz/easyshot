@@ -7,6 +7,7 @@ mod deck;
 mod edit;
 mod exports;
 mod history;
+mod imports;
 mod json_files;
 mod media;
 mod models;

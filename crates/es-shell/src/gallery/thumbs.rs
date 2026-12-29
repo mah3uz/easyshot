@@ -92,7 +92,8 @@ pub fn load(
     let made = match kind {
         MediaKind::Screenshot => es_store::thumbs::ensure(paths, file, pixels),
         MediaKind::Video => {
-            es_store::thumbs::ensure_video(paths, file, pixels, |f| files.video_frame(f, pixels))
+            let video = es_store::media::pictured(file)?;
+            es_store::thumbs::ensure_video(paths, &video, pixels, |f| files.video_frame(f, pixels))
         }
     };
     let thumb = made
@@ -106,7 +107,10 @@ const FULL: u32 = 2048;
 pub fn full(files: &dyn GalleryFiles, kind: MediaKind, file: &Path) -> Option<Arc<RenderImage>> {
     let image = match kind {
         MediaKind::Screenshot => es_store::decode::open_image(file),
-        MediaKind::Video => es_store::decode::image_from_memory(&files.video_frame(file, FULL)?),
+        MediaKind::Video => {
+            let video = es_store::media::pictured(file)?;
+            es_store::decode::image_from_memory(&files.video_frame(&video, FULL)?)
+        }
     }
     .inspect_err(|e| tracing::debug!(error = %e, "no preview"))
     .ok()?;

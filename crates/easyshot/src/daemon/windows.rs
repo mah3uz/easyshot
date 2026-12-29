@@ -263,6 +263,8 @@ fn open_home(w: &Rc<Wiring>, cx: &mut App) -> Result<Rc<dyn WindowHandle>> {
             let home = view.read(cx);
             (home.gallery().clone(), home.settings().clone())
         };
+        #[cfg(feature = "studio")]
+        studio::connect(w, &gallery, cx);
         let on_settings = w.clone();
         cx.subscribe(
             &settings,

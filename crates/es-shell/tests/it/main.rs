@@ -1,5 +1,6 @@
 mod gallery;
 mod gallery_files;
+mod gallery_projects;
 mod gallery_shares;
 mod gallery_size;
 mod gallery_support;

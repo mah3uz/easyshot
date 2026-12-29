@@ -18,7 +18,7 @@ pub fn project_for(recordings_dir: &Path, video: &Path) -> Result<Found> {
         path: video.to_path_buf(),
         source,
     })?;
-    let recorded = file.ancestors().skip(1).find(|dir| is_finished(dir));
+    let recorded = file.ancestors().find(|dir| is_finished(dir));
     if let Some(dir) = recorded {
         return Ok(found(dir.to_path_buf()));
     }

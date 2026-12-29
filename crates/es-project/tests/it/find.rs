@@ -136,3 +136,22 @@ fn an_export_of_a_project_that_is_gone_is_an_ordinary_video() {
     assert!(!found.made_it);
     assert_eq!(sources_of(&found.dir).unwrap()[0].path, export);
 }
+
+#[test]
+fn a_projects_folder_is_found_as_itself_also_without_its_video() {
+    let sandbox = Sandbox::new();
+    let (project, export) = exported_from(&sandbox, "out.mp4");
+    let of_the_export = es_project::import(
+        &sandbox.recordings(),
+        &export,
+        es_project::Keep::Link,
+        &mut |_, _| std::ops::ControlFlow::Continue(()),
+    )
+    .unwrap();
+    fs::remove_file(sandbox.path("clip.mp4")).unwrap();
+    for dir in [project, of_the_export] {
+        let found = project_for(&sandbox.recordings(), &dir).unwrap();
+        assert_eq!((found.dir, found.made_it), (dir, false));
+    }
+    assert_eq!(sandbox.projects(), 2);
+}

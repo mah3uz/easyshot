@@ -54,7 +54,10 @@ impl Gallery {
             .icon(IconName::Pencil)
             .disabled(!local || kind != MediaKind::Screenshot)
             .on_click(cx.listener(move |g, _, _, cx| g.edit(id, cx)));
-        let mut menu = Menu::new().items([open, edit]);
+        let mut menu = Menu::new();
+        if !offer.import {
+            menu = menu.items([open, edit]);
+        }
         if kind == MediaKind::Screenshot && !offer.cloud {
             let rename = MenuEntry::new(fl!("gallery-menu-rename"))
                 .icon(IconName::PencilLine)
@@ -72,7 +75,7 @@ impl Gallery {
                 .on_click(cx.listener(move |g, _, _, cx| g.open_studio(id, cx)));
             menu = menu.item(studio);
         }
-        if !offer.cloud {
+        if !offer.cloud && !offer.import {
             let copy = MenuEntry::new(fl!("gallery-menu-copy"))
                 .icon(IconName::Copy)
                 .on_click(cx.listener(|g, _, _, cx| g.copy_selected(cx)));

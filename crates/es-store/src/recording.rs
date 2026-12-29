@@ -9,6 +9,7 @@ use std::path::Path;
 pub const CAPTURE: &str = "capture.json";
 pub const INPUT: &str = "input.json";
 pub const PROJECT: &str = "project.json";
+pub const IMPORT: &str = "import";
 
 /// A JSON file in a recording folder. `capture.json` is written last: it marks the recording finished.
 pub trait RecordingFile: Serialize + DeserializeOwned + Default {

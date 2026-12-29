@@ -1,9 +1,10 @@
-use super::{Wiring, opened};
+use super::{Wiring, canonical, opened};
 use es_app::errors::{Error, Result};
 use es_app::toast::{Toast, show_toast};
 use es_app::windows::{WindowHandle, WindowKey, WindowKind};
 use es_engine::player::Output;
 use es_model::platform::ClipItem;
+use es_shell::gallery::Gallery;
 use es_studio_ui::window::MIN_SIZE;
 use es_studio_ui::{FrameEvent, Frames, StudioWindow};
 use gpui::{
@@ -28,6 +29,16 @@ impl Studios {
         let mut open = self.open.borrow_mut();
         open.retain(|s| s.view.upgrade().is_some());
         open.clone()
+    }
+
+    fn is_open(&self, project: &Path, cx: &App) -> bool {
+        let project = canonical(project);
+        let opening = self.opening.borrow();
+        let mut opening = opening.iter().map(|video| canonical(video));
+        let views = self.open.borrow();
+        let mut views = views.iter().filter_map(|s| s.view.upgrade());
+        opening.any(|video| video.starts_with(&project))
+            || views.any(|v| canonical(v.read(cx).session().read(cx).dir()) == project)
     }
 
     fn say_made_from(&self, dir: &Path, cx: &mut App) {
@@ -79,6 +90,13 @@ pub(super) fn install(w: &Rc<Wiring>, cx: &mut App) {
     );
 }
 
+pub(super) fn connect(w: &Rc<Wiring>, gallery: &Entity<Gallery>, cx: &mut App) {
+    let w = Rc::downgrade(w);
+    let is_open =
+        move |project: &Path, cx: &App| w.upgrade().is_some_and(|w| w.studios.is_open(project, cx));
+    gallery.update(cx, |g, cx| g.connect_studio(Rc::new(is_open), cx));
+}
+
 pub(in crate::daemon) fn open(video: &Path, cx: &mut App) {
     let Some(w) = cx.try_global::<Installed>().and_then(|i| i.0.upgrade()) else {
         tracing::warn!("the Studio is not installed");
@@ -98,6 +116,9 @@ pub(in crate::daemon) fn open(video: &Path, cx: &mut App) {
         let found = found.await;
         cx.update(|cx| {
             w.studios.opening.borrow_mut().remove(&video);
+            if found.is_ok() {
+                w.history.update(cx, |h, cx| h.videos_changed(cx));
+            }
             let opened = found.map_err(|e| e.to_string()).and_then(|found| {
                 w.windows
                     .open(WindowKind::Studio, WindowKey::Path(found.dir.clone()), cx)

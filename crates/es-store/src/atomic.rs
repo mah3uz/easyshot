@@ -5,6 +5,8 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 use tempfile::NamedTempFile;
 
+pub(crate) const TEMP_PREFIX: &str = ".easyshot-tmp-";
+
 pub fn ensure_private_dir(dir: &Path) -> Result<()> {
     DirBuilder::new()
         .recursive(true)
@@ -39,7 +41,7 @@ pub(crate) fn sync_dir(dir: &Path) -> Result<()> {
 fn temp_with(path: &Path, bytes: &[u8]) -> Result<NamedTempFile> {
     let dir = parent(path);
     let mut tmp = tempfile::Builder::new()
-        .prefix(".easyshot-tmp-")
+        .prefix(TEMP_PREFIX)
         .tempfile_in(dir)
         .map_err(io(dir))?;
     tmp.write_all(bytes).map_err(io(path))?;
