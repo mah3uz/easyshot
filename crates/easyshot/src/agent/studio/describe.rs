@@ -1,5 +1,5 @@
-use super::facts::length;
-use super::{Detail, warnings};
+use super::Detail;
+use super::facts::{length, warnings};
 use es_model::ShapeKind;
 use es_model::studio::*;
 use es_project::Project;

@@ -1,3 +1,4 @@
+use crate::transcript;
 use es_engine::player::{Recorded, Records};
 use es_model::StreamRecord;
 use es_model::studio::{EditDocument, SourceKind};
@@ -17,6 +18,10 @@ pub fn records(folder: &Path, document: &EditDocument) -> Records {
     });
     Records {
         sources: sources.into_iter().collect(),
+        transcript: transcript(folder).unwrap_or_else(|error| {
+            tracing::warn!(%error, "the transcript is not used for captions");
+            None
+        }),
     }
 }
 
@@ -35,7 +40,8 @@ mod tests {
     use super::*;
     use es_model::recording::PressPhase;
     use es_model::streams::ClickRecord;
-    use es_model::studio::{FrameRate, Source, Ticks};
+    use es_model::studio::{FrameRate, Source, Ticks, Transcript};
+    use es_store::edit::{EditLock, HeldBy, LockAttempt};
     use es_store::streams::StreamWriter;
 
     #[test]
@@ -70,5 +76,20 @@ mod tests {
         let read = records(dir.path(), &document);
         assert_eq!(read.sources[0].source, id);
         assert_eq!(read.sources[0].clicks, [click]);
+    }
+
+    #[test]
+    fn the_transcript_is_with_them_and_a_damaged_one_is_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = || records(dir.path(), &EditDocument::default()).transcript;
+        assert_eq!(read(), None);
+        let said = Transcript::default();
+        let LockAttempt::Taken(lock) = EditLock::take(dir.path(), HeldBy::Window).unwrap() else {
+            panic!("the project is held");
+        };
+        lock.write_transcript(&said).unwrap();
+        assert_eq!(read(), Some(said));
+        std::fs::write(dir.path().join("transcript.json"), "{").unwrap();
+        assert_eq!(read(), None);
     }
 }

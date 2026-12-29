@@ -177,7 +177,7 @@ fn answered(done: &Done, format: ExportFormat) -> Output {
     }
 }
 
-fn export_failure(e: &Error) -> Failure {
+pub(super) fn export_failure(e: &Error) -> Failure {
     let message = e.to_string();
     match *e {
         Error::Cancelled => cancelled(),

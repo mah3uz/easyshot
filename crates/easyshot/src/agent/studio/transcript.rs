@@ -2,7 +2,7 @@ use super::facts::tell_unheard;
 use super::host::Host;
 use super::{Failure, Output, failed, invalid, open, project_failure};
 use crate::strings::fl;
-use es_model::studio::{ClipId, SourceId, Ticks, Transcript, TranscriptWord, WordId};
+use es_model::studio::{ClipId, EditDocument, SourceId, Ticks, Transcript, TranscriptWord, WordId};
 use es_protocol::agent::{ErrorCode, Redaction};
 use es_studio::{Spoken, TimeMap, shown, spoken};
 use serde_json::{Value, json};
@@ -142,22 +142,23 @@ pub(super) fn read(host: &Host, dir: &Path, asked: &Asked) -> Result<Output, Fai
         plain.extend(rows);
     }
 
-    let without: Vec<SourceId> = doc
-        .sources
-        .iter()
-        .map(|s| s.id)
-        .filter(|&id| transcript.source(id).is_none())
-        .filter(|&id| doc.audio.tracks.iter().any(|t| t.source == id))
-        .collect();
     let mut done = Output {
         text: Some(plain.join("\n")),
         ..Output::ok(json!({
             "rev": doc.rev, "runs": told, "left_out": left_out,
-            "not_transcribed": without, "redaction": redaction
+            "not_transcribed": not_transcribed(doc, &transcript), "redaction": redaction
         }))
     };
     tell_unheard(doc, &mut done);
     Ok(done)
+}
+
+pub(super) fn not_transcribed(doc: &EditDocument, transcript: &Transcript) -> Vec<SourceId> {
+    let sources = doc.sources.iter().map(|s| s.id);
+    sources
+        .filter(|&id| transcript.source(id).is_none())
+        .filter(|&id| doc.audio.tracks.iter().any(|t| t.source == id))
+        .collect()
 }
 
 fn lines(map: &TimeMap, words: &[Spoken], asked: &Asked) -> Vec<Line> {
@@ -243,6 +244,20 @@ pub(super) fn texts(
         }
     }
     Ok((texts, Redaction::applied(hidden)))
+}
+
+pub(super) fn redacted(
+    host: &Host,
+    mut transcript: Transcript,
+) -> Result<(Transcript, Redaction), Failure> {
+    let (mut texts, redaction) = texts(host, &transcript)?;
+    let segments = transcript.sources.iter_mut().flat_map(|s| &mut s.segments);
+    for word in segments.flat_map(|s| &mut s.words) {
+        if let Some(text) = texts.remove(&word.id) {
+            word.text = text;
+        }
+    }
+    Ok((transcript, redaction))
 }
 
 #[cfg(feature = "gui")]

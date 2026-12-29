@@ -46,7 +46,7 @@ impl Still {
     pub fn new(doc: &EditDocument, records: &Records, folder: &Path, size: (u32, u32)) -> Still {
         Still {
             map: TimeMap::new(doc),
-            planner: Planner::new(doc, &records.borrowed(), size, folder),
+            planner: records.planner(doc, size, folder),
             doc: doc.clone(),
             folder: folder.to_owned(),
             composer: Composer::default(),

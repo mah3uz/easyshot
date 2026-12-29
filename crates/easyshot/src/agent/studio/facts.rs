@@ -1,7 +1,8 @@
 use super::host::Host;
-use super::{Failure, Output, open as open_project, project_failure, reply, warnings};
+use super::{Failure, Output, open as open_project, project_failure, reply};
 use crate::strings::fl;
 use es_model::studio::{EditDocument, Ticks};
+use es_project::{Project, Warning};
 use es_store::edit::{self, EDIT};
 use es_studio::TimeMap;
 use serde_json::json;
@@ -21,6 +22,23 @@ pub(super) fn tell_unheard(doc: &EditDocument, done: &mut Output) {
         text.push_str(&line);
     }
     done.value["not_heard"] = json!(line);
+}
+
+pub(super) fn warnings(project: &Project) -> Vec<String> {
+    let text = |w: &Warning| match w {
+        Warning::MissingFile { source, path } => {
+            format!("{source}: the file {} is missing", path.display())
+        }
+        Warning::PointerData(why) => format!("the pointer data cannot be read: {why}"),
+        Warning::PresetFile(path) => {
+            format!("the preset's file {} is missing", path.display())
+        }
+        Warning::DefaultLook => {
+            "the look for new videos cannot be used, so this video starts with the built-in one"
+                .to_owned()
+        }
+    };
+    project.warnings.iter().map(text).collect()
 }
 
 pub(super) fn open(host: &Host, dir: &Path) -> Result<Output, Failure> {

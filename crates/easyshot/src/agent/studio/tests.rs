@@ -1,5 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
+#[cfg(feature = "gui")]
+mod captions;
 mod history;
 #[cfg(feature = "gui")]
 mod pictures;

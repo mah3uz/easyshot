@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-type Said<'a> = &'a [(&'a str, i64, i64)];
+pub(super) type Said<'a> = &'a [(&'a str, i64, i64)];
 type Run = (Option<(f64, f64)>, f64, String);
 
 fn ms(ms: i64) -> Ticks {
@@ -20,19 +20,19 @@ fn ms(ms: i64) -> Ticks {
 }
 
 impl Fixture {
-    fn first_source(&self) -> SourceId {
+    pub(super) fn first_source(&self) -> SourceId {
         let project = es_project::open(&self.dir).unwrap();
         project.editor.document().sources[0].id
     }
 
-    fn lock(&self) -> EditLock {
+    pub(super) fn lock(&self) -> EditLock {
         let LockAttempt::Taken(lock) = EditLock::take(&self.dir, HeldBy::Window).unwrap() else {
             panic!("the project is held");
         };
         lock
     }
 
-    fn say(&self, sources: &[(SourceId, Said)]) {
+    pub(super) fn say(&self, sources: &[(SourceId, Said)]) {
         let mut transcript = Transcript::default();
         for &(source, said) in sources {
             let words = said.iter().map(|&(text, start, end)| TranscriptWord {
@@ -55,11 +55,11 @@ impl Fixture {
         self.lock().write_transcript(&transcript).unwrap();
     }
 
-    fn said(&self, said: Said) {
+    pub(super) fn said(&self, said: Said) {
         self.say(&[(self.first_source(), said)]);
     }
 
-    fn change(&self, change: impl FnOnce(&mut es_model::studio::EditDocument)) {
+    pub(super) fn change(&self, change: impl FnOnce(&mut es_model::studio::EditDocument)) {
         let mut project = es_project::open(&self.dir).unwrap();
         project.file.lock(es_project::HeldBy::Window).unwrap();
         let mut document = project.editor.document().clone();
@@ -68,7 +68,7 @@ impl Fixture {
         project.file.save(&document).unwrap();
     }
 
-    fn teller(&self, redact: bool, script: &str) -> Host {
+    pub(super) fn teller(&self, redact: bool, script: &str) -> Host {
         let config = self.root.path().join("config.toml");
         fs::write(&config, format!("[agent]\nredact_secrets = {redact}\n")).unwrap();
         Host {
@@ -90,7 +90,7 @@ impl Fixture {
         file.set_len(Model::Fast.size()).unwrap();
     }
 
-    fn ask(&self, host: &Host, args: &[&str]) -> (i32, Value, String) {
+    pub(super) fn ask(&self, host: &Host, args: &[&str]) -> (i32, Value, String) {
         let line = ["easyshot", "agent", "--json", "studio"];
         let cli = Cli::try_parse_from(line.iter().chain(args)).unwrap();
         let Some(crate::cli::Request::Studio(call)) = cli.request().ok() else {

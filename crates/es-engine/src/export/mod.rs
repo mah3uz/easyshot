@@ -1,4 +1,5 @@
 mod canvas;
+mod captions;
 mod chapters;
 mod encode;
 mod error;
@@ -7,9 +8,10 @@ mod pictures;
 pub(crate) mod reels;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests;
+pub(crate) mod tests;
 pub(crate) mod wait;
 
+pub use captions::captions;
 pub use chapters::{Chapter, Chapters, chapters};
 pub use error::{Error, Result};
 
@@ -162,8 +164,7 @@ fn run_with(
     if job.next.is_none() && fs::symlink_metadata(&out).is_ok() {
         return Err(Error::Exists(out));
     }
-    let records = job.records.borrowed();
-    let planner = Planner::new(&edit.doc, &records, edit.size, &edit.folder);
+    let planner = job.records.planner(&edit.doc, edit.size, &edit.folder);
     check_pictures(&edit, &planner, cancel)?;
     let work = std::path::absolute(job.work)?;
     fs::create_dir_all(&work)?;

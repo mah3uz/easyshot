@@ -31,7 +31,7 @@ pub use output::{
 pub use plan::{
     Anchor, AnnotationLayer, CaptionLayer, CaptionWord, CursorLayer, FramePlan, HighlightLayer,
     ImageLayer, KeysLayer, MaskLayer, MaskPaint, MotionBlur, RippleLayer, ShadowLayer, TitleLayer,
-    VideoLayer, WatermarkLayer,
+    VideoLayer, WatermarkLayer, space_between,
 };
 pub use preset::{Look, PresetContent, StudioDefault, StudioPreset, ZoomFeel};
 pub use sound::{ClipTrack, Repeat, SoundFile, SoundMedia, SoundPiece};

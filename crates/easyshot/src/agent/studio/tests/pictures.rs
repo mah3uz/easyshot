@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-fn gpu() -> bool {
+pub(super) fn gpu() -> bool {
     let found = es_compose::Compositor::new();
     if let Err(why) = &found {
         eprintln!("skipped: no usable GPU: {why}");
@@ -21,9 +21,9 @@ fn x264() -> bool {
     found
 }
 
-type Read = fn(&RgbaImage, &OcrOptions) -> Result<Recognized, es_ocr::Error>;
+pub(super) type Read = fn(&RgbaImage, &OcrOptions) -> Result<Recognized, es_ocr::Error>;
 
-fn nothing(_: &RgbaImage, _: &OcrOptions) -> Result<Recognized, es_ocr::Error> {
+pub(super) fn nothing(_: &RgbaImage, _: &OcrOptions) -> Result<Recognized, es_ocr::Error> {
     Ok(Recognized::default())
 }
 
@@ -70,7 +70,7 @@ impl Fixture {
         f
     }
 
-    fn host(&self, read: Read, redact: bool) -> Host {
+    pub(super) fn host(&self, read: Read, redact: bool) -> Host {
         let config = self.root.path().join("config.toml");
         fs::write(&config, format!("[agent]\nredact_secrets = {redact}\n")).unwrap();
         Host {
@@ -94,7 +94,7 @@ impl Fixture {
         (code, serde_json::from_str(&out).unwrap(), err)
     }
 
-    fn frame(&self, host: &Host, at: f64, out: &Path) -> (i32, Value) {
+    pub(super) fn frame(&self, host: &Host, at: f64, out: &Path) -> (i32, Value) {
         let verb = StudioVerb::Frame {
             project: self.dir.clone(),
             at: Ticks::from_seconds(at).unwrap(),
@@ -128,7 +128,7 @@ impl Fixture {
     }
 }
 
-fn pixels(path: &Path) -> RgbaImage {
+pub(super) fn pixels(path: &Path) -> RgbaImage {
     image::open(path).unwrap().to_rgba8()
 }
 

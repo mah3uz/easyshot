@@ -2,7 +2,7 @@ use es_anno::{BundledText, DrawItem, DrawList};
 use es_geom::{BezPath, Cap, FillRule, Join, Point, Rgba, Size};
 use es_model::background::Alignment;
 use es_model::shape::{TextAlign, TextProps};
-use es_model::studio::{Anchor, CaptionLayer, CaptionWord};
+use es_model::studio::{Anchor, CaptionLayer, CaptionWord, space_between};
 use es_text::TextLayout;
 use kurbo::{RoundedRect, Shape};
 use std::ops::Range;
@@ -119,8 +119,7 @@ fn joined(lines: &[Vec<CaptionWord>]) -> (String, Vec<Range<usize>>) {
             text.push('\n');
         }
         for (j, word) in line.iter().enumerate() {
-            let unspaced = |c: Option<char>| c.is_some_and(is_unspaced);
-            if j > 0 && !unspaced(text.chars().last()) && !unspaced(word.text.chars().next()) {
+            if j > 0 && space_between(&text, &word.text) {
                 text.push(' ');
             }
             let from = text.len();
@@ -131,14 +130,6 @@ fn joined(lines: &[Vec<CaptionWord>]) -> (String, Vec<Range<usize>>) {
         }
     }
     (text, spoken)
-}
-
-/// Thai, Lao, Burmese, Khmer, Chinese and Japanese put no space between words.
-fn is_unspaced(c: char) -> bool {
-    matches!(u32::from(c),
-        0x0E00..=0x0EFF | 0x1000..=0x109F | 0x1780..=0x17FF | 0x3000..=0x30FF
-        | 0x31F0..=0x31FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF
-        | 0xFF01..=0xFF9F | 0x20000..=0x3FFFF)
 }
 
 #[cfg(test)]

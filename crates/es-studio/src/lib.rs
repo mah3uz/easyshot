@@ -1,3 +1,4 @@
+mod captions;
 mod clips;
 mod follow;
 mod frame_plan;
@@ -9,6 +10,7 @@ mod stretch;
 mod time_map;
 mod words;
 
+pub use captions::{Cue, CueWord, cues, srt, vtt};
 pub use clips::{
     ClipEditError, append_clip, cut, delete_clip, move_clip, set_speed, split, trim_end, trim_start,
 };

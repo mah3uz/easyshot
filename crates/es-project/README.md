@@ -19,7 +19,7 @@ file cannot be read or is too short, stays in `audio.music` and is still heard.
 or copied under `sources/`, and the original is only read. `project_for` finds the project that
 edits a video, a finished recording or an earlier linked import, and imports it when there is none.
 
-`records` reads the recorded pointer, clicks and keys for a document, as es-engine takes them.
+`records` reads the recorded pointer, clicks and keys for a document, and the transcript its captions are made from, as es-engine takes them.
 
 `transcribe` makes one source's transcript: ffmpeg takes the sound out, a worker process from
 es-whisper listens to it, and only the save takes the lock. `hear` does all but the save, for a

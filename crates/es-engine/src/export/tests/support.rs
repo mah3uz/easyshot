@@ -15,6 +15,7 @@ const CELL: f64 = 13.0;
 pub struct Rig {
     pub dir: TempDir,
     pub doc: EditDocument,
+    pub records: Records,
     pub encoders: Vec<Encoder>,
     pub ffmpeg: PathBuf,
 }
@@ -30,6 +31,7 @@ impl Rig {
         Rig {
             dir,
             doc,
+            records: Records::default(),
             encoders: vec![Encoder::X264],
             ffmpeg: "ffmpeg".into(),
         }
@@ -81,7 +83,7 @@ impl Rig {
         assert_eq!(self.doc.check(), Ok(()));
         let job = Job {
             doc: &self.doc,
-            records: &Records::default(),
+            records: &self.records,
             folder: self.dir.path(),
             out: &self.target(name),
             next,

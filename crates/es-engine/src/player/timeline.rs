@@ -1,5 +1,5 @@
 use es_model::streams::{ClickRecord, KeyRecord, PointerRecord};
-use es_model::studio::{EditDocument, SourceId};
+use es_model::studio::{EditDocument, SourceId, Transcript};
 use es_studio::motion::SourceRecords;
 use es_studio::{Planner, TimeMap, frame_size};
 use std::path::Path;
@@ -10,6 +10,7 @@ const LARGEST_SHORT_SIDE: u32 = 1080;
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Records {
     pub sources: Vec<Recorded>,
+    pub transcript: Option<Transcript>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -32,6 +33,14 @@ impl Records {
             })
             .collect()
     }
+
+    pub fn planner(&self, doc: &EditDocument, size: (u32, u32), folder: &Path) -> Planner {
+        let planner = Planner::new(doc, &self.borrowed(), size, folder);
+        match &self.transcript {
+            Some(transcript) => planner.with_captions(doc, transcript),
+            None => planner,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -51,7 +60,7 @@ impl Timeline {
         let size = frame_size(&edit.doc, edit.short_side.min(LARGEST_SHORT_SIDE));
         Timeline {
             map: TimeMap::new(&edit.doc),
-            planner: Planner::new(&edit.doc, &edit.records.borrowed(), size, folder),
+            planner: edit.records.planner(&edit.doc, size, folder),
         }
     }
 }

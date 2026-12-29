@@ -1,3 +1,4 @@
+pub mod captions;
 mod ends;
 mod formats;
 mod frames;

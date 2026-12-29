@@ -1,6 +1,6 @@
 use super::film::{Film, drawing_failure, source_missing};
 use super::host::Host;
-use super::{Failure, Output, Size, absolute, failed, invalid};
+use super::{Failure, Output, Size, absolute, failed, invalid, transcript};
 use crate::agent::annotate::render;
 use crate::agent::annotate_ops;
 use es_engine::still::{self, Still};
@@ -22,13 +22,17 @@ struct Camera {
 }
 
 impl Camera {
-    fn new(film: &Film, dir: &Path, size: Size) -> Camera {
+    fn new(host: &Host, film: &Film, dir: &Path, size: Size) -> Result<Camera, Failure> {
         let doc = film.doc();
-        let records = es_project::records(dir, doc);
-        let size = frame_size(doc, size.export().short_side());
-        Camera {
-            still: Still::new(doc, &records, dir, size),
+        let mut records = es_project::records(dir, doc);
+        // A secret broken over two lines of a caption is not found in the picture.
+        if let Some(said) = records.transcript.take_if(|_| doc.captions.enabled) {
+            records.transcript = Some(transcript::redacted(host, said)?.0);
         }
+        let size = frame_size(doc, size.export().short_side());
+        Ok(Camera {
+            still: Still::new(doc, &records, dir, size),
+        })
     }
 
     fn picture(&mut self, host: &Host, frame: i64) -> Result<RgbaImage, Failure> {
@@ -111,14 +115,16 @@ impl<'a> Scrubber<'a> {
     }
 }
 
-fn png_out(out: &Path) -> Result<PathBuf, Failure> {
+pub(super) fn new_file(out: &Path, extension: &str) -> Result<PathBuf, Failure> {
     let out = absolute(out)?;
     let shown = out.display();
     if !out
         .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("png"))
+        .is_some_and(|e| e.eq_ignore_ascii_case(extension))
     {
-        return Err(invalid(format!("{shown}: the file must end in .png")));
+        return Err(invalid(format!(
+            "{shown}: the file must end in .{extension}"
+        )));
     }
     if !out.parent().is_some_and(Path::is_dir) {
         return Err(invalid(format!("the folder of {shown} does not exist")));
@@ -129,7 +135,7 @@ fn png_out(out: &Path) -> Result<PathBuf, Failure> {
     Ok(out)
 }
 
-fn save(out: &Path, png: &[u8]) -> Result<(), Failure> {
+pub(super) fn save(out: &Path, png: &[u8]) -> Result<(), Failure> {
     es_store::atomic::write_new(out, png).map_err(|e| failed(e.to_string()))
 }
 
@@ -169,14 +175,14 @@ pub(super) fn frame(
     size: Size,
 ) -> Result<Output, Failure> {
     host.stop_on_signals()?;
-    let out = png_out(out)?;
+    let out = new_file(out, "png")?;
     let film = Film::open(host, dir)?;
     if at >= film.length() {
         return Err(past_end(at, film.length()));
     }
     let mut scrubber = Scrubber::new(host)?;
     let frame = film.frames.start + film.doc().fps.frame_at(at);
-    let image = Camera::new(&film, dir, size).picture(host, frame)?;
+    let image = Camera::new(host, &film, dir, size)?.picture(host, frame)?;
     let image = scrubber.scrub(image)?;
     host.check()?;
     let mut png = Cursor::new(Vec::new());
@@ -211,7 +217,7 @@ pub(super) fn sheet(
     out: &Path,
 ) -> Result<Output, Failure> {
     host.stop_on_signals()?;
-    let out = png_out(out)?;
+    let out = new_file(out, "png")?;
     let film = Film::open(host, dir)?;
     let (fps, length) = (film.doc().fps, film.length());
     let (from, to) = (from.unwrap_or(Ticks::ZERO), to.unwrap_or(length));
@@ -224,7 +230,7 @@ pub(super) fn sheet(
     let first = fps.frame_at(from);
     let last = (fps.frame_at(to - Ticks(1))).max(first);
     let mut scrubber = Scrubber::new(host)?;
-    let mut camera = Camera::new(&film, dir, Size::P720);
+    let mut camera = Camera::new(host, &film, dir, Size::P720)?;
 
     let cols = (1..=count).find(|n| n * n >= count).unwrap_or(1);
     let rows = count.div_ceil(cols);

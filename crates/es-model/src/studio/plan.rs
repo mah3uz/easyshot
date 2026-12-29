@@ -144,6 +144,19 @@ pub struct CaptionWord {
     pub spoken: bool,
 }
 
+pub fn space_between(before: &str, after: &str) -> bool {
+    let unspaced = |c: Option<char>| c.is_some_and(is_unspaced);
+    !unspaced(before.chars().next_back()) && !unspaced(after.chars().next())
+}
+
+/// Thai, Lao, Burmese, Khmer, Chinese and Japanese put no space between words.
+fn is_unspaced(c: char) -> bool {
+    matches!(u32::from(c),
+        0x0E00..=0x0EFF | 0x1000..=0x109F | 0x1780..=0x17FF | 0x3000..=0x30FF
+        | 0x31F0..=0x31FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF
+        | 0xFF01..=0xFF9F | 0x20000..=0x3FFFF)
+}
+
 /// The background is painted again under the text, at `opacity`, to hide the video.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TitleLayer {

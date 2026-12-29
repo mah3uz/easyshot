@@ -1,11 +1,12 @@
 use crate::TimeMap;
+use crate::captions::Captions;
 use crate::motion::{Motion, REFERENCE_SHORT_SIDE, SourceRecords, ramp};
 use es_geom::{Point, Rect};
 use es_model::background::Alignment;
 use es_model::studio::{
     Anchor, Annotation, AnnotationLayer, EditDocument, FramePlan, FrameRate, HighlightLayer,
     ImageLayer, ImagePiece, ImagePlace, Mask, MaskEffect, MaskLayer, MaskPaint, SourceSpan, Ticks,
-    TitleCard, TitleLayer, UnitRect, VideoLayer, Watermark, WatermarkLayer,
+    TitleCard, TitleLayer, Transcript, UnitRect, VideoLayer, Watermark, WatermarkLayer,
 };
 use es_render::effects::effective_sigma;
 use std::collections::HashSet;
@@ -13,7 +14,7 @@ use std::ops::Range;
 use std::path::Path;
 
 const LONG_SIDE_CAP: f64 = 4096.0;
-const WATERMARK_MARGIN: f64 = 40.0;
+pub(crate) const EDGE_MARGIN: f64 = 40.0;
 
 pub(crate) fn frame_ratio(doc: &EditDocument) -> f64 {
     let crop = doc.crop.unwrap_or(UnitRect::FULL);
@@ -142,6 +143,7 @@ pub struct Planner {
     annotations: Vec<Timed<Annotation>>,
     titles: Vec<Timed<TitleCard>>,
     images: Vec<Timed<ImagePiece>>,
+    captions: Option<Captions>,
 }
 
 impl Planner {
@@ -170,8 +172,15 @@ impl Planner {
             annotations: timed(&map, &doc.annotations, |a| a.span),
             titles: timed(&map, &doc.title_cards, |t| t.span),
             images: images(map.fps(), doc, folder),
+            captions: None,
             map,
         }
+    }
+
+    pub fn with_captions(mut self, doc: &EditDocument, transcript: &Transcript) -> Planner {
+        let is_shown = doc.captions.enabled;
+        self.captions = is_shown.then(|| Captions::new(doc, &self.map, transcript));
+        self
     }
 
     pub fn plan(&self, frame: i64) -> FramePlan {
@@ -183,6 +192,9 @@ impl Planner {
             self.annotations(frame, &screen, &mut plan);
         }
         plan.images = self.images(frame);
+        let now = self.map.fps().frame_start(frame);
+        let captions = self.captions.as_ref();
+        plan.captions = captions.and_then(|c| c.layer(now, self.size, self.unit()));
         plan.title = self.title(frame);
         plan.watermark = self.watermark();
         plan
@@ -323,7 +335,7 @@ impl Planner {
     fn watermark(&self) -> Option<WatermarkLayer> {
         let mark = self.watermark.as_ref()?;
         let (width, height) = (f64::from(self.size.0), f64::from(self.size.1));
-        let margin = WATERMARK_MARGIN * self.unit();
+        let margin = EDGE_MARGIN * self.unit();
         let at = Alignment::from(mark.corner);
         Some(WatermarkLayer {
             image: mark.image.clone(),

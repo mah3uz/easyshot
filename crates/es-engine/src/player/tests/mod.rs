@@ -1,3 +1,4 @@
+mod captions;
 mod changes;
 mod errors;
 mod play;

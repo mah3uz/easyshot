@@ -1,4 +1,5 @@
 mod apply;
+mod captions;
 mod cut_words;
 mod describe;
 mod export;
@@ -16,7 +17,7 @@ mod trim;
 use super::annotate::{Failure, failed, invalid, missing, read_ops};
 use clap::{Subcommand, ValueEnum};
 use es_model::studio::{EditDocument, ExportFormat, ExportQuality, ExportSize, Ticks};
-use es_project::{Error, Project, Warning};
+use es_project::{Error, Project};
 use es_protocol::agent::{AgentReply, ErrorCode, ReplyKind};
 use es_studio::ops::Batch;
 use host::Host;
@@ -182,6 +183,16 @@ pub enum StudioVerb {
         #[arg(long, value_name = "N")]
         base_rev: Option<u64>,
     },
+    /// Write the captions as a subtitle file, or print them
+    Captions {
+        /// A recording folder
+        project: PathBuf,
+        #[arg(long, value_enum)]
+        format: Subtitles,
+        /// The file to write; it must not exist
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+    },
     /// Print the chapters as text for YouTube
     Chapters {
         /// A recording folder
@@ -231,6 +242,12 @@ pub enum SpeechModel {
     Fast,
     Standard,
     Best,
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Subtitles {
+    Srt,
+    Vtt,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -449,6 +466,11 @@ fn perform(host: &Host, call: &StudioCall, err: &mut dyn Write) -> Result<Output
             };
             trim::silence(host, &absolute(project)?, &ask, *dry_run, *base_rev)
         }
+        StudioVerb::Captions {
+            project,
+            format,
+            out,
+        } => captions::write(host, &absolute(project)?, *format, out.as_deref()),
         StudioVerb::Chapters { project } => export::chapters(host, &absolute(project)?),
         StudioVerb::Export {
             project,
@@ -568,21 +590,4 @@ fn project_failure(e: Error) -> Failure {
         }
         _ => failed(message),
     }
-}
-
-fn warnings(project: &Project) -> Vec<String> {
-    let text = |w: &Warning| match w {
-        Warning::MissingFile { source, path } => {
-            format!("{source}: the file {} is missing", path.display())
-        }
-        Warning::PointerData(why) => format!("the pointer data cannot be read: {why}"),
-        Warning::PresetFile(path) => {
-            format!("the preset's file {} is missing", path.display())
-        }
-        Warning::DefaultLook => {
-            "the look for new videos cannot be used, so this video starts with the built-in one"
-                .to_owned()
-        }
-    };
-    project.warnings.iter().map(text).collect()
 }
