@@ -25,6 +25,7 @@ fi
 share=$prefix/share
 dest=${DESTDIR:-}
 bin=$prefix/bin/easyshot
+studio=$prefix/bin/estudio
 
 [ -f "$here/easyshot" ] || { echo "install.sh: run it from the extracted release directory" >&2; exit 1; }
 if [ "$mode" = system ] && [ -z "$dest" ] && [ "$(id -u)" != 0 ]; then
@@ -60,9 +61,11 @@ if [ "$action" = install ]; then
     install -Dm"$m" "$here/$src" "$dest$dst"
     case $src in
       systemd/*|dbus/*|applications/*)
-        sed -i -E "s#^(Exec=|ExecStart=)(/usr/bin/)?easyshot( |\$)#\1$bin\3#" "$dest$dst" ;;
+        sed -i -E -e "s#^(Exec=|ExecStart=)(/usr/bin/)?easyshot( |\$)#\1$bin\3#" \
+          -e "s#^Exec=estudio #Exec=$studio #" "$dest$dst" ;;
     esac
   done < <(manifest)
+  ln -sfn easyshot "$dest$studio"
   echo "easyshot installed under $prefix"
   if [ "$mode" = user ]; then
     sctl daemon-reload
@@ -74,6 +77,7 @@ if [ "$action" = install ]; then
 else
   if [ "$mode" = user ]; then sctl disable --now easyshot.service; fi
   while read -r _ _ dst; do rm -f "$dest$dst"; done < <(manifest)
+  rm -f "$dest$studio"
   rmdir "$dest$share/doc/easyshot" 2>/dev/null || true
   find "$dest$share/licenses/easyshot" -depth -type d -empty -delete 2>/dev/null || true
   if [ "$mode" = user ]; then sctl daemon-reload; fi

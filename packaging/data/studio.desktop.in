@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Easy Studio
+Comment=Edit screen recordings and videos
+Exec=estudio %f
+Icon=@APP_ID@.studio
+Terminal=false
+Categories=AudioVideo;Video;AudioVideoEditing;
+MimeType=video/mp4;video/webm;video/x-matroska;video/quicktime;
+StartupNotify=false
+StartupWMClass=@APP_ID@.studio

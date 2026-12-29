@@ -1,8 +1,9 @@
 # Packaging
 
-- `stage.sh BIN SOURCE DEST` puts the binary and the files that go with it (icons, desktop
-  entry, systemd and D-Bus units, metainfo, completions, manual, licences) into one
-  directory. Every package is made from its output.
+- `stage.sh BIN SOURCE DEST` puts the binary, the link `estudio` to it and the files that go
+  with them (icons, the desktop entries of Easyshot and Easy Studio, systemd and D-Bus units,
+  metainfo, completions, manual, licences) into one directory. Every package is made from its
+  output.
 - `install.sh` is staged into the tarball root. `./install.sh` installs system-wide under
   `PREFIX` (default `/usr/local`), `./install.sh --user` under `~/.local`, and `--uninstall`
   removes what it put there. It lays files out as the AUR packages do, points the unit, the

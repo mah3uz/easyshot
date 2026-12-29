@@ -12,20 +12,22 @@ if ! python3 -c 'import fontTools' 2> /dev/null; then
     exit 1
 fi
 
-app=easyshot
-colour=branding/logo.svg
-symbolic=branding/logo-symbolic.svg
 out=assets/icons/app
 
 rm -rf "$out"
 mkdir -p "$out/hicolor/symbolic/apps"
-cp "$colour" "$out/$app.svg"
-for n in 16 22 24 32 48 64 128 256 512; do
-    mkdir -p "$out/hicolor/${n}x${n}/apps"
-    rsvg-convert -w "$n" -h "$n" -o "$out/hicolor/${n}x${n}/apps/$app.png" "$colour"
-done
-cp "$symbolic" "$out/hicolor/symbolic/apps/$app-symbolic.svg"
-cp "$symbolic" assets/icons/easyshot.svg
+icon() {
+    local app=$1 master=$2 n
+    cp "$master.svg" "$out/$app.svg"
+    for n in 16 22 24 32 48 64 128 256 512; do
+        mkdir -p "$out/hicolor/${n}x${n}/apps"
+        rsvg-convert -w "$n" -h "$n" -o "$out/hicolor/${n}x${n}/apps/$app.png" "$master.svg"
+    done
+    cp "$master-symbolic.svg" "$out/hicolor/symbolic/apps/$app-symbolic.svg"
+}
+icon easyshot branding/logo
+icon easyshot-studio branding/logo-studio
+cp branding/logo-symbolic.svg assets/icons/easyshot.svg
 
 python3 scripts/banner.py
 for theme in light dark; do
