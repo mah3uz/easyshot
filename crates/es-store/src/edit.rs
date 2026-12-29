@@ -151,6 +151,17 @@ impl Drop for EditLock {
     }
 }
 
+/// Only a hint: a program that was killed leaves its name behind, and the lock tells the rest.
+pub fn named_holder(dir: &Path) -> Option<Holder> {
+    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(flags.bits() as i32)
+        .open(dir.join(LOCK))
+        .ok()?;
+    file.metadata().ok()?.is_file().then(|| holder(&file))?
+}
+
 fn holder(file: &File) -> Option<Holder> {
     let mut text = Vec::new();
     file.take(4096).read_to_end(&mut text).ok()?;

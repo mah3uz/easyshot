@@ -1,3 +1,4 @@
+mod agent;
 mod canvas;
 mod close;
 mod panes;
@@ -10,6 +11,7 @@ mod toolbar;
 mod transport;
 mod zoom_place;
 
+pub use agent::{AGENT_LINE, AgentRefused};
 pub use canvas::{Canvas, CanvasEvent};
 pub use close::Answer;
 pub use panes::Place;
@@ -35,7 +37,7 @@ use es_ui::components::DotGridBackground;
 use es_ui::theme::{UI_FONT, tokens};
 use gpui::{
     AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, SharedString, Size, StyleRefinement, Styled, Subscription,
+    ParentElement, Pixels, Render, SharedString, Size, StyleRefinement, Styled, Subscription, Task,
     Window, div, prelude::FluentBuilder, px, size,
 };
 use panes::Pane;
@@ -65,6 +67,8 @@ pub struct StudioWindow {
     resizing: bool,
     problem: Option<SharedString>,
     made_from: states::MadeFrom,
+    agent_line: Option<Task<()>>,
+    is_pressed: bool,
     asking: Option<Asking>,
     /// Commands wait while the player ends, so that no edit arrives after the last save.
     closing: bool,
@@ -184,6 +188,8 @@ impl StudioWindow {
             resizing: false,
             problem: None,
             made_from: Default::default(),
+            agent_line: None,
+            is_pressed: false,
             asking: None,
             closing: false,
             held: None,
@@ -355,6 +361,7 @@ impl Render for StudioWindow {
             .bg(t.window)
             .text_color(t.text)
             .font_family(UI_FONT)
+            .child(self.watch_button(cx))
             .child(self.toolbar.clone().cached(full_width.h(TITLE_BAR_HEIGHT)))
             .child(
                 div()

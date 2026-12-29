@@ -206,6 +206,8 @@ pub struct AgentReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config: Option<ConfigEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub studio: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<ReplyError>,
 }
 
@@ -229,6 +231,8 @@ struct WireReply {
     access: Option<AccessStatus>,
     #[serde(default)]
     config: Option<ConfigEntry>,
+    #[serde(default)]
+    studio: Option<serde_json::Value>,
     #[serde(default)]
     error: Option<ReplyError>,
 }
@@ -264,6 +268,7 @@ impl From<WireReply> for AgentReply {
             recording,
             access: w.access,
             config: w.config,
+            studio: w.studio,
             error: w.error,
         }
     }
@@ -280,6 +285,7 @@ impl AgentReply {
             capture: None,
             access: None,
             config: None,
+            studio: None,
             export: None,
             ocr: None,
             recording: None,

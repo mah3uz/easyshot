@@ -28,7 +28,11 @@ pub use record::RecordCommand;
 pub use run::{run, usage_error};
 pub use skill::{SkillCall, SkillCommand, run_skill};
 pub use skill_refresh::{SkillNote, notes as skill_notes, refresh_installs, with_notes};
+#[cfg(all(test, feature = "studio"))]
+pub(crate) use studio::tests::live::run_in;
 pub use studio::{StudioCall, StudioVerb, run_studio};
+#[cfg(feature = "studio")]
+pub use {annotate::Failure, studio::serve};
 
 use clap::{Args, Subcommand, ValueEnum};
 use es_protocol::AgentRoute;

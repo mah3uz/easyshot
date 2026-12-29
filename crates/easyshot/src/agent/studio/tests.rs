@@ -3,6 +3,7 @@
 #[cfg(feature = "gui")]
 mod captions;
 mod history;
+pub(crate) mod live;
 #[cfg(feature = "gui")]
 mod pictures;
 #[cfg(feature = "gui")]

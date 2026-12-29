@@ -12,8 +12,8 @@ pub mod window;
 pub use export::{Export, ShareRequested};
 pub use frame::{FrameEvent, Frames};
 pub use session::{
-    AUTOSAVE_DELAY, Changes, Closing, EditError, Item, ReadOnly, SaveState, State, StudioEvent,
-    StudioSession,
+    AUTOSAVE_DELAY, AgentChange, AgentWork, Changes, Closing, EditError, Item, ReadOnly, SaveState,
+    State, StudioEvent, StudioSession,
 };
 pub use sources::Sources;
 pub use strings::preset_name;

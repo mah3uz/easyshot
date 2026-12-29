@@ -1,10 +1,12 @@
 use super::host::Host;
-use super::{Failure, Output, failed, invalid, open, project_failure};
+use super::live::Locked;
+use super::{Failure, Output, failed, host, invalid, live, open, project_failure};
 use es_model::BackgroundStyle;
 use es_model::studio::PresetContent;
-use es_project::{HeldBy, ProjectFile};
-use es_studio::ops::{Answer, Batch, Editor, Op, PresetApply};
-use serde_json::json;
+use es_project::{Error, HeldBy};
+use es_protocol::agent::StudioAsk;
+use es_studio::ops::{Answer, Batch, Op, PresetApply};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 pub(super) fn apply(
@@ -14,23 +16,31 @@ pub(super) fn apply(
     dry_run: bool,
     mut before_lock: impl FnMut(),
 ) -> Result<Output, Failure> {
-    let project = open(host, dir)?;
-    check_ops(dir, batch)?;
-    let batch = &with_sizes(dir, batch)?;
+    let project = match dry_run {
+        true => open(host, dir)?,
+        false => host::saved(host, dir).map_err(project_failure)?,
+    };
+    let checked = checked(dir, batch)?;
     if dry_run {
         let answer = project
             .editor
-            .dry_run(batch)
+            .dry_run(&checked)
             .map_err(|e| invalid(e.to_string()))?;
-        return answered(&answer, true);
+        return Ok(Output::ok(answered(&answer, true)?));
     }
-    let (mut editor, mut file) = locked(host, dir, &mut before_lock)?;
+    let (mut editor, mut file) = match locked(host, dir, &mut before_lock)? {
+        Locked::Here(editor, file) => (*editor, file),
+        Locked::InWindow(refusal) => {
+            let batch = serde_json::to_string(batch).map_err(|e| failed(e.to_string()))?;
+            return live::change(host, dir, StudioAsk::Apply(batch), refusal);
+        }
+    };
     if let Ok(Some(kept)) = es_project::history(dir) {
         editor.keep(kept);
     }
-    let answer = editor.apply(batch).map_err(|e| invalid(e.to_string()))?;
+    let answer = editor.apply(&checked).map_err(|e| invalid(e.to_string()))?;
     file.save(editor.document()).map_err(project_failure)?;
-    let mut done = answered(&answer, false)?;
+    let mut done = Output::ok(answered(&answer, false)?);
     if let Err(e) = file.save_history(&editor) {
         history_unsaved(&mut done, &e);
     }
@@ -42,14 +52,20 @@ pub(super) fn locked(
     host: &Host,
     dir: &Path,
     mut before_lock: impl FnMut(),
-) -> Result<(Editor, ProjectFile), Failure> {
+) -> Result<Locked, Failure> {
     for _ in 0..3 {
-        let mut held = open(host, dir)?;
+        let mut held = host::saved(host, dir).map_err(project_failure)?;
         before_lock();
-        held.file.lock(HeldBy::Agent).map_err(project_failure)?;
-        let fresh = open(host, dir)?;
+        match held.file.lock(HeldBy::Agent) {
+            Ok(()) => {}
+            Err(e @ Error::Locked(Some(holder))) if holder.by == HeldBy::Window => {
+                return Ok(Locked::InWindow(project_failure(e)));
+            }
+            Err(e) => return Err(project_failure(e)),
+        }
+        let fresh = host::saved(host, dir).map_err(project_failure)?;
         if fresh.editor.document() == held.editor.document() {
-            return Ok((fresh.editor, held.file));
+            return Ok(Locked::Here(Box::new(fresh.editor), held.file));
         }
     }
     Err(failed("the project keeps changing; try again"))
@@ -62,10 +78,15 @@ pub(super) fn history_unsaved(done: &mut Output, error: &es_project::Error) {
     }
 }
 
-fn answered(answer: &Answer, dry_run: bool) -> Result<Output, Failure> {
+pub(super) fn answered(answer: &Answer, dry_run: bool) -> Result<Value, Failure> {
     let mut fields = serde_json::to_value(answer).map_err(|e| failed(e.to_string()))?;
     fields["dry_run"] = json!(dry_run);
-    Ok(Output::ok(fields))
+    Ok(fields)
+}
+
+pub(super) fn checked(dir: &Path, batch: &Batch) -> Result<Batch, Failure> {
+    check_ops(dir, batch)?;
+    with_sizes(dir, batch)
 }
 
 fn check_ops(dir: &Path, batch: &Batch) -> Result<(), Failure> {

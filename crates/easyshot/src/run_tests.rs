@@ -50,7 +50,7 @@ impl PrivateBus {
         }
     }
 
-    fn endpoint(&self) -> Endpoint {
+    pub(crate) fn endpoint(&self) -> Endpoint {
         Endpoint::session().on_address(&self.address)
     }
 }

@@ -1,3 +1,6 @@
+#[path = "studio_agent_tests.rs"]
+mod agent;
+
 use super::*;
 use crate::daemon::quit::{Asked, outcome};
 use es_app::share::ShareFailure;

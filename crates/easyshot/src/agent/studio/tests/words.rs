@@ -72,6 +72,7 @@ impl Fixture {
         let config = self.root.path().join("config.toml");
         fs::write(&config, format!("[agent]\nredact_secrets = {redact}\n")).unwrap();
         Host {
+            bus: None,
             config: Some(config),
             paths: Some(Paths::rooted(self.root.path())),
             worker: Some(Worker {

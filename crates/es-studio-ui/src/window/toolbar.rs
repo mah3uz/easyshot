@@ -2,6 +2,7 @@ use super::{StudioWindow, TITLE_BAR_HEIGHT};
 use crate::export::Export;
 use crate::keys::{CHOICE, Command};
 use crate::playback::{Playback, PlaybackEvent, Quality};
+use crate::session::is_agents;
 use crate::strings::fl;
 use crate::timeline::{Timeline, Tool};
 use crate::{SaveState, State, StudioSession};
@@ -255,12 +256,21 @@ fn face(state: &SaveState) -> Option<Face> {
     })
 }
 
+const MOST_OF_A_NAME: usize = 60;
+
 fn step_name(
     step: Option<&StepInfo>,
     plain: String,
     named: impl Fn(String) -> String,
 ) -> (bool, String) {
-    let label = step.and_then(|step| step.label.clone());
+    let label = step.and_then(|step| match step.label.clone() {
+        label if is_agents(step) => {
+            let label = label.unwrap_or_else(|| fl!("studio-step-change"));
+            let label: String = label.chars().take(MOST_OF_A_NAME).collect();
+            Some(fl!("studio-step-by-agent", step = label))
+        }
+        label => label,
+    });
     (step.is_some(), label.map_or(plain, named))
 }
 

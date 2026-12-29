@@ -12,6 +12,9 @@ mod ocr;
 pub(super) mod record;
 #[path = "agent_redact.rs"]
 mod redact;
+#[cfg(feature = "studio")]
+#[path = "agent_studio.rs"]
+mod studio;
 
 use es_app::dispatcher::AgentHandler;
 use es_app::jobs::{Jobs, run_cpu};
@@ -84,6 +87,8 @@ pub fn handler_full(
                 (AgentRoute::Capture(spec), Some(capture), _) => {
                     capture(spec.clone(), scope.clone(), cx)
                 }
+                #[cfg(feature = "studio")]
+                (AgentRoute::Studio(r), ..) => studio::run(r.clone(), cx),
                 (AgentRoute::Ocr(spec), _, Some(ocr)) => ocr(spec.clone(), scope.clone(), cx),
                 _ => {
                     let route = route.clone();
@@ -140,6 +145,9 @@ fn answer(route: &AgentRoute, sources: &Sources) -> AgentReply {
                 windows: Some((sources.windows)().iter().map(window_entry).collect()),
                 ..AgentReply::ok(kind)
             }
+        }
+        AgentRoute::Studio(_) => {
+            AgentReply::failed(kind, ErrorCode::NotFound, "no window has this project open")
         }
         AgentRoute::Manage(_) => {
             AgentReply::failed(kind, ErrorCode::Failed, "answered by the gate")

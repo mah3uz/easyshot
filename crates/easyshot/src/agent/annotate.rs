@@ -53,7 +53,7 @@ impl AnnotateArgs {
 }
 
 #[derive(Debug)]
-pub(super) struct Failure {
+pub struct Failure {
     pub code: ErrorCode,
     pub message: String,
     pub hint: Option<String>,

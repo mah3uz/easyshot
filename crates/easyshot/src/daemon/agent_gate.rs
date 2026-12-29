@@ -148,6 +148,16 @@ impl Gate {
             });
         }
         let cfg = self.cfg(cx);
+        // Naming a project's folder is enough to edit it while it is closed, so also while it is open.
+        if let AgentRoute::Studio(asked) = &route {
+            log.target = Some(asked.project.display().to_string());
+            let (gate, reply) = (self.clone(), work(&route, &Scope::new(&cfg), cx));
+            return cx.spawn(async move |cx| {
+                let reply = reply.await;
+                cx.update(|cx| gate.record(log, &reply, cx));
+                reply
+            });
+        }
         if !cfg.enabled {
             let reply = refused(ErrorCode::AccessOff, TURN_ON, Some(hints::access_off()));
             self.record(log, &reply, cx);

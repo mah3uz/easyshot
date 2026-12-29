@@ -4,6 +4,7 @@ mod export;
 mod ocr;
 mod record;
 mod reply;
+mod studio;
 mod target;
 
 pub use access::{AccessStatus, AgentKey, ConfigEntry, GrantSpan, GrantStatus, ManageRoute};
@@ -23,6 +24,7 @@ pub use reply::{
     AgentReply, CaptureInfo, ErrorCode, ExportInfo, OutputEntry, Redaction, ReplyError, ReplyKind,
     WindowEntry,
 };
+pub use studio::{MAX_BATCH_BYTES, StudioAsk, StudioRoute};
 pub use target::{AgentTarget, Geometry, OutputName, WindowSelector};
 
 use crate::{ArgValue, Error, Result, RouteArgs};
@@ -44,10 +46,11 @@ pub enum AgentRoute {
     Export(ExportSpec),
     Ocr(OcrSpec),
     Record(RecordRoute),
+    Studio(StudioRoute),
 }
 
 impl AgentRoute {
-    /// The routes access gates, and the only ones; `Manage` routes are outside it.
+    /// The routes access gates, and the only ones; `Manage` and `Studio` routes are outside it.
     /// The capture entry is a sample; its fields are not part of the route's identity.
     pub const ALL: [AgentRoute; 9] = [
         AgentRoute::ListOutputs,
@@ -70,6 +73,7 @@ impl AgentRoute {
             AgentRoute::Export(_) => "agent/export",
             AgentRoute::Ocr(_) => "agent/ocr",
             AgentRoute::Record(r) => r.route_name(),
+            AgentRoute::Studio(r) => r.route_name(),
         }
     }
 
@@ -82,6 +86,7 @@ impl AgentRoute {
             AgentRoute::Export(_) => ReplyKind::Export,
             AgentRoute::Ocr(_) => ReplyKind::Ocr,
             AgentRoute::Record(_) => ReplyKind::Recording,
+            AgentRoute::Studio(_) => ReplyKind::Studio,
         }
     }
 
@@ -94,6 +99,7 @@ impl AgentRoute {
             AgentRoute::Export(_) => vec!["agent", "export"],
             AgentRoute::Ocr(_) => vec!["agent", "ocr"],
             AgentRoute::Record(r) => r.command_args(),
+            AgentRoute::Studio(r) => r.command_args(),
         }
     }
 
@@ -106,6 +112,7 @@ impl AgentRoute {
             AgentRoute::Export(spec) => spec.write_args(&mut args),
             AgentRoute::Ocr(spec) => spec.write_args(&mut args),
             AgentRoute::Record(r) => r.write_args(&mut args),
+            AgentRoute::Studio(r) => r.write_args(&mut args),
             _ => {}
         }
         if let AgentRoute::Manage(m) = self {
@@ -126,14 +133,16 @@ impl AgentRoute {
             AgentRoute::ListOutputs
             | AgentRoute::ListWindows
             | AgentRoute::Export(_)
+            | AgentRoute::Studio(_)
             | AgentRoute::Manage(_) => None,
         }
     }
 
     pub(crate) fn parse(name: &str, args: &RouteArgs) -> Result<AgentRoute> {
         let manage = ManageRoute::is_name(name);
+        let studio = StudioRoute::is_name(name);
         let route = Self::ALL.into_iter().find(|r| r.route_name() == name);
-        if route.is_none() && !manage {
+        if route.is_none() && !manage && !studio {
             return Err(Error::UnknownRoute(name.to_owned()));
         }
         let bad = |reason: String| Error::InvalidArgs {
@@ -152,6 +161,11 @@ impl AgentRoute {
         if manage {
             return ManageRoute::parse(name, args)
                 .map(AgentRoute::Manage)
+                .map_err(bad);
+        }
+        if studio {
+            return StudioRoute::parse(name, args)
+                .map(AgentRoute::Studio)
                 .map_err(bad);
         }
         if let Some(AgentRoute::Record(_)) = route {

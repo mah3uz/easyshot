@@ -1,7 +1,9 @@
-use super::{Failure, failed};
+use super::{Failure, failed, live, project_failure};
+use es_desktop::dbus::Endpoint;
+use es_project::Project;
 use es_protocol::agent::ErrorCode;
 use signal_hook::consts::{SIGINT, SIGTERM};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -14,6 +16,7 @@ pub(super) struct Host {
     pub stop: Arc<AtomicBool>,
     pub paths: Option<es_store::Paths>,
     pub worker: Option<es_project::Worker>,
+    pub bus: Option<Endpoint>,
     #[cfg(feature = "gui")]
     pub recognize: Box<Recognizer>,
 }
@@ -28,6 +31,7 @@ impl Host {
             config: paths.as_ref().map(|p| p.config_file()),
             paths,
             worker: None,
+            bus: None,
             #[cfg(feature = "gui")]
             recognize: Box::new(move |image, options| {
                 let mut options = options.clone();
@@ -68,5 +72,24 @@ pub(super) fn cancelled() -> Failure {
         code: ErrorCode::Cancelled,
         message: "cancelled".to_owned(),
         hint: None,
+    }
+}
+
+pub(super) fn open(host: &Host, dir: &Path) -> Result<Project, Failure> {
+    project(host, dir).map_err(project_failure)
+}
+
+pub(super) fn project(host: &Host, dir: &Path) -> es_project::Result<Project> {
+    let mut project = saved(host, dir)?;
+    if let Some(live) = live::read(host, dir) {
+        project.editor = live.editor;
+    }
+    Ok(project)
+}
+
+pub(super) fn saved(host: &Host, dir: &Path) -> es_project::Result<Project> {
+    match &host.paths {
+        Some(paths) => es_project::open_with_default_look(dir, paths),
+        None => es_project::open(dir),
     }
 }

@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+mod agent;
 mod canvas_pin;
 mod canvas_placed;
 mod canvas_placed_looks;

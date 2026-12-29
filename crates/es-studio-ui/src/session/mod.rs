@@ -1,9 +1,12 @@
+mod agent;
 mod changes;
 mod disk;
 mod item;
 mod load;
 mod relink;
 
+pub(crate) use agent::is_agents;
+pub use agent::{AgentChange, AgentWork};
 pub use changes::Changes;
 pub use disk::{AUTOSAVE_DELAY, Closing, SaveState};
 pub use item::Item;
@@ -76,6 +79,7 @@ struct Editing {
     drag: Option<Drag>,
     drags: u64,
     disk: Disk,
+    agents_last: Option<agent::AgentsLast>,
 }
 
 impl Editing {
@@ -86,6 +90,7 @@ impl Editing {
             drag: None,
             drags: 0,
             disk,
+            agents_last: None,
         }
     }
 

@@ -6,7 +6,7 @@ use es_engine::player::Output;
 use es_model::platform::ClipItem;
 use es_shell::gallery::Gallery;
 use es_studio_ui::window::MIN_SIZE;
-use es_studio_ui::{FrameEvent, Frames, StudioWindow};
+use es_studio_ui::{FrameEvent, Frames, State, StudioWindow};
 use gpui::{
     AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity, Global, WeakEntity,
     WindowBounds, WindowDecorations, WindowOptions, point, px, size,
@@ -75,6 +75,27 @@ impl WindowHandle for Studio {
             self.view.update(cx, |v, cx| v.close(window, cx))
         });
     }
+}
+
+pub(in crate::daemon) struct OpenProject {
+    pub dir: PathBuf,
+    pub view: WeakEntity<StudioWindow>,
+    pub is_ready: bool,
+}
+
+pub(in crate::daemon) fn open_projects(cx: &App) -> Vec<OpenProject> {
+    let wiring = cx.try_global::<Installed>().and_then(|i| i.0.upgrade());
+    let open = wiring.map(|w| w.studios.open_windows()).unwrap_or_default();
+    let of = |studio: Studio| {
+        let view = studio.view.upgrade()?;
+        let session = view.read(cx).session().read(cx);
+        Some(OpenProject {
+            dir: session.dir().to_path_buf(),
+            view: studio.view,
+            is_ready: *session.state() == State::Ready,
+        })
+    };
+    open.into_iter().filter_map(of).collect()
 }
 
 struct Installed(Weak<Wiring>);

@@ -1,9 +1,11 @@
 use super::apply::{history_unsaved, locked, usable};
-use super::host::Host;
-use super::{Failure, Output, failed, invalid, open, project_failure};
+use super::host::{self, Host};
+use super::live::{self, Locked};
+use super::{Failure, Output, failed, invalid, project_failure};
 use es_model::BackgroundStyle;
 use es_model::studio::{EditDocument, HistoryStep};
-use es_studio::ops::{Answer, ApplyError};
+use es_protocol::agent::StudioAsk;
+use es_studio::ops::{Answer, ApplyError, Editor};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -14,6 +16,15 @@ pub(super) enum Way {
     Redo,
 }
 
+impl Way {
+    fn verb(self) -> &'static str {
+        match self {
+            Way::Undo => "undo",
+            Way::Redo => "redo",
+        }
+    }
+}
+
 pub(super) fn step(
     host: &Host,
     dir: &Path,
@@ -21,16 +32,17 @@ pub(super) fn step(
     steps: u32,
     base_rev: Option<u64>,
 ) -> Result<Output, Failure> {
-    let (mut editor, mut file) = locked(host, dir, || {})?;
-    let before = editor.document().clone();
-    if let Some(given) = base_rev.filter(|rev| *rev != before.rev) {
-        let current = before.rev;
-        return Err(invalid(ApplyError::Stale { given, current }.to_string()));
-    }
-    let (verb, done_key) = match way {
-        Way::Undo => ("undo", "undone"),
-        Way::Redo => ("redo", "redone"),
+    let (mut editor, mut file) = match locked(host, dir, || {})? {
+        Locked::Here(editor, file) => (*editor, file),
+        Locked::InWindow(refusal) => {
+            let ask = match way {
+                Way::Undo => StudioAsk::Undo { steps, base_rev },
+                Way::Redo => StudioAsk::Redo { steps, base_rev },
+            };
+            return live::change(host, dir, ask, refusal);
+        }
     };
+    is_current(&editor, base_rev)?;
     let mut there = 0;
     if let Some(kept) = es_project::history(dir).map_err(project_failure)? {
         let count = match way {
@@ -40,33 +52,12 @@ pub(super) fn step(
         if editor.keep(kept) {
             there = count;
         } else if count > 0 {
-            return Err(invalid(format!(
-                "nothing to {verb}: the video was changed since by something else"
-            )));
+            return Err(changed_since(way));
         }
     }
-    if there == 0 {
-        return Err(invalid(format!("nothing to {verb}")));
-    }
-    if steps as usize > there {
-        return Err(invalid(format!(
-            "--steps: the number of steps to {verb} is {there}, not {steps}"
-        )));
-    }
-    let labels: Vec<Option<String>> = (0..steps)
-        .map_while(|_| match way {
-            Way::Undo => editor.undo(),
-            Way::Redo => editor.redo(),
-        })
-        .map(|info| info.label)
-        .collect();
-    check_paths(dir, &before, editor.document())
-        .map_err(|why| invalid(format!("cannot {verb}: {why}")))?;
-    let answer = Answer::between(&before, editor.document()).map_err(|e| failed(e.to_string()))?;
+    let fields = go(dir, &mut editor, way, steps, there)?;
     file.save(editor.document()).map_err(project_failure)?;
 
-    let mut fields = serde_json::to_value(&answer).map_err(|e| failed(e.to_string()))?;
-    fields[done_key] = json!(labels);
     let mut done = Output::ok(fields);
     let (undo_left, redo_left) = match file.save_history(&editor) {
         Ok(kept) => (kept.undo.len(), kept.redo.len()),
@@ -80,8 +71,64 @@ pub(super) fn step(
     Ok(done)
 }
 
+pub(super) fn is_current(editor: &Editor, base_rev: Option<u64>) -> Result<(), Failure> {
+    let current = editor.document().rev;
+    match base_rev.filter(|given| *given != current) {
+        Some(given) => Err(invalid(ApplyError::Stale { given, current }.to_string())),
+        None => Ok(()),
+    }
+}
+
+pub(super) fn changed_since(way: Way) -> Failure {
+    let verb = way.verb();
+    invalid(format!(
+        "nothing to {verb}: the video was changed since by something else"
+    ))
+}
+
+pub(super) fn go(
+    dir: &Path,
+    editor: &mut Editor,
+    way: Way,
+    steps: u32,
+    there: usize,
+) -> Result<Value, Failure> {
+    let verb = way.verb();
+    if there == 0 {
+        return Err(invalid(format!("nothing to {verb}")));
+    }
+    if steps as usize > there {
+        return Err(invalid(format!(
+            "--steps: the number of steps to {verb} is {there}, not {steps}"
+        )));
+    }
+    let before = editor.document().clone();
+    let labels: Vec<Option<String>> = (0..steps)
+        .map_while(|_| match way {
+            Way::Undo => editor.undo(),
+            Way::Redo => editor.redo(),
+        })
+        .map(|info| info.label)
+        .collect();
+    check_paths(dir, &before, editor.document())
+        .map_err(|why| invalid(format!("cannot {verb}: {why}")))?;
+    let answer = Answer::between(&before, editor.document()).map_err(|e| failed(e.to_string()))?;
+    let mut fields = serde_json::to_value(&answer).map_err(|e| failed(e.to_string()))?;
+    let done_key = match way {
+        Way::Undo => "undone",
+        Way::Redo => "redone",
+    };
+    fields[done_key] = json!(labels);
+    Ok(fields)
+}
+
 pub(super) fn list(host: &Host, dir: &Path) -> Result<Output, Failure> {
-    let project = open(host, dir)?;
+    let project = host::saved(host, dir).map_err(project_failure)?;
+    if let Some(live) = live::read(host, dir) {
+        return Ok(Output::ok(json!({
+            "rev": live.editor.document().rev, "undo": live.undo, "redo": live.redo
+        })));
+    }
     let kept = es_project::history(dir).map_err(project_failure)?;
     let kept = kept.filter(|k| k.current == *project.editor.document());
     let (undo, redo) = kept.map(|k| (k.undo, k.redo)).unwrap_or_default();

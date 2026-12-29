@@ -163,9 +163,11 @@ Layer 3  GPUI
 ```
 
 The app uses es-studio-ui only when built with its `studio` feature, which releases leave off.
-The hidden `easyshot agent studio` command, which needs no daemon, is in every build and uses
-es-project, es-studio, es-media, es-engine, es-compose and es-whisper. es-project makes a
-project's transcript, which `easyshot agent studio transcript --build` starts, with the hidden
+The hidden `easyshot agent studio` command is in every build. It needs no daemon, except while
+a window has the project open: then the window's document is read and edited over D-Bus
+(`agent/studio-*`), since the window holds the project's lock. The command uses es-project,
+es-studio, es-media, es-engine, es-compose and es-whisper. es-project makes a project's
+transcript, which `easyshot agent studio transcript --build` starts, with the hidden
 `easyshot transcribe-worker` as its child process: it answers one request on its standard
 input and output, before anything that opens a display, a bus or a log.
 

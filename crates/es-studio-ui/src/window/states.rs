@@ -23,6 +23,7 @@ pub enum Fix {
     PlayAgain,
     SoundAgain,
     Undo,
+    TakeBack,
     Dismiss,
     FindFile,
     ChooseAnother,
@@ -98,6 +99,7 @@ impl StudioWindow {
             Fix::Undo => {
                 self.session.update(cx, |s, cx| s.undo(cx));
             }
+            Fix::TakeBack => self.session.update(cx, |s, cx| s.take_back_agents(cx)),
             Fix::Dismiss => {
                 self.made_from.said();
                 cx.notify();
@@ -126,6 +128,7 @@ impl StudioWindow {
             Fix::UseTheirs => ("use-theirs", fl!("studio-use-theirs")),
             Fix::KeepMine => ("keep-mine", fl!("studio-keep-mine")),
             Fix::Undo => ("undo-empty", fl!("studio-undo")),
+            Fix::TakeBack => ("take-back", fl!("studio-undo")),
             Fix::Dismiss => ("made-from-ok", fl!("studio-made-from-ok")),
             Fix::FindFile => ("find-file", fl!("studio-find-file")),
             Fix::ChooseAnother => ("choose-another", fl!("studio-choose-another")),
@@ -265,14 +268,25 @@ impl StudioWindow {
         }
         match self.playback.read(cx).sound() {
             SoundState::Failed(why) => wrong(why.clone(), &[Fix::SoundAgain]),
-            SoundState::Ready | SoundState::Preparing(_) => self.says_made_from().then(|| Notice {
-                message: fl!("studio-made-from").into(),
-                misfit: None,
-                is_wrong: false,
-                is_busy: false,
-                fixes: vec![Fix::Dismiss],
-            }),
+            SoundState::Ready | SoundState::Preparing(_) => self.quiet(cx),
         }
+    }
+
+    fn quiet(&self, cx: &Context<Self>) -> Option<Notice> {
+        let (message, fix) = if self.says_agent_changed(cx) {
+            (fl!("studio-agent-changed"), Fix::TakeBack)
+        } else if self.says_made_from() {
+            (fl!("studio-made-from"), Fix::Dismiss)
+        } else {
+            return None;
+        };
+        Some(Notice {
+            message: message.into(),
+            misfit: None,
+            is_wrong: false,
+            is_busy: false,
+            fixes: vec![fix],
+        })
     }
 
     pub(super) fn notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -280,7 +294,7 @@ impl StudioWindow {
         let t = tokens(cx).clone();
         let (icon, colour) = if notice.is_wrong {
             (IconName::TriangleAlert, t.destructive)
-        } else if notice.fixes == [Fix::Dismiss] {
+        } else if matches!(notice.fixes[..], [Fix::Dismiss | Fix::TakeBack]) {
             (IconName::Info, t.text_secondary)
         } else {
             (IconName::Lock, t.text_secondary)

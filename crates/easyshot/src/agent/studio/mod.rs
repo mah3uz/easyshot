@@ -8,20 +8,26 @@ mod film;
 mod hear;
 mod history;
 mod host;
+mod live;
 mod pictures;
+#[cfg(feature = "studio")]
+mod serve;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod transcript;
 mod trim;
 
 use super::annotate::{Failure, failed, invalid, missing, read_ops};
 use clap::{Subcommand, ValueEnum};
+use es_desktop::dbus::Endpoint;
 use es_model::studio::{EditDocument, ExportFormat, ExportQuality, ExportSize, Ticks};
-use es_project::{Error, Project};
+use es_project::Error;
 use es_protocol::agent::{AgentReply, ErrorCode, ReplyKind};
 use es_studio::ops::Batch;
-use host::Host;
+use host::{Host, open, project};
 use serde_json::{Value, json};
+#[cfg(feature = "studio")]
+pub use serve::serve;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -361,8 +367,17 @@ fn reply(ok: bool, fields: Value) -> Value {
     all
 }
 
-pub fn run_studio(call: &StudioCall, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    run_on(&Host::user(), call, out, err)
+pub fn run_studio(
+    call: &StudioCall,
+    bus: &Endpoint,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let host = Host {
+        bus: Some(bus.clone()),
+        ..Host::user()
+    };
+    run_on(&host, call, out, err)
 }
 
 fn run_on(host: &Host, call: &StudioCall, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -551,17 +566,6 @@ fn perform(host: &Host, call: &StudioCall, err: &mut dyn Write) -> Result<Output
 
 fn absolute(path: &Path) -> Result<PathBuf, Failure> {
     std::path::absolute(path).map_err(|e| invalid(format!("{}: {e}", path.display())))
-}
-
-fn open(host: &Host, dir: &Path) -> Result<Project, Failure> {
-    project(host, dir).map_err(project_failure)
-}
-
-fn project(host: &Host, dir: &Path) -> es_project::Result<Project> {
-    match &host.paths {
-        Some(paths) => es_project::open_with_default_look(dir, paths),
-        None => es_project::open(dir),
-    }
 }
 
 fn project_failure(e: Error) -> Failure {

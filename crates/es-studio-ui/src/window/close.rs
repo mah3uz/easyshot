@@ -159,6 +159,7 @@ impl StudioWindow {
     pub fn answer(&mut self, answer: Answer, cx: &mut Context<Self>) {
         let can_answer = |asking: &mut Asking| asking.question != Question::Stopping;
         if let Some(asking) = self.asking.take_if(can_answer) {
+            self.closing |= answer == Answer::CloseAnyway;
             let _ = asking.answer.send(answer);
             cx.notify();
         }

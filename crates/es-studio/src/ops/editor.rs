@@ -3,7 +3,9 @@ use super::edit::{Edit, OpError, Result, fail};
 use super::{Batch, Op};
 use crate::follow::follow;
 use es_model::studio::{CheckError, EditDocument, EditHistory, HistoryStep, IdCounter, Problem};
+use serde::Serialize;
 use std::collections::VecDeque;
+use std::sync::Arc;
 use time::OffsetDateTime;
 
 pub const MAX_UNDO: usize = 200;
@@ -20,7 +22,7 @@ pub enum ApplyError {
     Op(#[from] OpError),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StepInfo {
     pub label: Option<String>,
     pub client_id: Option<String>,
@@ -28,7 +30,7 @@ pub struct StepInfo {
 
 #[derive(Debug, Clone)]
 struct Step {
-    doc: EditDocument,
+    doc: Arc<EditDocument>,
     info: StepInfo,
     time: Option<OffsetDateTime>,
 }
@@ -69,7 +71,7 @@ impl Editor {
         self.is_current(batch)?;
         let (doc, answer) = run(&self.doc, batch)?;
         let step = Step {
-            doc: std::mem::replace(&mut self.doc, doc),
+            doc: Arc::new(std::mem::replace(&mut self.doc, doc)),
             info: StepInfo {
                 label: batch.label.clone(),
                 client_id: batch.client_id.clone(),
@@ -107,7 +109,7 @@ impl Editor {
         let start = EditDocument {
             rev: self.doc.rev,
             next_id: self.doc.next_id,
-            ..last.doc.clone()
+            ..(*last.doc).clone()
         };
         let (doc, answer) = run(&start, batch)?;
         self.doc = doc;
@@ -122,7 +124,7 @@ impl Editor {
             return false;
         }
         let step = |kept: HistoryStep| Step {
-            doc: kept.document,
+            doc: Arc::new(kept.document),
             info: StepInfo {
                 label: kept.label,
                 client_id: kept.client_id,
@@ -140,7 +142,7 @@ impl Editor {
 
     pub fn history(&self, now: OffsetDateTime) -> EditHistory {
         let kept = |step: &Step| HistoryStep {
-            document: step.doc.clone(),
+            document: (*step.doc).clone(),
             label: step.info.label.clone(),
             client_id: step.info.client_id.clone(),
             time: step.time.unwrap_or(now),
@@ -153,11 +155,19 @@ impl Editor {
     }
 
     pub fn undo_step(&self) -> Option<&StepInfo> {
-        self.undo.back().map(|step| &step.info)
+        self.undo_steps().next()
     }
 
     pub fn redo_step(&self) -> Option<&StepInfo> {
-        self.redo.last().map(|step| &step.info)
+        self.redo_steps().next()
+    }
+
+    pub fn undo_steps(&self) -> impl Iterator<Item = &StepInfo> {
+        self.undo.iter().rev().map(|step| &step.info)
+    }
+
+    pub fn redo_steps(&self) -> impl Iterator<Item = &StepInfo> {
+        self.redo.iter().rev().map(|step| &step.info)
     }
 
     pub fn undo(&mut self) -> Option<StepInfo> {
@@ -187,11 +197,11 @@ impl Editor {
         let doc = EditDocument {
             rev: self.doc.rev + 1,
             next_id: self.doc.next_id,
-            ..step.doc
+            ..Arc::unwrap_or_clone(step.doc)
         };
         self.last_was_apply = false;
         Step {
-            doc: std::mem::replace(&mut self.doc, doc),
+            doc: Arc::new(std::mem::replace(&mut self.doc, doc)),
             info: step.info,
             time: step.time,
         }

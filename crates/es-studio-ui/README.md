@@ -90,6 +90,12 @@ that someone else wrote is never overwritten until `keep_mine` is called. A wind
 app quits, through `close`; `can_close` says at once whether dropping the session loses anything.
 Dropping the session frees the lock, after a save that is still running.
 
+An agent's edit reaches an open window through `agent_may_change`, which gives out a copy of the
+editor to change off the UI thread, and `take_from_agent`, which makes the copy the session's as one
+undo step, or refuses it when anything changed meanwhile. Both refuse during a drag or a close, and
+when the window cannot save. An agent undoes and redoes only its own steps, and only until the user
+changes something.
+
 May depend on: es-geom, es-model, es-store, es-protocol, es-media, es-render, es-studio, es-project,
 es-compose, es-engine, es-ui, es-app, gpui, gpui-component.
 
