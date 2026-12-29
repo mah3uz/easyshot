@@ -1,5 +1,5 @@
 use super::load::{self, explain};
-use super::{StudioEvent, StudioSession};
+use super::{Editing, StudioEvent, StudioSession};
 use crate::strings::fl;
 use es_model::studio::{EditDocument, IdCounter};
 use es_project::{Error, ProjectFile, Result};
@@ -131,10 +131,11 @@ impl StudioSession {
     }
 
     pub fn save_now(&mut self, cx: &mut Context<Self>) {
+        let is_unsaved = self.is_unsaved();
         let (Some(editing), Some(document)) = (&mut self.editing, &self.document) else {
             return;
         };
-        if !editing.is_unsaved() || editing.disk.state == SaveState::Conflict {
+        if !is_unsaved || editing.disk.state == SaveState::Conflict {
             return;
         }
         let Some(mut file) = editing.disk.file.take() else {
@@ -142,34 +143,42 @@ impl StudioSession {
             return;
         };
         let document = Arc::clone(document);
+        let words = self.words.unwritten();
         let saving = cx.background_spawn(async move {
-            let result = file.save(&document);
-            (file, document.rev, result)
+            let kept = words.map(|words| words.write(&file).map(|()| words.written));
+            let result = file.save(&document).map(|()| document.rev);
+            (file, result, kept.transpose())
         });
         // Detached: a save that has started ends, and frees the lock, even if the session goes.
         cx.spawn(async move |this, cx| {
-            let (file, rev, result) = saving.await;
-            let _ = this.update(cx, |session, cx| session.saved(file, rev, result, cx));
+            let (file, result, words) = saving.await;
+            let _ = this.update(cx, |session, cx| session.saved(file, result, words, cx));
         })
         .detach();
         self.set_save_state(SaveState::Saving, cx);
     }
 
-    fn saved(&mut self, file: ProjectFile, rev: u64, result: Result<()>, cx: &mut Context<Self>) {
+    fn saved(
+        &mut self,
+        file: ProjectFile,
+        result: Result<u64>,
+        words: Result<Option<usize>>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(editing) = &mut self.editing else {
             return;
         };
         editing.disk.put_back(file);
         let again = std::mem::take(&mut editing.disk.save_again);
-        let state = match result {
-            Ok(()) => {
-                editing.disk.saved_rev = rev;
-                if editing.is_unsaved() {
-                    SaveState::Unsaved
-                } else {
-                    SaveState::Saved
-                }
-            }
+        if let Ok(rev) = result {
+            editing.disk.saved_rev = rev;
+        }
+        if let Ok(Some(written)) = words {
+            self.words.wrote(written);
+        }
+        let state = match result.and(words) {
+            Ok(_) if self.is_unsaved() => SaveState::Unsaved,
+            Ok(_) => SaveState::Saved,
             Err(Error::Conflict { .. }) => SaveState::Conflict,
             Err(error) => {
                 tracing::warn!(%error, "video edits not saved");
@@ -202,6 +211,7 @@ impl StudioSession {
                 Ok(contents) => {
                     session.edit(contents, file, cx);
                     cx.emit(StudioEvent::SaveStateChanged);
+                    session.save_now(cx);
                 }
                 Err(error) => session.still_in_conflict(file, &error, cx),
             });
@@ -264,9 +274,8 @@ impl StudioSession {
 
     /// Ask again just before dropping the session: an edit can arrive after `close` has answered.
     pub fn can_close(&self) -> bool {
-        self.editing
-            .as_ref()
-            .is_none_or(|editing| editing.disk.file.is_some() && !editing.is_unsaved())
+        let is_away = |editing: &Editing| editing.disk.file.is_none();
+        !self.is_unsaved() && !self.editing.as_ref().is_some_and(is_away)
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) -> Task<Closing> {

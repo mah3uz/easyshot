@@ -28,6 +28,8 @@ mod inspector_review_looks;
 mod inspector_saved;
 mod inspector_saved_looks;
 mod inspector_sound_looks;
+mod inspector_words;
+mod inspector_words_looks;
 mod inspector_zoom;
 mod looks;
 mod recording;

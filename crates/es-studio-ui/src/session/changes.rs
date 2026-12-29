@@ -21,6 +21,8 @@ bitflags::bitflags! {
         const RANGE = 1 << 15;
         const FPS = 1 << 16;
         const IMAGES = 1 << 17;
+        /// The transcript, which is not in the document.
+        const WORDS = 1 << 18;
     }
 }
 

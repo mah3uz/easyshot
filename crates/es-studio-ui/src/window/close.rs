@@ -45,7 +45,10 @@ impl StudioWindow {
     pub fn request_close(&mut self, cx: &mut Context<Self>) -> Task<bool> {
         self.frames.update(cx, |frames, _| frames.stop());
         self.sources.update(cx, |s, cx| s.cancel_adding(cx));
-        let listening = self.inspector_view.update(cx, |i, cx| i.stop_captions(cx));
+        let listening = self.inspector_view.update(cx, |i, cx| {
+            i.keep_typed(cx);
+            i.stop_captions(cx)
+        });
         let reading = self.inspector_view.update(cx, |i, cx| i.close_review(cx));
         cx.spawn(async move |this, cx| {
             for ended in listening.into_iter().chain(reading) {

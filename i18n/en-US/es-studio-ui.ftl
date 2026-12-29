@@ -814,6 +814,18 @@ studio-step-captions-move = Move Captions
 studio-step-captions-words = Change Caption Color
 studio-step-captions-spoken = Change Spoken Word Color
 studio-step-captions-panel = Change Caption Panel
+studio-step-words-cut = { $words ->
+    [one] Delete Word
+   *[other] Delete { $words } Words
+}
+studio-step-words-correct = { $words ->
+    [one] Correct Word
+   *[other] Correct { $words } Words
+}
+studio-step-words-replace = { $places ->
+    [one] Replace Word
+   *[other] Replace in { $places } Places
+}
 studio-frame-menu = Frame
 studio-frame-copy = Copy Frame
 studio-frame-edit = Open Frame in Image Editor
@@ -936,3 +948,36 @@ studio-captions-listening-already = Captions are already being made for this vid
 studio-captions-source-changed = The video changed while it was listened to. Try again.
 studio-captions-app-replaced = easyshot was updated. Start it again to make captions.
 studio-captions-failed = The captions were not made: { $reason }.
+
+## Inspector: the words of the video
+
+studio-script-shown = What to change
+studio-script-look = Look
+studio-script-a11y = What is said in the video
+studio-script-find = Find
+studio-script-with = Replace with
+studio-script-place = { $at } of { $of }
+studio-script-places = { $places ->
+    [one] 1 place
+   *[other] { $places } places
+}
+studio-script-none = None
+studio-script-previous = Previous place
+studio-script-next = Next place
+studio-script-case = Match case
+studio-script-replace = Replace
+studio-script-replace-all = Replace All
+studio-script-correct = Correct…
+studio-script-correct-a11y = What was said
+studio-script-delete = Delete
+studio-script-delete-help = Cut the chosen words out of the video
+studio-script-none-chosen = Drag over words
+studio-script-chosen = { $words ->
+    [one] 1 word
+   *[other] { $words } words
+}
+studio-script-cut = { $words ->
+    [one] Cut out here: { $said }
+   *[other] { $words } words cut out here: { $said }
+}
+studio-script-nothing = No words are left in the video. Undo brings back what you cut.

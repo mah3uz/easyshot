@@ -30,7 +30,6 @@ pub(super) fn cut(
     Ok(done)
 }
 
-/// `cuts` run from the last to the first, so that none moves another.
 pub(super) fn apply_cuts(
     host: &Host,
     dir: &Path,

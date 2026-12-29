@@ -25,6 +25,12 @@ impl Undo {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Correction {
+    pub back: Undo,
+    pub again: Undo,
+}
+
 fn is_punctuation(c: char) -> bool {
     PUNCTUATION.contains(c)
 }
@@ -97,14 +103,83 @@ pub fn correct(transcript: &mut Transcript, id: WordId, text: &str) -> Option<Un
     Some(undo)
 }
 
-pub fn take_back(transcript: &mut Transcript, undo: &Undo) {
+/// Words that follow each other now say `text`, exactly as it is. The words it keeps stay in place.
+pub fn correct_run(transcript: &mut Transcript, ids: &[WordId], text: &str) -> Undo {
     let mut words = words_of(transcript);
+    let mut undo = Undo::default();
+    let old: Vec<String> = ids
+        .iter()
+        .filter_map(|id| words.get(id).map(|w| w.text.clone()))
+        .collect();
+    if old.is_empty() || old.len() != ids.len() {
+        return undo;
+    }
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    for (id, new) in ids.iter().zip(rewritten(&old, &tokens)) {
+        if let Some(word) = words.get_mut(id) {
+            set(word, new, &mut undo);
+        }
+    }
+    undo
+}
+
+pub fn take_back(transcript: &mut Transcript, undo: &Undo) -> Undo {
+    let mut words = words_of(transcript);
+    let mut again = Undo::default();
     for (id, text, heard) in undo.0.iter().rev() {
         if let Some(word) = words.get_mut(id) {
+            again.0.push((*id, word.text.clone(), word.heard.clone()));
             word.text.clone_from(text);
             word.heard.clone_from(heard);
         }
     }
+    again
+}
+
+fn rewritten(old: &[String], tokens: &[&str]) -> Vec<String> {
+    let said: Vec<Vec<&str>> = old.iter().map(|w| w.split_whitespace().collect()).collect();
+    let mut first = 0;
+    let mut from = 0;
+    while let Some(word) = said.get(first)
+        && tokens[from..].starts_with(word)
+    {
+        first += 1;
+        from += word.len();
+    }
+    let mut last = said.len();
+    let mut to = tokens.len();
+    while last > first && tokens[from..to].ends_with(&said[last - 1]) {
+        last -= 1;
+        to -= said[last].len();
+    }
+    // What is only added has no word of its own, so it goes with a word beside it.
+    if first == last && from < to {
+        if first > 0 {
+            first -= 1;
+            from -= said[first].len();
+        } else {
+            last += 1;
+            to += said[first].len();
+        }
+    }
+    let mut new = old.to_vec();
+    let middle: Vec<String> = tokens[from..to].iter().map(|t| (*t).to_owned()).collect();
+    for (word, text) in new[first..last]
+        .iter_mut()
+        .zip(shared_out(&middle, last - first))
+    {
+        *word = text;
+    }
+    new
+}
+
+fn shared_out(tokens: &[String], words: usize) -> Vec<String> {
+    (0..words)
+        .map(|i| match i + 1 < words {
+            true => tokens.get(i).cloned().unwrap_or_default(),
+            false => tokens.get(i..).unwrap_or_default().join(" "),
+        })
+        .collect()
 }
 
 fn words_of(transcript: &mut Transcript) -> HashMap<WordId, &mut TranscriptWord> {
@@ -148,12 +223,7 @@ fn spread(old: &[&str], from: usize, to: usize, text: &str) -> Vec<String> {
         token.push_str(trail);
     }
 
-    let mut new: Vec<String> = (0..old.len())
-        .map(|i| match i + 1 < old.len() {
-            true => tokens.get(i).cloned().unwrap_or_default(),
-            false => tokens.get(i..).unwrap_or_default().join(" "),
-        })
-        .collect();
+    let mut new = shared_out(&tokens, old.len());
     let join = |parts: &[&str]| parts.join(" ");
     let (prefix, suffix) = (join(&first[..from.min(first.len())]), join(&last[end..]));
     let beside = |a: &str, b: &str| format!("{a} {b}").trim().to_owned();

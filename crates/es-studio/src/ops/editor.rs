@@ -1,6 +1,7 @@
 use super::answer::{Answer, OpAnswer, length, warnings};
 use super::edit::{Edit, OpError, Result, fail};
 use super::{Batch, Op};
+use crate::correct::Correction;
 use crate::follow::follow;
 use es_model::studio::{CheckError, EditDocument, EditHistory, HistoryStep, IdCounter, Problem};
 use serde::Serialize;
@@ -33,6 +34,8 @@ struct Step {
     doc: Arc<EditDocument>,
     info: StepInfo,
     time: Option<OffsetDateTime>,
+    /// The words are not in the document, so whoever goes over this step has to change them too.
+    words: Option<Arc<Correction>>,
 }
 
 #[derive(Debug, Clone)]
@@ -77,14 +80,51 @@ impl Editor {
                 client_id: batch.client_id.clone(),
             },
             time: None,
+            words: None,
         };
+        self.push(step);
+        self.last_was_apply = true;
+        Ok(answer)
+    }
+
+    fn push(&mut self, step: Step) {
         self.undo.push_back(step);
         if self.undo.len() > MAX_UNDO {
             self.undo.pop_front();
         }
         self.redo.clear();
-        self.last_was_apply = true;
-        Ok(answer)
+    }
+
+    pub fn corrected(&mut self, label: String, words: Correction) {
+        let step = Step {
+            doc: Arc::new(self.doc.clone()),
+            info: StepInfo {
+                label: Some(label),
+                client_id: None,
+            },
+            time: None,
+            words: Some(Arc::new(words)),
+        };
+        self.push(step);
+        self.doc.rev += 1;
+        self.last_was_apply = false;
+    }
+
+    pub fn undo_words(&self) -> Option<&Arc<Correction>> {
+        self.undo.back()?.words.as_ref()
+    }
+
+    pub fn redo_words(&self) -> Option<&Arc<Correction>> {
+        self.redo.last()?.words.as_ref()
+    }
+
+    /// For steps made anew from `history`, which does not have the corrections.
+    pub fn keep_words_of(&mut self, other: &Editor) {
+        let undo = self.undo.iter_mut().rev().zip(other.undo.iter().rev());
+        let redo = self.redo.iter_mut().rev().zip(other.redo.iter().rev());
+        for (step, other) in undo.chain(redo) {
+            step.words.clone_from(&other.words);
+        }
     }
 
     pub fn dry_run(&self, batch: &Batch) -> std::result::Result<Answer, ApplyError> {
@@ -130,6 +170,7 @@ impl Editor {
                 client_id: kept.client_id,
             },
             time: Some(kept.time),
+            words: None,
         };
         let steps = history.undo.iter().chain(&history.redo);
         let next_ids = steps.map(|step| step.document.next_id);
@@ -204,6 +245,7 @@ impl Editor {
             doc: Arc::new(std::mem::replace(&mut self.doc, doc)),
             info: step.info,
             time: step.time,
+            words: step.words,
         }
     }
 

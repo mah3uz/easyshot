@@ -2,25 +2,33 @@ mod job;
 mod look;
 mod making;
 mod save;
+mod script;
 mod speech;
 mod words;
 
 pub use job::Now;
 pub(super) use look::CaptionInk;
 pub use save::{Saver, Subtitles};
+pub use script::Script;
 pub use speech::{Asked, Speech};
 
-use super::Inspector;
+use super::rows::{column, reason};
+use super::{Inspector, Tab};
 use crate::export::Ended;
 use crate::strings::fl;
 use es_model::studio::{EditDocument, SourceId, Transcript};
 use es_project::{corrected, not_transcribed, with_sound};
 use es_store::Paths;
 use es_studio::ops::CaptionsEnable;
+use es_ui::components::{Segment, Segmented, rows};
+use es_ui::tokens::Tokens;
 use es_whisper::models::{Model, State};
 use futures::FutureExt;
 use futures::channel::oneshot;
-use gpui::{App, AppContext, AsyncApp, Context, SharedString, Task, WeakEntity};
+use gpui::{
+    AnyElement, App, AppContext, AsyncApp, Context, Entity, IntoElement, ParentElement,
+    SharedString, Styled, Task, WeakEntity,
+};
 use job::{Order, Stop, Trouble};
 use speech::OnThisComputer;
 use std::io;
@@ -55,10 +63,12 @@ pub(super) struct Captions {
     listening: Option<Listening>,
     is_making_again: bool,
     said: Option<Said>,
+    shows_words: bool,
+    script: Entity<Script>,
 }
 
 impl Captions {
-    pub fn new(paths: &Paths) -> Self {
+    pub fn new(paths: &Paths, script: Entity<Script>) -> Self {
         Captions {
             speech: Arc::new(OnThisComputer(paths.clone())),
             saver: Rc::new(save::ask_where),
@@ -68,6 +78,8 @@ impl Captions {
             listening: None,
             is_making_again: false,
             said: None,
+            shows_words: false,
+            script,
         }
     }
 
@@ -128,8 +140,51 @@ impl Inspector {
         cx.notify();
     }
 
+    pub fn script(&self) -> &Entity<Script> {
+        &self.captions.script
+    }
+
+    pub fn show_words(&mut self, shows: bool, cx: &mut Context<Self>) {
+        self.captions.shows_words = shows;
+        self.scroll_to_top();
+        cx.notify();
+    }
+
+    pub(crate) fn keep_typed(&mut self, cx: &mut Context<Self>) {
+        let script = &self.captions.script;
+        script.update(cx, |script, cx| script.keep_typed(cx));
+    }
+
+    pub(super) fn look_or_words(&self, cx: &mut Context<Self>) -> AnyElement {
+        let names = [fl!("studio-script-look"), fl!("studio-captions-words")];
+        Segmented::new(
+            "captions-shown",
+            fl!("studio-script-shown"),
+            names.map(Segment::text),
+        )
+        .selected(usize::from(self.captions.shows_words))
+        .on_select(cx.processor(|this, i: usize, _, cx| this.show_words(i == 1, cx)))
+        .into_any_element()
+    }
+
+    /// It scrolls by itself, so it takes the place of all the rows.
+    pub(super) fn script_pane(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let captions = &self.captions;
+        let is_open = self.tab == Tab::Captions && captions.shows_words;
+        if !is_open || captions.is_making_again || self.transcript(cx).is_none() {
+            return None;
+        }
+        let head = column(rows::GAP)
+            .flex_none()
+            .p(t.metrics.inspector_padding)
+            .child(self.look_or_words(cx))
+            .children(self.why_not(cx).map(|why| reason(why, t)));
+        let pane = column(gpui::px(0.)).flex_1().min_h_0().child(head);
+        Some(pane.child(captions.script.clone()).into_any_element())
+    }
+
     pub(super) fn transcript<'a>(&self, cx: &'a App) -> Option<&'a Transcript> {
-        self.playback.read(cx).records()?.transcript.as_ref()
+        self.session.read(cx).transcript()
     }
 
     pub(super) fn has_captions(&self, document: &EditDocument, cx: &App) -> bool {

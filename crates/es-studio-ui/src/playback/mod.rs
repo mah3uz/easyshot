@@ -193,6 +193,9 @@ impl Playback {
         let Some(document) = self.document(cx) else {
             return;
         };
+        if changes.contains(Changes::WORDS) {
+            self.take_words(cx);
+        }
         if changes.intersects(Changes::SOURCES) || self.records.is_none() {
             drop(self.read_records(document, cx));
         } else if !NOT_IN_THE_PICTURE.contains(changes) {
@@ -220,8 +223,10 @@ impl Playback {
         let reading = cx.background_spawn(async move { es_project::records(&folder, &document) });
         let (tell, told) = oneshot::channel();
         self.reading = Some(cx.spawn(async move |this, cx| {
-            let records = reading.await;
+            let mut records = reading.await;
             let _ = this.update(cx, |this, cx| {
+                let read = records.transcript.take();
+                records.transcript = this.session.update(cx, |s, _| s.heard(read));
                 this.records = Some(Arc::new(records));
                 this.show_document(cx);
                 cx.emit(PlaybackEvent::RecordsRead);
@@ -229,6 +234,15 @@ impl Playback {
             let _ = tell.send(());
         }));
         told
+    }
+
+    fn take_words(&mut self, cx: &App) {
+        if let Some(records) = &self.records {
+            self.records = Some(Arc::new(Records {
+                sources: records.sources.clone(),
+                transcript: self.session.read(cx).transcript().cloned(),
+            }));
+        }
     }
 
     /// For a transcript that is new. Ends when it is in the picture.

@@ -308,7 +308,8 @@ impl Inspector {
             .or_else(|| self.not_heard_row(document, t, cx));
         let show = (fl!("studio-captions-show"), captions.enabled);
         let show = self.switch_row("captions-show", show, can_edit, t, cx, Self::show_captions);
-        let mut rows: Vec<AnyElement> = first.into_iter().collect();
+        let choice = self.look_or_words(cx);
+        let mut rows: Vec<AnyElement> = std::iter::once(choice).chain(first).collect();
         rows.extend([
             show.into_any_element(),
             self.styles(style, is_shown, t, cx),

@@ -15,7 +15,7 @@ mod watermark;
 mod zoom;
 
 pub use background::Library;
-pub use captions::{Asked, Now, Saver, Speech, Subtitles};
+pub use captions::{Asked, Now, Saver, Script, Speech, Subtitles};
 pub use files::{Chooser, Wanted};
 pub use knobs::Knob;
 pub use picked::PickedKnob;
@@ -61,6 +61,7 @@ const SHOWN: Changes = Changes::STYLE
     .union(Changes::SOURCES)
     .union(Changes::CAMERA)
     .union(Changes::CAPTIONS)
+    .union(Changes::WORDS)
     .union(Changes::CLIPS);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,9 +192,10 @@ impl Inspector {
         });
         let (fills, picker) = Fills::new(&paths, window, cx);
         subscriptions.push(picker);
+        let script = cx.new(|cx| Script::new(session.clone(), playback.clone(), window, cx));
         let mut this = Inspector {
             looks: Looks::new(&paths, cx),
-            captions: Captions::new(&paths),
+            captions: Captions::new(&paths, script),
             tidy: Tidy::new(window, cx),
             session,
             playback,
@@ -472,6 +474,7 @@ impl Render for Inspector {
         self.keep_focus_in_view(window, cx);
         let t = tokens(cx).clone();
         let page = self.review_page(&t, window, cx);
+        let page = page.or_else(|| self.script_pane(&t, cx));
         let document = self.document(cx).filter(|_| page.is_none());
         let rows: Vec<AnyElement> = document.map_or_else(Vec::new, |document| {
             let why = self.why_not(cx).map(|why| rows::reason(why, &t));

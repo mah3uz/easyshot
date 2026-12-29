@@ -4,6 +4,7 @@ mod disk;
 mod item;
 mod load;
 mod relink;
+mod words;
 
 pub(crate) use agent::is_agents;
 pub use agent::{AgentChange, AgentWork};
@@ -18,12 +19,14 @@ use es_model::studio::EditDocument;
 use es_model::{ClickRecord, PointerLevel};
 use es_project::{HeldBy, Holder, ProjectFile, Warning};
 use es_store::Paths;
+use es_studio::Undo;
 use es_studio::ops::{Answer, ApplyError, Batch, Editor, StepInfo};
 use gpui::{AppContext, Context, EventEmitter, SharedString};
 use load::{Contents, Facts, Loaded};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use words::Words;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StudioEvent {
@@ -94,10 +97,6 @@ impl Editing {
             agents_last: None,
         }
     }
-
-    fn is_unsaved(&self) -> bool {
-        self.disk.saved_rev != self.editor.document().rev
-    }
 }
 
 pub struct StudioSession {
@@ -109,6 +108,7 @@ pub struct StudioSession {
     document: Option<Arc<EditDocument>>,
     facts: Facts,
     selection: BTreeSet<Item>,
+    words: Words,
 }
 
 impl EventEmitter<StudioEvent> for StudioSession {}
@@ -123,6 +123,7 @@ impl StudioSession {
             document: None,
             facts: Facts::default(),
             selection: BTreeSet::new(),
+            words: Words::default(),
         };
         session.load(cx);
         session
@@ -148,6 +149,7 @@ impl StudioSession {
     fn loaded(&mut self, loaded: es_project::Result<Loaded>, cx: &mut Context<Self>) {
         match loaded {
             Ok(Loaded::Editable(contents, file)) => {
+                self.words.forget_changes();
                 self.edit(contents, file, cx);
                 self.set_state(State::Ready, cx);
             }
@@ -289,22 +291,27 @@ impl StudioSession {
     }
 
     pub fn undo(&mut self, cx: &mut Context<Self>) -> Option<StepInfo> {
-        self.step(Editor::undo, cx)
+        self.step(Editor::undo, |e| Some(e.undo_words()?.back.clone()), cx)
     }
 
     pub fn redo(&mut self, cx: &mut Context<Self>) -> Option<StepInfo> {
-        self.step(Editor::redo, cx)
+        self.step(Editor::redo, |e| Some(e.redo_words()?.again.clone()), cx)
     }
 
     fn step(
         &mut self,
         go: fn(&mut Editor) -> Option<StepInfo>,
+        words: fn(&Editor) -> Option<Undo>,
         cx: &mut Context<Self>,
     ) -> Option<StepInfo> {
         let editing = self.editable().ok()?;
         editing.drag = None;
+        let words = words(&editing.editor);
         let step = go(&mut editing.editor)?;
         self.changed(cx);
+        if let Some(words) = words {
+            self.go_over_words(words, cx);
+        }
         Some(step)
     }
 
@@ -321,6 +328,12 @@ impl StudioSession {
             .as_mut()
             .filter(|editing| !editing.disk.reloading)
             .ok_or(EditError::NotEditable)
+    }
+
+    fn is_unsaved(&self) -> bool {
+        let is_unsaved = |e: &Editing| e.disk.saved_rev != e.editor.document().rev;
+        let editing = self.editing.as_ref();
+        editing.is_some_and(|e| is_unsaved(e) || self.words.is_unwritten())
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {

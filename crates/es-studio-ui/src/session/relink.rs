@@ -73,9 +73,10 @@ fn with_steps_of(editor: &Editor, document: EditDocument, lost: Lost) -> Result<
         undo: kept(history.undo),
         redo: kept(history.redo),
     };
-    let mut editor = Editor::new(document).map_err(Error::Invalid)?;
-    editor.keep(history);
-    Ok(editor)
+    let mut relinked = Editor::new(document).map_err(Error::Invalid)?;
+    relinked.keep(history);
+    relinked.keep_words_of(editor);
+    Ok(relinked)
 }
 
 impl StudioSession {
@@ -135,6 +136,7 @@ impl StudioSession {
                 self.editing = Some(Editing::new(editor, file));
                 self.show_edited(cx);
                 cx.emit(StudioEvent::SaveStateChanged);
+                self.save_now(cx);
                 Ok(())
             }
             Err(error) => {

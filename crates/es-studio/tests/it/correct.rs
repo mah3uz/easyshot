@@ -181,3 +181,30 @@ fn what_is_between_two_matches_in_one_word_stays() {
         assert_eq!(texts(&t), [format!("{with} and {with}").trim()]);
     }
 }
+
+#[test]
+fn a_correction_of_words_in_a_row_leaves_the_words_it_keeps_where_they_are() {
+    let heard = ["we", "red", "it", "all", "today"];
+    let ids: Vec<WordId> = (2..=4).map(id).collect();
+    for (text, expected) in [
+        ("read it all", ["we", "read", "it", "all", "today"]),
+        ("red all", ["we", "red", "", "all", "today"]),
+        (
+            "red it nearly all",
+            ["we", "red", "it nearly", "all", "today"],
+        ),
+        ("", ["we", "", "", "", "today"]),
+    ] {
+        let mut transcript = evenly(&heard);
+        let before = transcript.clone();
+        let back = correct_run(&mut transcript, &ids, text);
+        assert_eq!(texts(&transcript), expected, "{text}");
+        let after = transcript.clone();
+        let again = take_back(&mut transcript, &back);
+        assert_eq!(transcript, before, "{text}");
+        take_back(&mut transcript, &again);
+        assert_eq!(transcript, after, "{text}: and once more");
+    }
+    let mut transcript = evenly(&heard);
+    assert!(correct_run(&mut transcript, &ids, " red  it all ").is_empty());
+}

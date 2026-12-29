@@ -193,6 +193,10 @@ fn stop(text: &str) -> Stop {
     }
 }
 
+pub fn ends_sentence(text: &str) -> bool {
+    stop(text) == Stop::Sentence
+}
+
 fn fitting(pieces: &[Piece], longest: usize, most: usize) -> usize {
     let (mut line, mut used) = (1, 0);
     for (i, piece) in pieces.iter().enumerate() {
