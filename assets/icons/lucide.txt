@@ -5,6 +5,7 @@ arrow-right-from-line
 arrow-up-down
 arrow-up-right
 audio-lines
+bring-to-front
 camera
 check
 chevron-down
@@ -76,6 +77,7 @@ rotate-cw
 scan
 scan-text
 scissors
+send-to-back
 settings
 skip-back
 skip-forward

@@ -82,9 +82,7 @@ fn music_from_the_add_menu_plays_under_all_the_video_and_is_one_step() {
             let timeline = this.timeline().clone();
             timeline.update(cx, |t, cx| t.open_add_menu(window, cx));
         });
-        for key in ["down", "down", "down", "enter"] {
-            studio.key(key);
-        }
+        studio.pick("Music…");
         studio.until_added();
     };
     add(&mut studio, notes);

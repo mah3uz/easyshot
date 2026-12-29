@@ -37,6 +37,8 @@ pub struct ImagePiece {
 }
 
 impl ImagePiece {
+    pub const LENGTH: Ticks = Ticks::from_millis(3000);
+
     pub fn new(
         id: ImageId,
         path: PathBuf,
@@ -50,7 +52,7 @@ impl ImagePiece {
             width,
             height,
             at,
-            length: Ticks::from_millis(3000),
+            length: Self::LENGTH,
             place: ImagePlace::Fit,
             opacity: 1.0,
             corners: 0.0,

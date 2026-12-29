@@ -16,8 +16,8 @@ made off the UI thread, into the project's `cache` folder; one that cannot be ma
 plain. Pressing a clip starts a gesture, which becomes a trim or a move after 4 px and otherwise is
 a click. A trim edits the document as it goes, as one step; a move edits it when it is dropped.
 
-Clips, zooms and sounds are pieces. `piece` holds what is the same for all of them: the outline, the
-edges and the focus ring (`look`), the Tab stop, press, click, drag and nudge. `bar` moves and resizes a
+Clips, images, zooms and sounds are pieces. `piece` holds what is the same for all of them: the outline,
+the edges, the focus ring, a lost file and the part past the end of the video (`look`), the fades (`fades`), the Tab stop, press, click, drag and nudge. `bar` moves and resizes a
 piece along the video in frames, knows nothing of its kind, and leaves the edit to the end of the drag.
 Each kind has a folder in `kinds` with what the `Parts` trait asks for: its pieces, their limits, its
 edits, its menu and what is drawn inside the outline. A new kind is a folder there, a `PieceKind` and
@@ -28,13 +28,17 @@ splitting, duplicating, the settings and removing are added for every kind; a ki
 rows, what can be added to its tracks and the edits of a copy. `tracks` holds the names beside the lanes,
 which take the focus and have a menu each, as do the ruler and the empty parts of the lanes.
 
+Images lie above everything else. Those seen at the same time have a row each, and a row lies on top of
+the rows under it, so Bring Forward moves an image up. Choosing one takes the playhead to where it has
+faded in. `media` makes the small pictures of them off the UI thread.
+
 A lane above the clips shows the zooms, when there are any. `stretch` says where a part of a source
 plays, how much room it has there and which part it is after a move.
 
 Under the video every stretch of sound is a piece of its own, tied to its clip or free. `sounds` works
 the pieces and their rows out of the document whenever it changes, so a row stays as it is during a
 drag. What is done to a tied sound becomes edits that free it first, in one undo step. The timeline is
-as long as the longest of the video and its sounds. Music is a sound that repeats: `rounds` says which
+as long as the longest of the video, its images and its sounds. Music is a sound that repeats: `rounds` says which
 part of the file plays where, its edges are times in the video, and one that goes to the end of the
 video keeps its end there when it is moved or the video changes. `options` holds the edits behind
 Repeat and Quieter Under Speech, for the menu and for the panel.
@@ -48,9 +52,9 @@ is linked by its full path, not copied into the project. When zooms or sounds ar
 on the timeline it goes to their tab, with their options at its top. `picked` holds those options and
 the sliders that say Mixed when the selected pieces differ.
 
-A selected clip has a tab of its own, Clip, which is there only while one is selected and is opened by
-a press on it or by Settings in the clip's menu, never by selecting a clip. When it goes, the tab before
-it is shown again. Its choices are the ones in the clip's menu, made by the same functions of `Timeline`
+A selected clip and a selected image have a tab each, Clip and Image, which is there only while one is
+selected and is opened by a press on it or by Settings in the menu, never by selecting. When it goes, the
+tab before it is shown again. The choices for a clip are the ones in the clip's menu, made by the same functions of `Timeline`
 in `kinds/clips/edits`; only the slide of the speed is the inspector's, so that it is one undo step.
 Mute sets the mute of each sound tied to the clip. Which of them were heard is remembered until the
 window closes; without that, turning it off lets all of them be heard.
@@ -67,10 +71,10 @@ whether its shape is kept, what must stay inside, its least size, its name and t
 A new kind is one more list in `placed::placed`, and counted in `has_any`; the frame, the handles, snapping, picking with a click and
 the keys are the same for all. Masks are the first. A drag edits the document as it goes, as one step.
 
-`Sources` is the files the video is made of. Videos and sounds that are chosen or dropped are read off
+`Sources` is the files the video is made of. Videos, images and sounds that are chosen or dropped are read off
 the UI thread into a copy of the document, and all that can be used come into the real one as one undo
-step; they are linked, not copied. The timeline says where they go: videos between clips, sounds at the
-playhead or where they are dropped, music at the start. `Sources` also looks for videos and sounds that are gone, when the project opens, when the window becomes active and when an edit names another file, and
+step; they are linked, not copied. The timeline says where they go: videos between clips, images and sounds at the
+playhead or where they are dropped, music at the start. `Sources` also looks for videos, images and sounds that are gone, when the project opens, when the window becomes active and when an edit names another file, and
 puts a found file in place of a lost one in every undo step. Whoever borrows the project file from the
 session with `lend` gives it back; nothing is saved meanwhile.
 

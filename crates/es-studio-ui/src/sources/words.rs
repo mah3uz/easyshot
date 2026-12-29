@@ -2,6 +2,7 @@ use super::{Missing, What};
 use crate::strings::fl;
 use es_model::studio::MIN_CLIP;
 use es_project::Error;
+use es_render::picture::PictureProblem;
 use gpui::SharedString;
 use std::fmt::Display;
 use std::io::ErrorKind;
@@ -17,6 +18,7 @@ pub fn missing(missing: &Missing, more: usize) -> SharedString {
     let words = match missing.what {
         What::Source(_) => fl!("studio-missing-source", name = name),
         What::Sound(_) => fl!("studio-missing-sound", name = name),
+        What::Image(_) => fl!("studio-missing-image", name = name),
         What::Wallpaper => fl!("studio-missing-wallpaper", name = name),
         What::Watermark => fl!("studio-missing-watermark", name = name),
         What::Music => fl!("studio-missing-music", name = name),
@@ -43,6 +45,7 @@ pub fn refusal(name: String, error: &Error) -> SharedString {
             fl!("studio-sound-too-short", name = name, seconds = seconds)
         }
         Error::Sound { .. } => fl!("studio-not-a-sound", name = name),
+        Error::Image { why, .. } => return not_an_image(name, *why),
         Error::File { source, .. } if source.kind() == ErrorKind::NotFound => {
             fl!("studio-file-missing", name = name)
         }
@@ -74,6 +77,23 @@ pub fn refusal(name: String, error: &Error) -> SharedString {
         ),
         Error::Locked(_) => fl!("studio-held-unknown"),
         error => fl!("studio-not-used", name = name, reason = error.to_string()),
+    }
+    .into()
+}
+
+fn not_an_image(name: String, why: PictureProblem) -> SharedString {
+    match why {
+        PictureProblem::File(ErrorKind::NotFound) => fl!("studio-file-missing", name = name),
+        PictureProblem::NotAFile => fl!("studio-not-a-file", name = name),
+        PictureProblem::Svg | PictureProblem::Gif | PictureProblem::OtherKind => {
+            fl!("studio-not-an-image", name = name)
+        }
+        PictureProblem::Moving => fl!("studio-image-moves", name = name),
+        PictureProblem::TooLarge => fl!("studio-image-too-large", name = name),
+        PictureProblem::Damaged => fl!("studio-image-damaged", name = name),
+        why @ PictureProblem::File(_) => {
+            fl!("studio-not-used", name = name, reason = why.to_string())
+        }
     }
     .into()
 }

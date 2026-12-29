@@ -43,14 +43,14 @@ pub fn under_the_tracks(studio: &mut Studio, frame: i64) -> Point<Pixels> {
     point(on_ruler(studio, frame).x, last + px(34.))
 }
 
-fn rows(studio: &mut Studio) -> Vec<String> {
+pub fn rows(studio: &mut Studio) -> Vec<String> {
     let rows = studio.timeline(|t, _| t.menu_choices().to_vec());
     rows.into_iter()
         .map(|(words, _)| words.to_string())
         .collect()
 }
 
-fn opened(studio: &mut Studio, at: Point<Pixels>) -> Vec<String> {
+pub fn opened(studio: &mut Studio, at: Point<Pixels>) -> Vec<String> {
     studio.right_click(at);
     let rows = rows(studio);
     studio.key("escape");
@@ -58,7 +58,7 @@ fn opened(studio: &mut Studio, at: Point<Pixels>) -> Vec<String> {
     rows
 }
 
-fn pick(studio: &mut Studio, at: Point<Pixels>, words: &str) {
+pub fn pick(studio: &mut Studio, at: Point<Pixels>, words: &str) {
     studio.right_click(at);
     studio.pick(words);
 }
@@ -181,6 +181,7 @@ fn every_menu_has_its_rows_in_the_same_order() {
     let anything = [
         there,
         "Add Video Here…",
+        "Add Image Here…",
         "Add Zoom Here",
         "Add Sound Here…",
         "Add Music…",

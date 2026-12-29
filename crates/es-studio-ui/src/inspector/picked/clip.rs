@@ -1,10 +1,10 @@
-use super::{PickedKnob, buttons, header, mute_name};
+use super::{PickedKnob, buttons, header, mute_name, named};
 use crate::Item;
 use crate::inspector::rows::{column, reason};
 use crate::inspector::{Inspector, What};
 use crate::strings::fl;
 use crate::timeline::Timeline;
-use crate::timeline::kinds::{Parts, clips};
+use crate::timeline::kinds::{Parts, PieceKind, clips};
 use es_model::studio::{ClipId, EditDocument, SourceKind, Speed};
 use es_ui::components::{ButtonKind, EditorButton};
 use es_ui::icons::IconName;
@@ -84,10 +84,7 @@ impl Inspector {
         let source = doc.source(first.span.source).filter(|_| count == 1);
         let file: Option<(String, &Path)> = source.map(|source| match source.kind {
             SourceKind::Recorded => (session.name().to_string(), session.dir()),
-            SourceKind::Imported => {
-                let name = source.path.file_name().unwrap_or_default();
-                (name.to_string_lossy().into_owned(), source.path.as_path())
-            }
+            SourceKind::Imported => named(&source.path),
         });
         let words = fl!("studio-clip-selected", clips = count);
         let mut rows = vec![
@@ -162,7 +159,8 @@ impl Inspector {
         let remove = self
             .remove_button(clips::Clips.removal_label(count), cx)
             .on_click(cx.listener(|this, _, _, cx| {
-                this.timeline.update(cx, |t, cx| t.delete_clips(cx));
+                this.timeline
+                    .update(cx, |t, cx| t.delete_selected_of(PieceKind::Clips, cx));
             }));
         rows.push(buttons(duplicate, remove));
         rows

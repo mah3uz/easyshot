@@ -243,8 +243,10 @@ fn files_that_are_no_videos_are_refused_by_name_and_the_others_come_in() {
         named(&[("screen", 20), ("a", 10), ("b", 30)])
     );
     let refused = studio.sources(|s, _| s.refused().to_vec());
-    assert_eq!(refused.len(), 4, "{refused:?}");
-    for (name, words) in ["red.png", "notes.txt", "nowhere.mp4"].iter().zip(&refused) {
+    assert_eq!(refused.len(), 3, "{refused:?}");
+    let images = document(&mut studio).images;
+    assert_eq!(images.len(), 1, "a picture comes in as what it is");
+    for (name, words) in ["notes.txt", "nowhere.mp4"].iter().zip(&refused) {
         assert!(words.starts_with(name), "{words}");
     }
     studio.sources(|s, cx| s.forget_refused(cx));

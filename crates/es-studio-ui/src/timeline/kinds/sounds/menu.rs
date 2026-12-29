@@ -1,9 +1,9 @@
 use super::{Sound, mute_label, mute_ops, quieter_ops, repeat_ops};
 use crate::Item;
 use crate::strings::fl;
-use crate::timeline::menu::{Asked, Choices};
+use crate::timeline::Timeline;
+use crate::timeline::menu::Choices;
 use crate::timeline::rows::Kind;
-use crate::timeline::{Incoming, Timeline};
 use es_model::studio::Repeat;
 use es_studio::ops::{AudioSet, Op};
 use es_ui::components::MenuEntry;
@@ -19,19 +19,13 @@ pub fn mute_row(is_muted: bool, sounds: usize) -> MenuEntry {
     MenuEntry::new(mute_label(!is_muted, sounds)).icon(icon)
 }
 
-pub fn choices(timeline: &Timeline, asked: &Asked, cx: &mut Context<Timeline>) -> Choices {
-    let (item, can_edit) = (asked.at.0, timeline.can_edit(cx));
+pub fn choices(timeline: &Timeline, cx: &mut Context<Timeline>) -> Choices {
+    let can_edit = timeline.can_edit(cx);
     let count = timeline.selected_sounds(cx).len();
     let is_muted = timeline.are_selected_sounds(|s| s.is_muted, cx);
     let mute = mute_row(is_muted, count)
         .disabled(!can_edit)
         .on_click(cx.listener(move |t, _, _, cx| t.mute_sounds(!is_muted, cx)));
-    let replace = (count == 1).then(|| {
-        MenuEntry::new(fl!("studio-sound-replace"))
-            .icon(IconName::RefreshCw)
-            .disabled(timeline.why_no_more.is_some())
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(Incoming::Replacement(item))))
-    });
     let repeats = timeline.are_selected_sounds(Sound::repeats, cx);
     let repeat = MenuEntry::new(fl!("studio-menu-repeat"))
         .icon(IconName::Repeat)
@@ -56,7 +50,6 @@ pub fn choices(timeline: &Timeline, asked: &Asked, cx: &mut Context<Timeline>) -
         }));
     Choices {
         mute: Some(mute),
-        replace,
         own: vec![vec![repeat, quieter]],
         ..Choices::default()
     }
@@ -92,7 +85,7 @@ pub fn track_mute(
             let ops = mute_ops(timeline.sounds(), &items, !is_muted);
             (is_muted, mute_label(!is_muted, items.len()), ops)
         }
-        Kind::Clips | Kind::Zooms => return None,
+        Kind::Images(_) | Kind::Clips | Kind::Zooms => return None,
     };
     let mute = mute_row(is_muted, 1)
         .disabled(!timeline.can_edit(cx))

@@ -19,6 +19,7 @@ use gpui_component::Icon;
 
 pub const RADIUS: Pixels = px(6.);
 pub const BADGE: f64 = 16.;
+pub const BESIDE_A_HANDLE: f32 = 11.;
 pub const ROOM_FOR_MISSING: f64 = 60.;
 /// How far a piece is laid out past the edge of the view, so that its own edge is not seen there.
 pub const OUT_OF_VIEW: f64 = 16.;
@@ -95,6 +96,36 @@ pub fn missing_badge(is_named: bool, t: &Tokens) -> impl IntoElement {
                 .text_color(t.destructive),
         )
         .when(is_named, |d| d.child(words))
+}
+
+pub fn missing((left, right): (f64, f64), t: &Tokens) -> Option<AnyElement> {
+    let room = right - left.max(0.) - 2. * f64::from(BESIDE_A_HANDLE);
+    (room >= BADGE).then(|| {
+        div()
+            .absolute()
+            .left(px((-left).max(0.) as f32 + BESIDE_A_HANDLE))
+            .top(px(5.))
+            .child(missing_badge(room >= BADGE + ROOM_FOR_MISSING, t))
+            .into_any_element()
+    })
+}
+
+/// Over what comes after the end of the video.
+pub fn past_the_end(
+    end: f64,
+    (left, right): (f64, f64),
+    t: &Tokens,
+) -> Option<impl IntoElement + use<>> {
+    let end = end.max(left);
+    (end < right).then(|| {
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right_0()
+            .left(px((end - left) as f32))
+            .bg(t.window.opacity(0.65))
+    })
 }
 
 /// What is drawn of a piece that touches the next one, with a gap between them.

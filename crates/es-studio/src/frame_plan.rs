@@ -97,10 +97,14 @@ fn timed<T: Clone>(map: &TimeMap, items: &[T], span: impl Fn(&T) -> SourceSpan) 
 }
 
 /// Halves that meet inside a frame share it out: the frame is in one of them, never in both.
+pub fn image_frames(fps: FrameRate, image: &ImagePiece) -> Range<i64> {
+    fps.nearest_frame(image.at)..fps.nearest_frame(image.at + image.length)
+}
+
 fn images(fps: FrameRate, doc: &EditDocument, folder: &Path) -> Vec<Timed<ImagePiece>> {
     let images = doc.images.iter().cloned().map(|mut item| {
         item.path = folder.join(&item.path);
-        let frames = fps.nearest_frame(item.at)..fps.nearest_frame(item.at + item.length);
+        let frames = image_frames(fps, &item);
         Timed {
             item,
             stretches: vec![frames],

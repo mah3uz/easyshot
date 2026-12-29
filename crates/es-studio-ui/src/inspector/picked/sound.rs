@@ -1,20 +1,17 @@
-use super::{PickedKnob, buttons, header, mute_name, times};
+use super::{PickedKnob, buttons, header, mute_name, named, times};
 use crate::Item;
 use crate::inspector::Inspector;
 use crate::inspector::rows::{choice_row, column, heading, reason};
 use crate::strings::fl;
+use crate::timeline::Sound;
 use crate::timeline::kinds::{Parts, sounds};
-use crate::timeline::{Incoming, Sound};
 use crate::window::clock;
 use es_model::studio::{Ducking, EditDocument, Repeat, SoundMedia, Speed, Ticks};
 use es_studio::TimeMap;
 use es_studio::ops::{ClipSoundSet, DuckingChange, Op, SoundSet};
-use es_ui::components::{ButtonKind, EditorButton, Segment, Segmented};
-use es_ui::icons::IconName;
+use es_ui::components::{Segment, Segmented};
 use es_ui::tokens::Tokens;
-use gpui::{AnyElement, Context, EventEmitter, IntoElement, ParentElement};
-
-impl EventEmitter<Incoming> for Inspector {}
+use gpui::{AnyElement, Context, IntoElement, ParentElement};
 
 pub(super) fn picked(items: &[Item], doc: &EditDocument) -> Vec<Sound> {
     let is_sound = |item: &Item| matches!(item, Item::TiedSound(..) | Item::FreeSound(_));
@@ -173,10 +170,7 @@ impl Inspector {
             SoundMedia::File { file } if count == 1 => doc.audio.file(file),
             _ => None,
         };
-        let file = file.map(|file| {
-            let name = file.path.file_name().unwrap_or_default().to_string_lossy();
-            (name.into_owned(), file.path.as_path())
-        });
+        let file = file.map(|file| named(&file.path));
         let mut rows = vec![
             header(fl!("studio-sound-selected", sounds = count), file, t),
             slider(PickedKnob::SoundVolume),
@@ -197,14 +191,7 @@ impl Inspector {
             rows.push(reason(fl!("studio-sound-frees", sounds = count), t));
         }
         let item = first.item;
-        let replace = (count == 1).then(|| {
-            EditorButton::new("picked-replace")
-                .kind(ButtonKind::Bordered)
-                .icon(IconName::RefreshCw)
-                .label(fl!("studio-sound-replace"))
-                .disabled(!self.can_edit(cx))
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Incoming::Replacement(item))))
-        });
+        let replace = (count == 1).then(|| self.replace_button(item, cx));
         let remove = fl!("studio-step-sound-remove", sounds = count);
         let remove = self.picked_remove(remove, |item| sounds::Sounds.removal(item), cx);
         rows.extend([

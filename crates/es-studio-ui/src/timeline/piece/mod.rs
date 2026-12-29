@@ -1,4 +1,5 @@
 pub mod bar;
+pub mod fades;
 pub mod look;
 
 use super::Timeline;
@@ -155,12 +156,15 @@ impl Timeline {
     }
 
     pub(crate) fn go_to(&mut self, item: Item, place: usize, cx: &mut Context<Self>) {
-        let place = self.piece(item).and_then(|p| p.places.get(place));
-        if let Some(to) = place.map(|p| p.start) {
+        if let Some(to) = self.best_seen((item, place)) {
             self.scale.bring(to);
             self.seek(to, cx);
             self.redraw(cx);
         }
+    }
+
+    pub(crate) fn best_seen(&self, at: At) -> Option<i64> {
+        PieceKind::of(at.0)?.parts().best_seen(self, at)
     }
 
     pub(crate) fn enter(&mut self, item: Item, place: usize, cx: &mut Context<Self>) {
@@ -170,8 +174,8 @@ impl Timeline {
             let _ = this.update(cx, |this, cx| {
                 let frame = this.playback.read(cx).frame();
                 let piece = this.piece(item).filter(|p| !p.is_at(frame));
-                if let Some(to) = piece.and_then(|p| p.places.get(place)) {
-                    this.seek(to.start, cx);
+                if let Some(to) = piece.and_then(|_| this.best_seen((item, place))) {
+                    this.seek(to, cx);
                 }
             });
         });
@@ -213,7 +217,7 @@ impl Timeline {
         let at = event.mouse_position();
         if let Some(at) = at.filter(|_| self.tool(cx) == Tool::Split) {
             let frame = self.split_place(at.x, event.modifiers());
-            kind.parts().split(self, item, frame, cx);
+            kind.parts().split(self, &[item], frame, cx);
             return;
         }
         self.focus_piece(item, window, cx);

@@ -3,7 +3,7 @@ use crate::State;
 use crate::inspector::Wanted as Choice;
 use crate::window::Fix;
 use es_model::BackgroundStyle;
-use es_model::studio::{EditDocument, SoundFileId, SoundMedia, SourceId};
+use es_model::studio::{EditDocument, ImageId, SoundFileId, SoundMedia, SourceId};
 use es_project::{HeldBy, Lost, sources_of};
 use gpui::{AppContext, Context, SharedString};
 use std::collections::HashSet;
@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 pub enum What {
     Source(SourceId),
     Sound(SoundFileId),
+    Image(ImageId),
     Wallpaper,
     Watermark,
     Music,
@@ -29,6 +30,7 @@ impl What {
         match self {
             What::Source(id) => Some(id.into()),
             What::Sound(id) => Some(id.into()),
+            What::Image(id) => Some(id.into()),
             What::Wallpaper | What::Watermark | What::Music => None,
         }
     }
@@ -45,6 +47,8 @@ fn named(doc: &EditDocument) -> Vec<Missing> {
         doc.audio.pieces.iter().any(|p| p.media == media)
     });
     let sounds = sounds.map(|f| (What::Sound(f.id), f.path.clone()));
+    let images = doc.images.iter();
+    let images = images.map(|i| (What::Image(i.id), i.path.clone()));
     let wallpaper = match &doc.style.background {
         BackgroundStyle::Wallpaper { path } => Some((What::Wallpaper, path.clone())),
         _ => None,
@@ -55,6 +59,7 @@ fn named(doc: &EditDocument) -> Vec<Missing> {
     let music = music.map(|m| (What::Music, m.path.clone()));
     sources
         .chain(sounds)
+        .chain(images)
         .chain(wallpaper)
         .chain(watermark)
         .chain(music)
@@ -134,13 +139,17 @@ impl Sources {
         let another = vec![Fix::ChooseAnother, Fix::Remove];
         let (fixes, misfit) = match first.what {
             What::Source(_) => (vec![Fix::FindFile], self.misfit.clone()),
-            What::Sound(_) => (vec![Fix::FindFile, Fix::Remove], self.misfit.clone()),
+            What::Sound(_) | What::Image(_) => {
+                (vec![Fix::FindFile, Fix::Remove], self.misfit.clone())
+            }
             What::Wallpaper => (another, refused(Choice::Wallpaper)),
             What::Watermark => (another, refused(Choice::Watermark)),
             What::Music => (vec![Fix::Remove], None),
         };
+        // Two images can show the same file.
+        let files: HashSet<&PathBuf> = self.missing.iter().map(|m| &m.path).collect();
         Some(Bar {
-            message: words::missing(first, self.missing.len() - 1),
+            message: words::missing(first, files.len() - 1),
             misfit,
             fixes,
             is_busy: self.is_relinking,
@@ -154,7 +163,7 @@ impl Sources {
         let wanted = match lost {
             Lost::Source(_) => Wanted::LostVideo,
             Lost::Sound(_) => Wanted::LostSound,
-            Lost::Image(_) => return,
+            Lost::Image(_) => Wanted::LostImage,
         };
         let choosing = (self.chooser)(wanted, cx);
         cx.spawn(async move |this, cx| {
@@ -205,7 +214,7 @@ impl Sources {
         let wanted = match self.missing.first().map(|m| m.what) {
             Some(What::Wallpaper) => Choice::Wallpaper,
             Some(What::Watermark) => Choice::Watermark,
-            Some(What::Source(_) | What::Sound(_) | What::Music) | None => return,
+            Some(What::Source(_) | What::Sound(_) | What::Image(_) | What::Music) | None => return,
         };
         self.inspector.update(cx, |i, cx| i.choose(wanted, cx));
     }
@@ -220,6 +229,10 @@ impl Sources {
                 .update(cx, |inspector, cx| inspector.remove_watermark(cx)),
             Some(What::Sound(id)) => {
                 self.timeline.update(cx, |t, cx| t.remove_file(id, cx));
+            }
+            Some(What::Image(id)) => {
+                self.timeline
+                    .update(cx, |t, cx| t.remove_image_file(id, cx));
             }
             Some(What::Music) => self
                 .inspector

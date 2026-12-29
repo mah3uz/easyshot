@@ -1,4 +1,5 @@
 pub mod clips;
+pub mod images;
 pub mod sounds;
 pub mod zooms;
 
@@ -20,16 +21,18 @@ use std::ops::Range;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PieceKind {
     Clips,
+    Images,
     Zooms,
     Sounds,
 }
 
 impl PieceKind {
-    pub const ALL: [PieceKind; 3] = [Self::Clips, Self::Zooms, Self::Sounds];
+    pub const ALL: [PieceKind; 4] = [Self::Clips, Self::Images, Self::Zooms, Self::Sounds];
 
     pub fn of(item: Item) -> Option<PieceKind> {
         match item {
             Item::Clip(_) => Some(Self::Clips),
+            Item::Image(_) => Some(Self::Images),
             Item::Zoom(_) => Some(Self::Zooms),
             Item::TiedSound(..) | Item::FreeSound(_) => Some(Self::Sounds),
             _ => None,
@@ -38,6 +41,7 @@ impl PieceKind {
 
     pub fn of_row(row: &Row) -> PieceKind {
         match row.kind {
+            rows::Kind::Images(_) => Self::Images,
             rows::Kind::Zooms => Self::Zooms,
             rows::Kind::Clips => Self::Clips,
             rows::Kind::Sound(_) | rows::Kind::More(..) | rows::Kind::Files(_) => Self::Sounds,
@@ -47,6 +51,7 @@ impl PieceKind {
     pub fn parts(self) -> &'static dyn Parts {
         match self {
             Self::Clips => &clips::Clips,
+            Self::Images => &images::Images,
             Self::Zooms => &zooms::Zooms,
             Self::Sounds => &sounds::Sounds,
         }
@@ -95,13 +100,22 @@ pub trait Parts {
         true
     }
 
-    fn split(&self, timeline: &mut Timeline, _: Item, frame: i64, cx: &mut Context<Timeline>) {
+    fn split(&self, timeline: &mut Timeline, _: &[Item], frame: i64, cx: &mut Context<Timeline>) {
         timeline.split(frame, cx);
+    }
+
+    fn can_be_replaced(&self) -> bool {
+        false
     }
 
     /// Whether the playhead goes to a piece that is chosen or dropped.
     fn brings_the_playhead(&self) -> bool {
         false
+    }
+
+    fn best_seen(&self, timeline: &Timeline, (item, place): At) -> Option<i64> {
+        let piece = timeline.piece(item)?;
+        piece.places.get(place).map(|place| place.start)
     }
 
     /// `None` when it cannot be moved now.

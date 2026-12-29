@@ -158,7 +158,7 @@ impl Lanes {
     }
 
     pub fn open_again(&mut self, files: &HashSet<Lost>, cx: &mut Context<Self>) {
-        let ending = self.media.forget(&self.document, files);
+        let ending = self.media.forget(&self.document, files, cx);
         cx.background_spawn(async move { drop(ending) }).detach();
         self.media.open(&self.document.clone(), cx);
     }

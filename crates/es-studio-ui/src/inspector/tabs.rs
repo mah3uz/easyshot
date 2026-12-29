@@ -1,6 +1,7 @@
 use super::Inspector;
 use crate::keys::CHOICE;
 use crate::strings::fl;
+use crate::timeline::kinds::PieceKind;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::icons::IconName;
 use es_ui::tokens::{Tokens, Typeset};
@@ -19,15 +20,17 @@ pub enum Tab {
     Zoom,
     Audio,
     Clip,
+    Image,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [
+    pub const ALL: [Tab; 6] = [
         Tab::Background,
         Tab::Cursor,
         Tab::Zoom,
         Tab::Audio,
         Tab::Clip,
+        Tab::Image,
     ];
 
     pub(super) fn label(self) -> String {
@@ -37,6 +40,7 @@ impl Tab {
             Tab::Zoom => fl!("studio-tab-zoom"),
             Tab::Audio => fl!("studio-tab-audio"),
             Tab::Clip => fl!("studio-tab-clip"),
+            Tab::Image => fl!("studio-tab-image"),
         }
     }
 
@@ -47,6 +51,15 @@ impl Tab {
             Tab::Zoom => IconName::ZoomIn,
             Tab::Audio => IconName::AudioLines,
             Tab::Clip => IconName::Film,
+            Tab::Image => IconName::Images,
+        }
+    }
+
+    pub(super) fn is_for(self) -> Option<PieceKind> {
+        match self {
+            Tab::Clip => Some(PieceKind::Clips),
+            Tab::Image => Some(PieceKind::Images),
+            Tab::Background | Tab::Cursor | Tab::Zoom | Tab::Audio => None,
         }
     }
 }
@@ -57,14 +70,19 @@ impl Inspector {
     }
 
     pub fn tabs_shown(&self, cx: &App) -> Vec<Tab> {
-        let has_clip = !self.selected_clips(cx).is_empty();
         let tabs = Tab::ALL.into_iter();
-        tabs.filter(|tab| *tab != Tab::Clip || has_clip).collect()
+        tabs.filter(|tab| self.is_there(*tab, cx)).collect()
+    }
+
+    pub(super) fn is_there(&self, tab: Tab, cx: &App) -> bool {
+        let mut selection = self.session.read(cx).selection().iter();
+        let kind = tab.is_for();
+        kind.is_none() || selection.any(|item| PieceKind::of(*item) == kind)
     }
 
     pub fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
         if self.tab != tab {
-            if tab == Tab::Clip {
+            if tab.is_for().is_some() && self.tab.is_for().is_none() {
                 self.tab_before = self.tab;
             }
             self.tab = tab;
@@ -91,7 +109,7 @@ impl Inspector {
                 .items_center()
                 .justify_center()
                 .gap(px(3.))
-                .px(px(5.))
+                .px(px(4.))
                 .py(px(5.))
                 .rounded(t.metrics.button_radius)
                 .border(t.metrics.focus_ring)

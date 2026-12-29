@@ -1,7 +1,7 @@
-use super::Timeline;
 use super::kinds::{At, PieceKind, Pointer};
 use super::points::Flag;
 use super::rows::RULER;
+use super::{Incoming, Timeline};
 use crate::Item;
 use crate::keys::{Command, Run};
 use crate::strings::fl;
@@ -114,13 +114,20 @@ impl Timeline {
             MenuEntry::new(words)
                 .icon(IconName::Scissors)
                 .disabled(!can_edit)
-                .on_click(cx.listener(move |t, _, _, cx| kind.parts().split(t, item, frame, cx)))
+                .on_click(cx.listener(move |t, _, _, cx| kind.parts().split(t, &[item], frame, cx)))
         });
-        let duplicate = (self.selected(kind, cx).len() == 1).then(|| {
+        let is_alone = self.selected(kind, cx).len() == 1;
+        let duplicate = is_alone.then(|| {
             MenuEntry::new(fl!("studio-menu-duplicate"))
                 .icon(IconName::Copy)
                 .disabled(!can_edit || parts.copy(self, (item, place), cx).is_none())
                 .on_click(cx.listener(move |t, _, _, cx| t.duplicate((item, place), cx)))
+        });
+        let replace = (is_alone && parts.can_be_replaced()).then(|| {
+            MenuEntry::new(fl!("studio-menu-replace"))
+                .icon(IconName::RefreshCw)
+                .disabled(self.why_no_more.is_some())
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Incoming::Replacement(item))))
         });
         let remove = MenuEntry::removing(self.delete_label(cx))
             .key(Run(Command::DeleteClips))
@@ -130,6 +137,7 @@ impl Timeline {
             go: Some(go),
             split,
             duplicate,
+            replace,
             settings: Some(self.settings_row(kind, None, cx)),
             remove: Some(remove),
             ..parts.choices(self, asked, cx)

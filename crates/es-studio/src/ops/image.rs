@@ -3,7 +3,7 @@ use super::piece::{
     Piece, cut_of, fit_fades, halves, move_to, put, reach, set_fades, tell_place, trimmed,
 };
 use super::wire::{As, Given, Ref, Secs, Wire};
-use crate::frame_plan::frame_ratio;
+use crate::frame_plan::{frame_ratio, image_frames};
 use es_model::studio::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -239,10 +239,13 @@ impl ImageDuplicate {
 impl ImageOrder {
     pub(super) fn run(&self, edit: &mut Edit) -> Result<()> {
         let index = edit.find::<ImagePiece>("id", &self.id)?;
+        let fps = edit.doc.fps;
         let images = &mut edit.doc.images;
         let image = images[index].clone();
+        let seen = image_frames(fps, &image);
         let is_seen_with = |other: &ImagePiece| {
-            other.at < image.at + image.length && image.at < other.at + other.length
+            let other = image_frames(fps, other);
+            other.start < seen.end && seen.start < other.end
         };
         let to = match self.to {
             Order::Forward => {

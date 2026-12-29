@@ -76,7 +76,7 @@ fn music_on_the_timeline() {
             let timeline = this.timeline().clone();
             timeline.update(cx, |t, cx| t.open_add_menu(window, cx));
         });
-        for _ in 0..3 {
+        for _ in 0..4 {
             studio.key("down");
         }
         take(&mut studio, &format!("1-add-menu-{name}"));

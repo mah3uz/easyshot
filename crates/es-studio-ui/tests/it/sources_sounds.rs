@@ -82,9 +82,7 @@ fn several_sounds_come_in_at_the_playhead_one_after_the_other_as_one_step() {
         let timeline = this.timeline().clone();
         timeline.update(cx, |t, cx| t.open_add_menu(window, cx));
     });
-    for key in ["down", "down", "enter"] {
-        studio.key(key);
-    }
+    studio.pick("Sound…");
     studio.until_added();
     let added = shown(&mut studio)[1..].to_vec();
     assert_eq!(added[0], (false, 30..60));

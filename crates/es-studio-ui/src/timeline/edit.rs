@@ -113,11 +113,12 @@ impl Timeline {
 
     pub(crate) fn split_here(&mut self, cx: &mut Context<Self>) {
         let frame = self.playback.read(cx).frame();
-        let sounds = self.selected_sounds(cx);
-        if sounds.is_empty() || !self.selected_clips(cx).is_empty() {
-            self.split(frame, cx);
-        } else {
-            self.split_sounds(&sounds, frame, cx);
+        let mut apart = [PieceKind::Images, PieceKind::Sounds].map(|k| (k, self.selected(k, cx)));
+        if !self.selected_clips(cx).is_empty() || apart.iter().all(|(_, items)| items.is_empty()) {
+            return self.split(frame, cx);
+        }
+        for (kind, items) in apart.iter_mut().filter(|(_, items)| !items.is_empty()) {
+            kind.parts().split(self, items, frame, cx);
         }
     }
 
@@ -162,7 +163,16 @@ impl Timeline {
         self.delete_pieces(label, &gone, cx);
     }
 
-    pub(super) fn delete_pieces(
+    pub(crate) fn delete_selected_of(&mut self, only: PieceKind, cx: &mut Context<Self>) {
+        let gone = PieceKind::ALL.map(|kind| match kind == only {
+            true => self.selected(kind, cx),
+            false => Vec::new(),
+        });
+        let label = only.parts().removal_label(gone[only as usize].len());
+        self.delete_pieces(label, &gone, cx);
+    }
+
+    fn delete_pieces(
         &mut self,
         label: String,
         gone: &[Vec<Item>; PieceKind::ALL.len()],

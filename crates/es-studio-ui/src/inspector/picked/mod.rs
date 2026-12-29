@@ -1,4 +1,5 @@
 mod clip;
+mod image;
 mod sound;
 mod zoom;
 
@@ -8,7 +9,7 @@ use super::{Inspector, Knob, Tab, What, follow};
 use crate::strings::fl;
 use crate::timeline::kinds::sounds::freed;
 use crate::timeline::kinds::{PieceKind, clips};
-use crate::timeline::{Seen, SettingsWanted, Sound};
+use crate::timeline::{Incoming, Seen, SettingsWanted, Sound};
 use crate::{Changes, Item};
 use es_model::studio::{ClipId, Ducking, EditDocument, SoundTrack, Speed, ZoomCue};
 use es_studio::ops::Op;
@@ -16,11 +17,13 @@ use es_ui::components::{ButtonKind, EditorButton, InspectorSlider, Tip, ValueFor
 use es_ui::icons::IconName;
 use es_ui::tokens::Tokens;
 use gpui::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Styled,
-    Subscription, Window, div, px,
+    AnyElement, Context, Entity, EventEmitter, InteractiveElement, IntoElement, ParentElement,
+    Styled, Subscription, Window, div, px,
 };
 use std::ops::RangeInclusive;
 use std::path::Path;
+
+impl EventEmitter<Incoming> for Inspector {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PickedKnob {
@@ -105,13 +108,14 @@ fn times(speed: Speed) -> f64 {
 }
 
 fn tab_of(item: Item) -> Option<Tab> {
-    let kind = PieceKind::of(item).filter(|kind| *kind != PieceKind::Clips);
-    kind.map(tab_with)
+    let tab = PieceKind::of(item).map(tab_with);
+    tab.filter(|tab| tab.is_for().is_none())
 }
 
 fn tab_with(kind: PieceKind) -> Tab {
     match kind {
         PieceKind::Clips => Tab::Clip,
+        PieceKind::Images => Tab::Image,
         PieceKind::Zooms => Tab::Zoom,
         PieceKind::Sounds => Tab::Audio,
     }
@@ -128,6 +132,11 @@ fn header(words: String, file: Option<(String, &Path)>, t: &Tokens) -> AnyElemen
         .child(title(words, t))
         .children(file)
         .into_any_element()
+}
+
+fn named(path: &Path) -> (String, &Path) {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    (name.into_owned(), path)
 }
 
 fn mute_name(muted: usize, all: usize) -> String {
@@ -153,6 +162,7 @@ pub(super) struct Picked {
     sounds: Vec<Sound>,
     before: Vec<Sound>,
     clips: Vec<ClipId>,
+    images: Vec<Item>,
     seen: Option<Seen>,
     sliders: [Entity<InspectorSlider>; PickedKnob::ALL.len()],
     _subscriptions: Vec<Subscription>,
@@ -180,6 +190,7 @@ impl Picked {
             sounds: Vec::new(),
             before: Vec::new(),
             clips: Vec::new(),
+            images: Vec::new(),
             seen: None,
             sliders,
             _subscriptions: subscriptions,
@@ -243,10 +254,11 @@ impl Inspector {
     }
 
     pub(crate) fn show_settings(&mut self, wanted: &SettingsWanted, cx: &mut Context<Self>) {
-        let has_clip = !self.selected_clips(cx).is_empty();
-        let tab = match tab_with(wanted.kind) {
-            Tab::Clip if !has_clip => Tab::Background,
-            tab => tab,
+        let tab = tab_with(wanted.kind);
+        let tab = if self.is_there(tab, cx) {
+            tab
+        } else {
+            Tab::Background
         };
         self.show(tab, cx);
         self.scroll_to_top();
@@ -289,16 +301,17 @@ impl Inspector {
 
     pub(super) fn selection_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (items, clips) = (self.selected_items(cx), self.selected_clips(cx));
+        let images = self.timeline.read(cx).selected_images(cx);
         let has_same_items = items == self.picked.items;
-        if has_same_items && clips == self.picked.clips {
+        if has_same_items && (&clips, &images) == (&self.picked.clips, &self.picked.images) {
             return;
         }
         // Another piece's change would otherwise take the place of this one's.
         self.end_run(cx);
-        if self.tab == Tab::Clip && clips.is_empty() {
+        if !self.is_there(self.tab, cx) {
             self.show(self.tab_before, cx);
         }
-        self.picked.clips = clips;
+        (self.picked.clips, self.picked.images) = (clips, images);
         if !has_same_items {
             self.picked.items = items;
             self.show_picked(cx);
@@ -330,6 +343,15 @@ impl Inspector {
     ) {
         let ops: Vec<Op> = self.picked.items.iter().copied().filter_map(op).collect();
         self.change_all(step, ops, cx);
+    }
+
+    fn replace_button(&self, item: Item, cx: &Context<Self>) -> EditorButton {
+        EditorButton::new("picked-replace")
+            .kind(ButtonKind::Bordered)
+            .icon(IconName::RefreshCw)
+            .label(fl!("studio-menu-replace"))
+            .disabled(!self.can_edit(cx))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(Incoming::Replacement(item))))
     }
 
     fn remove_button(&self, name: String, cx: &Context<Self>) -> EditorButton {

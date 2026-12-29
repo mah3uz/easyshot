@@ -1,8 +1,6 @@
-use super::Clips;
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use crate::timeline::kinds::sounds::{mute_label, mute_ops, own_track};
-use crate::timeline::kinds::{Parts, PieceKind};
 use crate::{EditError, Item};
 use es_model::studio::{Clip, ClipId, ClipTrack, EditDocument, MIN_CLIP, SpedAudio, Speed};
 use es_studio::ClipEditError;
@@ -170,16 +168,6 @@ impl Timeline {
             })
         };
         self.set_clips(label, set, cx);
-    }
-
-    pub(crate) fn delete_clips(&mut self, cx: &mut Context<Self>) {
-        let clips = self.selected(PieceKind::Clips, cx);
-        let label = Clips.removal_label(clips.len());
-        let gone = PieceKind::ALL.map(|kind| match kind {
-            PieceKind::Clips => clips.clone(),
-            _ => Vec::new(),
-        });
-        self.delete_pieces(label, &gone, cx);
     }
 
     pub(crate) fn set_cursor_hidden(&mut self, is_hidden: bool, cx: &mut Context<Self>) {

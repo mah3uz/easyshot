@@ -1,6 +1,6 @@
 use es_model::studio::{
-    AnnotationId, ClipId, ClipTrack, EditDocument, MarkerId, MaskId, SceneId, SoundId, TitleId,
-    ZoomId,
+    AnnotationId, ClipId, ClipTrack, EditDocument, ImageId, MarkerId, MaskId, SceneId, SoundId,
+    TitleId, ZoomId,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -8,6 +8,7 @@ pub enum Item {
     Clip(ClipId),
     TiedSound(ClipId, u32),
     FreeSound(SoundId),
+    Image(ImageId),
     Zoom(ZoomId),
     Mask(MaskId),
     Annotation(AnnotationId),
@@ -26,6 +27,7 @@ impl Item {
                 x.id == id && has_track && !x.sounds.iter().any(gone)
             }),
             Item::FreeSound(id) => doc.audio.pieces.iter().any(|x| x.id == id),
+            Item::Image(id) => doc.images.iter().any(|x| x.id == id),
             Item::Zoom(id) => doc.zoom.cues.iter().any(|x| x.id == id),
             Item::Mask(id) => doc.masks.iter().any(|x| x.id == id),
             Item::Annotation(id) => doc.annotations.iter().any(|x| x.id == id),

@@ -9,11 +9,12 @@ use crate::strings::fl;
 use crate::{EditError, Item};
 use es_engine::player::Seek;
 use es_model::studio::{
-    ClipId, EditDocument, IdCounter, Music, SoundId, Source, SourceId, SourceTime, Ticks,
+    ClipId, EditDocument, IdCounter, ImagePiece, Music, SoundId, Source, SourceId, SourceTime,
+    Ticks,
 };
-use es_project::{Lost, SoundFound};
+use es_project::{ImageFound, Lost, SoundFound};
 use es_studio::ops::{
-    Batch, ClipAdd, DuckingChange, Op, Ref, SoundAdd, SoundSet, SourceAdd, Span, Split,
+    Batch, ClipAdd, DuckingChange, ImageAdd, Op, Ref, SoundAdd, SoundSet, SourceAdd, Span, Split,
 };
 use es_studio::{TimeMap, music_as_piece};
 use es_ui::components::{EditorButton, Menu, MenuEntry};
@@ -39,6 +40,7 @@ pub enum Spot {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
     Videos(Spot),
+    Images(Option<i64>),
     Sounds(Option<i64>),
     Music,
     Dropped(Vec<PathBuf>, Spot, i64),
@@ -47,6 +49,7 @@ pub enum Incoming {
 
 pub enum Found {
     Video { source: Source, sound_tracks: usize },
+    Image(ImageFound),
     Sound(SoundFound),
 }
 
@@ -54,20 +57,23 @@ pub enum Found {
 pub(super) struct Arriving {
     gap: usize,
     frame: i64,
-    are_sounds: bool,
+    are_free: bool,
 }
 
 const SOUND_FILES: [&str; 11] = [
     "aac", "aif", "aiff", "flac", "m4a", "mp3", "oga", "ogg", "opus", "wav", "wma",
 ];
 
+const IMAGE_FILES: [&str; 4] = ["jpeg", "jpg", "png", "webp"];
+
 /// By their names only: what they are is known once they are read.
-pub(crate) fn look_like_sounds(files: &[PathBuf]) -> bool {
-    let is_sound = |file: &PathBuf| {
+pub(crate) fn look_free(files: &[PathBuf]) -> bool {
+    let is_free = |file: &PathBuf| {
         let ending = file.extension().map(|e| e.to_ascii_lowercase());
-        ending.is_some_and(|e| SOUND_FILES.iter().any(|known| e == *known))
+        let mut known = SOUND_FILES.iter().chain(&IMAGE_FILES);
+        ending.is_some_and(|e| known.any(|known| e == *known))
     };
-    !files.is_empty() && files.iter().all(is_sound)
+    !files.is_empty() && files.iter().all(is_free)
 }
 
 impl EventEmitter<Incoming> for Timeline {}
@@ -166,6 +172,21 @@ fn sound_ops(sounds: &[&SoundFound], first: Ticks) -> impl Iterator<Item = Op> {
     })
 }
 
+fn image_ops(images: &[&ImageFound], first: Ticks) -> impl Iterator<Item = Op> {
+    (0..).zip(images).map(move |(i, image)| {
+        let add = ImageAdd {
+            path: image.path.clone(),
+            at: first + Ticks(ImagePiece::LENGTH.0 * i),
+            width: Some(image.width),
+            height: Some(image.height),
+            length: None,
+            place: None,
+            r#as: None,
+        };
+        add.into()
+    })
+}
+
 fn music_ops(found: &SoundFound) -> Option<Vec<Op>> {
     let music = Music::new(found.path.clone());
     let (file, piece) = music_as_piece(&music, found.duration, &mut IdCounter::default())?;
@@ -193,12 +214,13 @@ fn music_ops(found: &SoundFound) -> Option<Vec<Op>> {
     Some(vec![add.into(), set.into()])
 }
 
-fn step_name(videos: usize, sounds: usize) -> String {
-    match (videos, sounds) {
-        (videos, 0) => fl!("studio-step-add", videos = videos),
-        (0, sounds) => fl!("studio-step-add-sounds", sounds = sounds),
+fn step_name(videos: usize, images: usize, sounds: usize) -> String {
+    match (videos, images, sounds) {
+        (videos, 0, 0) => fl!("studio-step-add", videos = videos),
+        (0, images, 0) => fl!("studio-step-add-images", images = images),
+        (0, 0, sounds) => fl!("studio-step-add-sounds", sounds = sounds),
         _ => {
-            let files: usize = videos + sounds;
+            let files: usize = videos + images + sounds;
             fl!("studio-step-add-files", files = files)
         }
     }
@@ -256,13 +278,14 @@ impl Timeline {
         let Some(document) = self.session.read(cx).document().cloned() else {
             return Err(EditError::NotEditable);
         };
-        let (mut videos, mut sounds) = (Vec::new(), Vec::new());
+        let (mut videos, mut images, mut sounds) = (Vec::new(), Vec::new(), Vec::new());
         for found in found {
             match found {
                 Found::Video {
                     source,
                     sound_tracks,
                 } => videos.push((source, *sound_tracks)),
+                Found::Image(image) => images.push(image),
                 Found::Sound(sound) => sounds.push(sound),
             }
         }
@@ -275,8 +298,12 @@ impl Timeline {
             },
         };
         let batch = Batch {
-            label: Some(step_name(videos.len(), sounds.len())),
-            ..Batch::new(placed.ops.into_iter().chain(sound_ops(&sounds, placed.at)))
+            label: Some(step_name(videos.len(), images.len(), sounds.len())),
+            ..Batch::new(
+                (placed.ops.into_iter())
+                    .chain(image_ops(&images, placed.at))
+                    .chain(sound_ops(&sounds, placed.at)),
+            )
         };
         let before = TimeMap::new(&document);
         let playhead = self.playback.read(cx).frame();
@@ -288,7 +315,12 @@ impl Timeline {
         let document = self.session.read(cx).document();
         let pieces = document.map_or(&[][..], |doc| &doc.audio.pieces);
         let pieces = pieces.iter().skip(pieces.len() - sounds.len());
-        let added: Vec<Item> = clips.chain(pieces.map(|p| Item::FreeSound(p.id))).collect();
+        let pieces = pieces.map(|p| Item::FreeSound(p.id));
+        let all = document.map_or(&[][..], |doc| &doc.images);
+        let seen = all.iter().skip(all.len() - images.len());
+        let seen: Vec<Item> = seen.map(|i| Item::Image(i.id)).collect();
+        let first_seen = seen.first().copied().filter(|_| videos.is_empty());
+        let added: Vec<Item> = clips.chain(seen).chain(pieces).collect();
         for item in added.iter().rev() {
             self.set_current(*item);
         }
@@ -307,6 +339,9 @@ impl Timeline {
                 playback.update(cx, |p, cx| p.seek(to, Seek::Exact, cx));
             }
             let _ = this.update(cx, |this, cx| {
+                if let Some(to) = first_seen.and_then(|image| this.best_seen((image, 0))) {
+                    this.seek(to, cx);
+                }
                 this.scale.bring(first);
                 if let Some(item) = shown {
                     this.bring_row_of(item, cx);
@@ -334,7 +369,7 @@ impl Timeline {
 
     pub fn arriving(&self, cx: &gpui::App) -> Option<i64> {
         let arriving = self.arriving.filter(|_| cx.has_active_drag())?;
-        if arriving.are_sounds {
+        if arriving.are_free {
             return Some(arriving.frame);
         }
         let clip = self.map.clips().get(arriving.gap);
@@ -348,11 +383,11 @@ impl Timeline {
     ) {
         let (at, keys) = (event.event.position, event.event.modifiers);
         let is_over = event.bounds.contains(&at) && self.why_no_more.is_none();
-        let are_sounds = look_like_sounds(event.drag(cx).paths());
+        let are_free = look_free(event.drag(cx).paths());
         let arriving = is_over.then(|| Arriving {
             gap: self.nearest_join(self.scale.frame(self.across(at.x))),
             frame: self.split_place(at.x, keys),
-            are_sounds,
+            are_free,
         });
         if arriving != self.arriving {
             self.arriving = arriving;
@@ -386,6 +421,8 @@ impl Timeline {
         let below = self.room.origin + point(px(8.) - NAMES, px(RULER as f32 - 4.));
         let videos = self.videos_menu(cx);
         let video = MenuEntry::submenu(fl!("studio-add-video"), videos).icon(IconName::Film);
+        let image = Incoming::Images(None);
+        let image = self.files_row(fl!("studio-add-image"), IconName::Images, image, cx);
         let sound = Incoming::Sounds(None);
         let sound = self.files_row(fl!("studio-add-sound"), IconName::AudioLines, sound, cx);
         let music = self.files_row(
@@ -399,7 +436,7 @@ impl Timeline {
             .disabled(!self.has_clips())
             .on_click(cx.listener(|this, _, window, cx| this.add_zoom_here(window, cx)));
         let choices = Choices {
-            own: vec![vec![video, sound, music, zoom]],
+            own: vec![vec![video, image, sound, music, zoom]],
             ..Choices::default()
         };
         let back = self.focus_of(PieceKind::Clips).clone();
@@ -443,6 +480,15 @@ impl Timeline {
         MenuEntry::submenu(fl!("studio-menu-add-video"), self.videos_menu(cx))
             .icon(IconName::Film)
             .disabled(self.why_no_more.is_some())
+    }
+
+    pub(super) fn add_images_row(&self, here: Option<i64>, cx: &mut Context<Self>) -> MenuEntry {
+        let words = if here.is_some() {
+            fl!("studio-menu-add-image-here")
+        } else {
+            fl!("studio-menu-add-image")
+        };
+        self.files_row(words, IconName::Images, Incoming::Images(here), cx)
     }
 
     pub(super) fn add_sounds_rows(

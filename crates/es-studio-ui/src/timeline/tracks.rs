@@ -46,14 +46,10 @@ impl Timeline {
     }
 
     pub(crate) fn on_track(&self, track: Kind) -> Vec<Item> {
-        let is_on_it = |row: Kind| match track.track() {
-            Some(index) => row.track() == Some(index),
-            None => row == track,
-        };
         let pieces = PieceKind::ALL.into_iter();
         let items = pieces.flat_map(|kind| self.pieces(kind)).map(|p| p.item);
         items
-            .filter(|item| self.row_of(*item).is_some_and(is_on_it))
+            .filter(|item| self.row_of(*item).is_some_and(|row| row.is_on_track(track)))
             .collect()
     }
 
@@ -103,7 +99,7 @@ impl Timeline {
             .icon(IconName::Settings)
             .on_click(cx.listener(move |t, _, _, cx| {
                 match track {
-                    Some(track @ Kind::Files(_)) => t.select_track(track, cx),
+                    Some(track @ (Kind::Files(_) | Kind::Images(_))) => t.select_track(track, cx),
                     Some(_) => t.click_nothing(cx),
                     None => {}
                 }
@@ -159,7 +155,7 @@ impl Timeline {
         let names = rows.iter().enumerate().map(|(i, row)| {
             let kind = row.kind;
             let is_stop = Some(kind) == stop;
-            let is_more = matches!(kind, Kind::More(..));
+            let is_more = row.is_more;
             let colour = if row.is_off || is_more {
                 t.text_tertiary
             } else {

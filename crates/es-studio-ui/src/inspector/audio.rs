@@ -85,7 +85,7 @@ fn sounds(doc: &EditDocument) -> impl Iterator<Item = (String, &SoundTrack)> {
     let lanes = rows(doc).into_iter();
     lanes.filter_map(|lane| match lane.kind {
         Kind::Sound(index) => Some((lane.name, &doc.audio.tracks[index])),
-        Kind::Clips | Kind::Zooms | Kind::More(..) | Kind::Files(_) => None,
+        Kind::Images(_) | Kind::Clips | Kind::Zooms | Kind::More(..) | Kind::Files(_) => None,
     })
 }
 

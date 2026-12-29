@@ -29,6 +29,8 @@ mod sources_sounds;
 mod studio;
 mod timeline;
 mod timeline_edits;
+mod timeline_images;
+mod timeline_images_looks;
 mod timeline_looks;
 mod timeline_marks;
 mod timeline_menus;

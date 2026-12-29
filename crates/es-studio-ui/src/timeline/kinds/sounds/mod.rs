@@ -63,7 +63,7 @@ fn in_video(media: Ticks, speed: Speed) -> Ticks {
     Ticks(media.0 * 100 / i64::from(speed.percent()))
 }
 
-fn whole_frames(length: Ticks, a_frame: f64) -> i64 {
+pub fn whole_frames(length: Ticks, a_frame: f64) -> i64 {
     // A length of whole frames can come out a hair longer.
     (length.0 as f64 / a_frame - 1e-6).ceil() as i64
 }
@@ -422,8 +422,8 @@ impl Parts for Sounds {
         lane::lane(lanes, view, row, cx)
     }
 
-    fn choices(&self, timeline: &Timeline, asked: &Asked, cx: &mut Context<Timeline>) -> Choices {
-        menu::choices(timeline, asked, cx)
+    fn choices(&self, timeline: &Timeline, _: &Asked, cx: &mut Context<Timeline>) -> Choices {
+        menu::choices(timeline, cx)
     }
 
     fn adds(
@@ -473,8 +473,18 @@ impl Parts for Sounds {
         is_with_its_clip(item, |clip| selection.contains(&Item::Clip(clip)))
     }
 
-    fn split(&self, timeline: &mut Timeline, item: Item, frame: i64, cx: &mut Context<Timeline>) {
-        timeline.split_sounds(&[item], frame, cx);
+    fn split(
+        &self,
+        timeline: &mut Timeline,
+        items: &[Item],
+        frame: i64,
+        cx: &mut Context<Timeline>,
+    ) {
+        timeline.split_sounds(items, frame, cx);
+    }
+
+    fn can_be_replaced(&self) -> bool {
+        true
     }
 
     fn hold(

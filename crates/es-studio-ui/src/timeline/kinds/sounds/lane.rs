@@ -5,8 +5,9 @@ use crate::timeline::lanes::{Lanes, View};
 use crate::timeline::layout::{self, Bar, Part};
 use crate::timeline::media::later;
 use crate::timeline::piece::bar::Grip;
+use crate::timeline::piece::fades::{self, Fades};
 use crate::timeline::piece::look::{
-    self, BADGE, Lane, Look, ROOM_FOR_MISSING, drawn, gone, missing_badge,
+    self, BESIDE_A_HANDLE, Lane, Look, drawn, gone, missing, past_the_end,
 };
 use crate::timeline::rows::Row;
 use crate::timeline::scale::Scale;
@@ -18,14 +19,13 @@ use es_studio::TimeMap;
 use es_ui::icons::IconName;
 use es_ui::tokens::Tokens;
 use gpui::{
-    AnyElement, App, Bounds, Hsla, IntoElement, ParentElement, PathBuilder, Styled, canvas, div,
-    fill, point, px, size,
+    App, Bounds, Hsla, IntoElement, ParentElement, PathBuilder, Styled, canvas, div, fill, point,
+    px, size,
 };
 use gpui_component::Icon;
 use std::ops::Range;
 
 const NARROWEST: f64 = 2.;
-const BESIDE_A_HANDLE: f32 = 11.;
 const ROOM_FOR_MUTED: f64 = 34.;
 const QUIETEST: f64 = 2.;
 const NARROWEST_ROUND: f64 = 16.;
@@ -71,12 +71,17 @@ fn bars(lanes: &Lanes, sound: &Sound, scale: &Scale) -> Vec<Bar> {
         let same = |_, range: Range<usize>| vec![whole; range.len()];
         layout::bars(scale, fps, &all, Ticks::ZERO, same)
     };
-    let fades = Fades::of(sound, scale, fps);
+    let fades = fades_of(sound, scale, fps);
     for bar in &mut bars {
         let level = sound.volume * fades.level(bar.x);
         bar.loudness = (bar.loudness * level).min(1.);
     }
     bars
+}
+
+fn fades_of(sound: &Sound, scale: &Scale, fps: FrameRate) -> Fades {
+    let fades = (sound.fade_in, sound.fade_out);
+    Fades::new(&sound.frames, fades, sound.length, scale, fps)
 }
 
 fn has_room_for_rounds(sound: &Sound, scale: &Scale, fps: FrameRate) -> bool {
@@ -119,74 +124,6 @@ fn marks(begins: Vec<f64>, left: f64, t: &Tokens) -> impl IntoElement + use<> {
     .size_full()
 }
 
-#[derive(Clone, Copy)]
-struct Fades {
-    edges: (f64, f64),
-    full: (f64, f64),
-}
-
-impl Fades {
-    fn of(sound: &Sound, scale: &Scale, fps: FrameRate) -> Fades {
-        let edges = (
-            scale.x(sound.frames.start as f64),
-            scale.x(sound.frames.end as f64),
-        );
-        // While an edge is dragged the piece can be shorter than its fades.
-        let fade_in = sound.fade_in.min(sound.length);
-        let fade_out = sound.fade_out.min(sound.length - fade_in);
-        let wide = |time: Ticks| time.to_seconds() * fps.as_f64() * scale.per_frame();
-        Fades {
-            edges,
-            full: (edges.0 + wide(fade_in), edges.1 - wide(fade_out)),
-        }
-    }
-
-    fn level(&self, x: f64) -> f64 {
-        let ((left, right), (from, to)) = (self.edges, self.full);
-        let rising = if x < from {
-            (x - left) / (from - left)
-        } else {
-            1.
-        };
-        let falling = if x > to {
-            (right - x) / (right - to)
-        } else {
-            1.
-        };
-        rising.min(falling).clamp(0., 1.)
-    }
-
-    fn draw(self, left: f64, t: &Tokens) -> impl IntoElement + use<> {
-        let (shade, line) = (t.window.opacity(0.55), t.text_secondary);
-        let ((start, end), (from, to)) = (self.edges, self.full);
-        canvas(
-            |_, _, _| {},
-            move |room, (), window, _| {
-                let at = |x: f64, y: f32| room.origin + point(px((x - left) as f32), px(y));
-                let foot = f32::from(room.size.height);
-                for (edge, full) in [(start, from), (end, to)] {
-                    if (full - edge).abs() < 1. {
-                        continue;
-                    }
-                    let mut above = PathBuilder::fill();
-                    above.add_polygon(&[at(edge, 0.), at(full, 0.), at(edge, foot)], true);
-                    let mut ramp = PathBuilder::stroke(px(1.5));
-                    // Not into the corner, which is round.
-                    ramp.move_to(at(edge + (full - edge) * 0.1, foot * 0.9));
-                    ramp.line_to(at(full, 0.));
-                    for (path, colour) in [(above, shade), (ramp, line)] {
-                        if let Ok(path) = path.build() {
-                            window.paint_path(path, colour);
-                        }
-                    }
-                }
-            },
-        )
-        .absolute()
-        .size_full()
-    }
-}
-
 fn words(sound: &Sound, row: &Row, map: &TimeMap, is_missing: bool) -> String {
     let time = |frame| clock(map.fps().frame_start(frame));
     let name = sound.file.as_ref().unwrap_or(&row.name).clone();
@@ -196,7 +133,7 @@ fn words(sound: &Sound, row: &Row, map: &TimeMap, is_missing: bool) -> String {
         start = time(sound.frames.start),
         length = time(sound.frames.end - sound.frames.start)
     );
-    let fade = |time: Ticks| (time > Ticks::ZERO).then(|| format!("{:.1}", time.to_seconds()));
+    let [fade_in, fade_out] = fades::words(sound.fade_in, sound.fade_out);
     let words = if is_missing {
         fl!("studio-clip-missing-a11y", clip = words)
     } else {
@@ -205,8 +142,8 @@ fn words(sound: &Sound, row: &Row, map: &TimeMap, is_missing: bool) -> String {
     let notes = [
         (!sound.is_tied()).then(|| fl!("studio-sound-free-a11y")),
         (sound.is_muted || row.is_off).then(|| fl!("studio-sound-muted-a11y")),
-        fade(sound.fade_in).map(|seconds| fl!("studio-sound-fade-in-a11y", seconds = seconds)),
-        fade(sound.fade_out).map(|seconds| fl!("studio-sound-fade-out-a11y", seconds = seconds)),
+        fade_in,
+        fade_out,
         match sound.repeat {
             Repeat::No => None,
             Repeat::ToEnd => Some(fl!("studio-sound-to-end-a11y")),
@@ -229,32 +166,6 @@ fn muted(left: f64, t: &Tokens) -> impl IntoElement + use<> {
         .items_center()
         .text_color(t.text_tertiary)
         .child(Icon::new(IconName::VolumeOff).size(px(12.)))
-}
-
-fn missing((left, right): (f64, f64), t: &Tokens) -> Option<AnyElement> {
-    let room = right - left.max(0.) - 2. * f64::from(BESIDE_A_HANDLE);
-    (room >= BADGE).then(|| {
-        div()
-            .absolute()
-            .left(px((-left).max(0.) as f32 + BESIDE_A_HANDLE))
-            .top(px(5.))
-            .child(missing_badge(room >= BADGE + ROOM_FOR_MISSING, t))
-            .into_any_element()
-    })
-}
-
-/// Over what plays after the end of the video.
-fn not_heard(end: f64, (left, right): (f64, f64), t: &Tokens) -> Option<impl IntoElement + use<>> {
-    let end = end.max(left);
-    (end < right).then(|| {
-        div()
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .right_0()
-            .left(px((end - left) as f32))
-            .bg(t.window.opacity(0.65))
-    })
 }
 
 fn file_of(media: SoundMedia) -> Lost {
@@ -319,14 +230,14 @@ pub fn lane(lanes: &mut Lanes, view: &View, row: &Row, cx: &App) -> Lane {
         let under = [
             Some(wave(bars, drawn.0, colour(sound, view)).into_any_element()),
             Some(
-                Fades::of(sound, scale, lanes.map.fps())
+                fades_of(sound, scale, lanes.map.fps())
                     .draw(drawn.0, t)
                     .into_any_element(),
             ),
             (!begins.is_empty()).then(|| marks(begins, drawn.0, t).into_any_element()),
             is_missing.then(|| gone(width, t).into_any_element()),
             is_muted.then(|| muted(drawn.0, t).into_any_element()),
-            past.and_then(|end| not_heard(end, drawn, t))
+            past.and_then(|end| past_the_end(end, drawn, t))
                 .map(IntoElement::into_any_element),
         ];
         let look = Look {

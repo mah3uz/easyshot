@@ -1,3 +1,4 @@
+use super::images::{Image, images};
 use super::sounds::{Sound, sounds};
 use crate::strings::fl;
 use es_model::AudioTrack;
@@ -13,9 +14,12 @@ const CLIPS: f64 = 64.;
 const SOUND: f64 = 44.;
 const LEAST_SOUND: f64 = 28.;
 const ZOOMS: f64 = 26.;
+const IMAGES: f64 = 36.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// Counted up from the video: an image lies over those in the rows below it.
+    Images(usize),
     Zooms,
     Clips,
     Sound(usize),
@@ -31,7 +35,17 @@ impl Kind {
     pub fn track(self) -> Option<usize> {
         match self {
             Kind::Sound(index) | Kind::More(index, _) => Some(index),
-            Kind::Zooms | Kind::Clips | Kind::Files(_) => None,
+            Kind::Images(_) | Kind::Zooms | Kind::Clips | Kind::Files(_) => None,
+        }
+    }
+
+    pub fn is_on_track(self, track: Kind) -> bool {
+        match (self, track) {
+            (Kind::Images(_), Kind::Images(_)) => true,
+            _ => match track.track() {
+                Some(index) => self.track() == Some(index),
+                None => self == track,
+            },
         }
     }
 }
@@ -41,6 +55,7 @@ pub struct Row {
     pub kind: Kind,
     pub name: String,
     pub icon: IconName,
+    pub is_more: bool,
     pub is_off: bool,
     pub top: f64,
     pub height: f64,
@@ -82,20 +97,33 @@ fn files_name(sounds: &[Sound], kind: Kind) -> String {
 }
 
 pub fn rows(doc: &EditDocument) -> Vec<Row> {
-    rows_of(doc, &sounds(doc, &TimeMap::new(doc)))
+    rows_of(doc, &images(doc), &sounds(doc, &TimeMap::new(doc)))
 }
 
-pub fn rows_of(doc: &EditDocument, sounds: &[Sound]) -> Vec<Row> {
+pub fn rows_of(doc: &EditDocument, images: &[Image], sounds: &[Sound]) -> Vec<Row> {
     let mut kinds: Vec<Kind> = sounds.iter().map(|s| s.row).collect();
     kinds.dedup();
     let mut rows = Vec::new();
+    let highest = images.iter().map(|image| image.level).max();
+    for level in highest.into_iter().flat_map(|highest| (0..=highest).rev()) {
+        rows.push(Row {
+            kind: Kind::Images(level),
+            name: fl!("studio-lane-images"),
+            icon: IconName::Images,
+            is_more: Some(level) != highest,
+            is_off: false,
+            top: next(&rows),
+            height: IMAGES,
+        });
+    }
     if !doc.zoom.cues.is_empty() {
         rows.push(Row {
             kind: Kind::Zooms,
             name: fl!("studio-lane-zoom"),
             icon: IconName::ZoomIn,
+            is_more: false,
             is_off: !doc.zoom.enabled,
-            top: TOP,
+            top: next(&rows),
             height: ZOOMS,
         });
     }
@@ -103,6 +131,7 @@ pub fn rows_of(doc: &EditDocument, sounds: &[Sound]) -> Vec<Row> {
         kind: Kind::Clips,
         name: fl!("studio-lane-video"),
         icon: IconName::Film,
+        is_more: false,
         is_off: false,
         top: next(&rows),
         height: CLIPS,
@@ -131,6 +160,7 @@ pub fn rows_of(doc: &EditDocument, sounds: &[Sound]) -> Vec<Row> {
                 kind,
                 name: name.clone(),
                 icon,
+                is_more: matches!(kind, Kind::More(..)),
                 is_off,
                 top: next(&rows),
                 height: SOUND,
@@ -147,6 +177,7 @@ pub fn rows_of(doc: &EditDocument, sounds: &[Sound]) -> Vec<Row> {
                 true => IconName::VolumeOff,
                 false => IconName::Music,
             },
+            is_more: false,
             is_off: false,
             top: next(&rows),
             height: SOUND,

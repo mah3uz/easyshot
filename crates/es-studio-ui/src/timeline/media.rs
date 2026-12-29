@@ -4,6 +4,9 @@ use es_media::{LaneError, Peaks, Thumb, Thumbs};
 use es_model::AudioTrack;
 use es_model::studio::{EditDocument, SoundMedia, SoundTrack, SourceId, Ticks};
 use es_project::Lost;
+use es_render::beautify::wallpaper::shrink;
+use es_render::picture::{PictureFile, PictureProblem};
+use es_ui::convert::render_image;
 use gpui::{AppContext, Context, ImageId, RenderImage, Task};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -23,6 +26,9 @@ struct Movie {
 
 type Track = (PathBuf, usize);
 
+/// Enough for a row of images on a 3× display.
+const STILL: u32 = 96;
+
 #[derive(Clone)]
 pub struct Picture {
     pub image: Arc<RenderImage>,
@@ -35,6 +41,7 @@ pub struct Media {
     thumbs: HashMap<Movie, Lane<Thumbs>>,
     peaks: HashMap<Track, Lane<Peaks>>,
     images: HashMap<(SourceId, Ticks, u32), Arc<RenderImage>>,
+    stills: HashMap<PathBuf, Lane<Arc<RenderImage>>>,
     _listening: Task<()>,
 }
 
@@ -71,6 +78,22 @@ fn image(thumb: &Thumb) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
+/// It covers a square of this side, whatever its shape is.
+fn still(file: &Path) -> Result<Arc<RenderImage>, LaneError> {
+    let failed = |why: PictureProblem| LaneError::Failed(why.to_string());
+    let whole = PictureFile::open(file).and_then(PictureFile::read);
+    let whole = whole.map_err(failed)?;
+    let shortest = whole.width().min(whole.height());
+    let factor = f64::from(STILL) / f64::from(shortest);
+    let small = if factor < 1. {
+        shrink(&whole, factor)
+    } else {
+        Some(whole)
+    };
+    let image = small.and_then(|small| render_image(&small));
+    image.ok_or_else(|| failed(PictureProblem::Damaged))
+}
+
 impl Media {
     pub fn new(folder: PathBuf, cx: &mut Context<Lanes>) -> Self {
         let (wake, woken) = async_channel::bounded(1);
@@ -87,6 +110,7 @@ impl Media {
             thumbs: HashMap::new(),
             peaks: HashMap::new(),
             images: HashMap::new(),
+            stills: HashMap::new(),
             _listening: listening,
         }
     }
@@ -126,6 +150,24 @@ impl Media {
             };
             let lane = self.start(&track.0, open, put, cx);
             self.peaks.insert(track, lane);
+        }
+        for path in doc.images.iter().map(|image| &image.path) {
+            if self.stills.contains_key(path) {
+                continue;
+            }
+            let key = path.clone();
+            let put = move |media: &mut Media, lane| {
+                media.stills.insert(key, lane);
+            };
+            let lane = self.start(path, |file, _, _| still(file), put, cx);
+            self.stills.insert(path.clone(), lane);
+        }
+    }
+
+    pub fn still(&self, path: &Path) -> Option<Arc<RenderImage>> {
+        match self.stills.get(path)? {
+            Lane::Open(image) => Some(image.clone()),
+            Lane::Opening { .. } | Lane::Failed => None,
         }
     }
 
@@ -199,11 +241,14 @@ impl Media {
     }
 
     pub fn is_listening(&self) -> bool {
-        self.peaks.values().any(|lane| match lane {
-            Lane::Opening { .. } => true,
-            Lane::Open(peaks) => !peaks.is_complete() && peaks.error().is_none(),
-            Lane::Failed => false,
-        })
+        let is_opening = |still: &Lane<_>| matches!(still, Lane::Opening { .. });
+        let mut stills = self.stills.values();
+        stills.any(is_opening)
+            || self.peaks.values().any(|lane| match lane {
+                Lane::Opening { .. } => true,
+                Lane::Open(peaks) => !peaks.is_complete() && peaks.error().is_none(),
+                Lane::Failed => false,
+            })
     }
 
     /// As with `stop`, what this gives is dropped off the UI thread.
@@ -211,13 +256,19 @@ impl Media {
         &mut self,
         doc: &EditDocument,
         files: &HashSet<Lost>,
+        cx: &mut Context<Lanes>,
     ) -> impl Send + 'static + use<> {
         let paths = files.iter().filter_map(|file| match file {
             Lost::Source(id) => doc.source(*id).map(|s| &s.path),
             Lost::Sound(id) => doc.audio.file(*id).map(|f| &f.path),
-            Lost::Image(_) => None,
+            Lost::Image(id) => doc.images.iter().find(|i| i.id == *id).map(|i| &i.path),
         });
         let paths: HashSet<&PathBuf> = paths.collect();
+        for (_, still) in self.stills.extract_if(|path, _| paths.contains(path)) {
+            if let Some(image) = still.opened() {
+                cx.drop_image(image, None);
+            }
+        }
         let thumbs = self
             .thumbs
             .extract_if(|movie, _| paths.contains(&movie.path));

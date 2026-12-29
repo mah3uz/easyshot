@@ -19,7 +19,8 @@ mod tracks;
 
 pub(crate) use edit::Seen;
 pub use edit::Tool;
-pub(crate) use incoming::look_like_sounds;
+pub use images::Image;
+pub(crate) use incoming::look_free;
 pub use incoming::{Found, Incoming, Spot};
 pub use lanes::Drawn;
 pub(crate) use media::later;
@@ -43,7 +44,7 @@ use gpui::{
     Subscription, Task, Window, canvas, div, point, prelude::FluentBuilder, px,
 };
 use incoming::Arriving;
-use kinds::{PieceKind, clips, sounds, zooms};
+use kinds::{PieceKind, clips, images, sounds, zooms};
 use lanes::Lanes;
 use marks::Naming;
 use menu::OpenMenu;
@@ -88,6 +89,7 @@ pub struct Timeline {
     menu: Option<OpenMenu>,
     stops: [Stop; PieceKind::ALL.len()],
     nudged: Option<Nudged>,
+    images: Vec<Image>,
     zooms: Vec<Zoomed>,
     sounds: Vec<Sound>,
     silenced: HashMap<ClipId, Vec<u32>>,
@@ -148,6 +150,7 @@ impl Timeline {
             menu: None,
             stops: PieceKind::ALL.map(|_| Stop::new(cx)),
             nudged: None,
+            images: Vec::new(),
             zooms: Vec::new(),
             sounds: Vec::new(),
             silenced: HashMap::new(),
@@ -224,22 +227,28 @@ impl Timeline {
     }
 
     fn document_changed(&mut self, changes: Changes, cx: &mut Context<Self>) {
-        let shown =
-            Changes::CLIPS | Changes::SOURCES | Changes::FPS | Changes::AUDIO | Changes::ZOOM;
+        let shown = Changes::CLIPS
+            | Changes::SOURCES
+            | Changes::FPS
+            | Changes::AUDIO
+            | Changes::IMAGES
+            | Changes::ZOOM;
         let Some(document) = self.session.read(cx).document().cloned() else {
             return;
         };
         if changes.intersects(shown) {
             self.map = TimeMap::new(&document);
+            self.images = images::images(&document);
             self.zooms = zooms::zooms(&document, &self.map);
             self.sounds = sounds::sounds(&document, &self.map);
             for kind in PieceKind::ALL {
                 self.stops[kind as usize].pieces = kind.parts().pieces(self);
             }
-            let last = self.sounds.iter().map(|s| s.frames.end).max();
+            let ends = self.sounds.iter().map(|s| s.frames.end);
+            let last = ends.chain(self.images.iter().map(|i| i.frames.end)).max();
             let frames = self.map.frames();
             self.scale.set_frames(frames.max(last.unwrap_or_default()));
-            self.all_rows = rows::rows_of(&document, &self.sounds);
+            self.all_rows = rows::rows_of(&document, &self.images, &self.sounds);
             self.clips_top = rows::top_of(Kind::Clips, &self.all_rows);
             let document = document.clone();
             self.lanes.update(cx, |lanes, cx| lanes.show(document, cx));
@@ -300,6 +309,7 @@ impl Timeline {
     fn row_of(&self, item: Item) -> Option<Kind> {
         match PieceKind::of(item)? {
             PieceKind::Clips => Some(Kind::Clips),
+            PieceKind::Images => self.image(item).map(Image::row),
             PieceKind::Zooms => Some(Kind::Zooms),
             PieceKind::Sounds => self.sound(item).map(|s| s.row),
         }

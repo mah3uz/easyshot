@@ -1,6 +1,6 @@
 use super::{Adding, Sources, UnderFiles};
 use crate::strings::fl;
-use crate::timeline::{Spot, look_like_sounds};
+use crate::timeline::{Spot, look_free};
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::{ButtonKind, EditorButton, IconButton};
 use es_ui::icons::IconName;
@@ -113,7 +113,7 @@ impl Sources {
             Some(_) => (IconName::CircleX, t.border, t.workspace.opacity(0.6)),
             None => (IconName::Plus, t.accent, t.accent.opacity(0.16)),
         };
-        let words = why_not.unwrap_or_else(|| match under.are_sounds {
+        let words = why_not.unwrap_or_else(|| match under.are_free {
             true => fl!("studio-drop-at-playhead").into(),
             false => fl!("studio-drop-at-end").into(),
         });
@@ -142,7 +142,7 @@ impl Sources {
     fn files_over(&mut self, event: &DragMoveEvent<ExternalPaths>, cx: &mut Context<Self>) {
         let is_over = event.bounds.contains(&event.event.position);
         let under = is_over.then(|| UnderFiles {
-            are_sounds: look_like_sounds(event.drag(cx).paths()),
+            are_free: look_free(event.drag(cx).paths()),
         });
         if under != self.under_files {
             self.under_files = under;

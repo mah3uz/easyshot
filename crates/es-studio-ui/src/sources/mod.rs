@@ -12,7 +12,10 @@ use crate::timeline::{Found, Incoming, Spot, Timeline};
 use crate::{EditError, Item, SaveState, State, StudioEvent, StudioSession};
 use es_model::PointerLevel;
 use es_model::studio::SourceId;
-use es_project::{At, Error, Keep, Project, ProjectFile, SoundFound, append, check_sound};
+use es_project::{
+    At, Error, ImageFound, Keep, Project, ProjectFile, SoundFound, append, check_image, check_sound,
+};
+use es_render::picture::{PictureFile, PictureProblem};
 use es_studio::ops::Editor;
 use gpui::{
     App, AppContext, AsyncApp, Context, Entity, PathPromptOptions, SharedString, Subscription,
@@ -28,15 +31,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wanted {
     Videos,
+    Images,
     Sounds,
     Music,
     Replacement,
+    OtherImage,
     LostVideo,
+    LostImage,
     LostSound,
 }
 
-type UseSound =
-    Box<dyn FnOnce(&mut Timeline, &SoundFound, &mut Context<Timeline>) -> Result<(), EditError>>;
+type Check<T> = fn(&Path, &Path) -> Result<T, Error>;
+type Use<T> = Box<dyn FnOnce(&mut Timeline, &T, &mut Context<Timeline>) -> Result<(), EditError>>;
 pub type Chooser = Rc<dyn Fn(Wanted, &mut App) -> Task<Vec<PathBuf>>>;
 
 #[derive(Debug, Clone)]
@@ -49,7 +55,7 @@ pub struct Adding {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct UnderFiles {
-    are_sounds: bool,
+    are_free: bool,
 }
 
 pub struct Sources {
@@ -72,16 +78,19 @@ pub struct Sources {
 fn ask_for_files(wanted: Wanted, cx: &mut App) -> Task<Vec<PathBuf>> {
     let prompt = match wanted {
         Wanted::Videos => fl!("studio-choose-videos"),
+        Wanted::Images => fl!("studio-choose-images"),
         Wanted::Sounds => fl!("studio-choose-sounds"),
         Wanted::Music => fl!("studio-choose-music"),
         Wanted::Replacement => fl!("studio-choose-sound"),
+        Wanted::OtherImage => fl!("studio-choose-image"),
         Wanted::LostVideo => fl!("studio-choose-lost-video"),
+        Wanted::LostImage => fl!("studio-choose-lost-image"),
         Wanted::LostSound => fl!("studio-choose-lost-sound"),
     };
     let chosen = cx.prompt_for_paths(PathPromptOptions {
         files: true,
         directories: false,
-        multiple: matches!(wanted, Wanted::Videos | Wanted::Sounds),
+        multiple: matches!(wanted, Wanted::Videos | Wanted::Images | Wanted::Sounds),
         prompt: Some(prompt.into()),
     });
     cx.background_spawn(async move {
@@ -98,13 +107,26 @@ struct Checked {
 
 enum Read {
     Video(SourceId),
+    Image(ImageFound),
     Sound(SoundFound),
+}
+
+/// By what is in it, also when it is a picture that cannot be used.
+fn is_an_image(file: &Path) -> bool {
+    use PictureProblem::{Damaged, Moving, Svg};
+    match PictureFile::open(file) {
+        Ok(_) => true,
+        Err(why) => matches!(why, Damaged | Moving | Svg),
+    }
 }
 
 fn read(project: &mut Project, file: &Path, wanted: Wanted) -> Result<Read, Error> {
     let sound = |project: &Project| check_sound(project.file.dir(), file).map(Read::Sound);
     if wanted == Wanted::Sounds {
         return sound(project);
+    }
+    if wanted == Wanted::Images || is_an_image(file) {
+        return check_image(project.file.dir(), file).map(Read::Image);
     }
     let mut goes_on = |_, _| ControlFlow::Continue(());
     match append(project, file, Keep::Link, At::End, &mut goes_on) {
@@ -151,6 +173,7 @@ async fn check(
             source: doc.source(id)?.clone(),
             sound_tracks: tracks(id),
         }),
+        Read::Image(image) => Some(Found::Image(image)),
         Read::Sound(sound) => Some(Found::Sound(sound)),
     });
     Checked {
@@ -245,6 +268,7 @@ impl Sources {
     fn asked(&mut self, event: &Incoming, cx: &mut Context<Self>) {
         match event {
             Incoming::Videos(spot) => self.choose_videos(*spot, cx),
+            Incoming::Images(frame) => self.choose(Wanted::Images, Spot::End, *frame, cx),
             Incoming::Sounds(frame) => self.choose(Wanted::Sounds, Spot::End, *frame, cx),
             Incoming::Music => self.choose_music(cx),
             Incoming::Dropped(files, spot, frame) => {
@@ -256,6 +280,10 @@ impl Sources {
 
     pub fn choose_videos(&mut self, spot: Spot, cx: &mut Context<Self>) {
         self.choose(Wanted::Videos, spot, None, cx);
+    }
+
+    pub fn choose_images(&mut self, cx: &mut Context<Self>) {
+        self.choose(Wanted::Images, Spot::End, None, cx);
     }
 
     pub fn choose_sounds(&mut self, cx: &mut Context<Self>) {
@@ -276,20 +304,37 @@ impl Sources {
     }
 
     fn choose_replacement(&mut self, item: Item, cx: &mut Context<Self>) {
+        if let Item::Image(_) = item {
+            let replace: Use<ImageFound> =
+                Box::new(move |t, image, cx| t.replace_image(item, image, cx));
+            return self.choose_one(Wanted::OtherImage, check_image, replace, cx);
+        }
         let can_be = self
             .timeline
             .update(cx, |t, cx| t.can_be_replaced(item, cx));
         if can_be {
-            let replace: UseSound = Box::new(move |t, sound, cx| t.replace_sound(item, sound, cx));
-            self.choose_one_sound(Wanted::Replacement, replace, cx);
+            let replace: Use<SoundFound> =
+                Box::new(move |t, sound, cx| t.replace_sound(item, sound, cx));
+            self.choose_one(Wanted::Replacement, check_sound, replace, cx);
         }
     }
 
     pub fn choose_music(&mut self, cx: &mut Context<Self>) {
-        self.choose_one_sound(Wanted::Music, Box::new(Timeline::add_music), cx);
+        self.choose_one(
+            Wanted::Music,
+            check_sound,
+            Box::new(Timeline::add_music),
+            cx,
+        );
     }
 
-    fn choose_one_sound(&mut self, wanted: Wanted, then: UseSound, cx: &mut Context<Self>) {
+    fn choose_one<T: Send + 'static>(
+        &mut self,
+        wanted: Wanted,
+        check: Check<T>,
+        then: Use<T>,
+        cx: &mut Context<Self>,
+    ) {
         if self.why_no_more(cx).is_some() {
             return;
         }
@@ -298,14 +343,20 @@ impl Sources {
             let file = choosing.await.into_iter().next();
             let _ = this.update(cx, |this, cx| {
                 if let Some(file) = file {
-                    this.use_sound(file, then, cx);
+                    this.use_one(file, check, then, cx);
                 }
             });
         })
         .detach();
     }
 
-    fn use_sound(&mut self, file: PathBuf, then: UseSound, cx: &mut Context<Self>) {
+    fn use_one<T: Send + 'static>(
+        &mut self,
+        file: PathBuf,
+        check: Check<T>,
+        then: Use<T>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(is_cancelled) = self.start(std::slice::from_ref(&file), cx) else {
             return;
         };
@@ -313,7 +364,7 @@ impl Sources {
             words::name(&file),
             self.session.read(cx).dir().to_path_buf(),
         );
-        let checking = cx.background_spawn(async move { check_sound(&dir, &file) });
+        let checking = cx.background_spawn(async move { check(&dir, &file) });
         cx.spawn(async move |this, cx| {
             let checked = checking.await;
             let _ = this.update(cx, |this, cx| {
@@ -329,7 +380,7 @@ impl Sources {
                         }
                     }
                     Err(error) => {
-                        tracing::warn!(%error, "a sound was not used");
+                        tracing::warn!(%error, "a file was not used");
                         this.refused.push(words::refusal(name, &error));
                     }
                 }

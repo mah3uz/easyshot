@@ -102,6 +102,7 @@ studio-clips-a11y = Clips
 studio-clip-a11y = Clip { $number } of { $clips }, starts at { $start }, { $length } long, speed { $speed }
 studio-lane-video = Video
 studio-lane-zoom = Zoom
+studio-lane-images = Images
 studio-lane-mic = Microphone
 studio-lane-system = System audio
 studio-lane-sound = Sound
@@ -177,16 +178,16 @@ studio-sound-to-end-a11y = repeats to the end of the video
 studio-sound-repeats-a11y = repeats
 studio-sound-quieter-a11y = quieter under speech
 studio-sound-past-a11y = not heard past the end of the video
-studio-sound-fade-in-a11y = fades in for { $seconds } seconds
-studio-sound-fade-out-a11y = fades out for { $seconds } seconds
+studio-fade-in-a11y = fades in for { $seconds } seconds
+studio-fade-out-a11y = fades out for { $seconds } seconds
 studio-sound-silenced = This sound is muted because its clip is sped up. Unmute it first.
 studio-sound-split-outside = The selected sound doesn't play here.
 studio-sound-split-too-short = Too close to the end of the sound. A sound is at least { $seconds } seconds long.
 studio-step-sound-trim = Trim Sound
 studio-step-sound-split = Split Sound
-studio-sound-replace = Replace…
 studio-step-sound-replace = Replace Sound
 studio-menu-duplicate = Duplicate
+studio-menu-replace = Replace…
 studio-step-sound-duplicate = Duplicate Sound
 studio-menu-repeat = Repeat
 studio-step-sound-repeat = Change Repeat
@@ -208,10 +209,34 @@ studio-step-sound-remove = { $sounds ->
    *[other] Remove { $sounds } Sounds
 }
 
-## Adding videos, sounds, music and zooms
+## Images on the timeline
+studio-image-a11y = Image { $name }, starts at { $start }, { $length } long
+studio-image-past-a11y = not seen past the end of the video
+studio-image-split-outside = The selected image isn't shown here.
+studio-image-split-too-short = Too close to the end of the image. An image is shown for at least { $seconds } seconds.
+studio-menu-image-fit = Fit
+studio-menu-image-fill = Fill the Frame
+studio-menu-image-forward = Bring Forward
+studio-menu-image-back = Send Back
+studio-step-image-fit = Fit Image
+studio-step-image-fill = Fill the Frame
+studio-step-image-forward = Bring Image Forward
+studio-step-image-back = Send Image Back
+studio-step-image-move = Move Image
+studio-step-image-trim = Trim Image
+studio-step-image-split = Split Image
+studio-step-image-replace = Replace Image
+studio-step-image-duplicate = Duplicate Image
+studio-step-image-remove = { $images ->
+    [one] Remove Image
+   *[other] Remove { $images } Images
+}
+
+## Adding videos, images, sounds, music and zooms
 studio-add = Add
-studio-add-help = Add a video, a sound, music or a zoom
+studio-add-help = Add a video, an image, a sound, music or a zoom
 studio-add-video = Video
+studio-add-image = Image…
 studio-add-sound = Sound…
 studio-add-music = Music…
 studio-add-zoom = Zoom
@@ -221,6 +246,12 @@ studio-choose-videos = Choose Videos to Add
 studio-step-add = { $videos ->
     [one] Add Video
    *[other] Add { $videos } Videos
+}
+studio-choose-images = Choose Images to Add
+studio-choose-image = Choose an Image
+studio-step-add-images = { $images ->
+    [one] Add Image
+   *[other] Add { $images } Images
 }
 studio-choose-sounds = Choose Sounds to Add
 studio-choose-sound = Choose a Sound
@@ -245,6 +276,10 @@ studio-no-picture = { $name } has sound only, no picture.
 studio-silent = { $name } has no sound in it.
 studio-sound-too-short = { $name } is too short. A sound is at least { $seconds } seconds long.
 studio-gif = { $name } is a GIF, which can't be edited.
+studio-not-an-image = { $name } can't be used. Choose a PNG, JPEG or WebP image.
+studio-image-moves = { $name } is a moving picture. Choose a still one.
+studio-image-too-large = { $name } is too large to open.
+studio-image-damaged = { $name } is damaged.
 studio-in-project = { $name } belongs to another recording. Copy it out of that folder first.
 studio-not-used = { $name } can't be used: { $reason }.
 
@@ -253,6 +288,7 @@ studio-clip-missing = Missing
 studio-clip-missing-a11y = { $clip }, its file is missing
 studio-missing-source = { $name } is missing. Its part of the video is black, and an export stops there.
 studio-missing-sound = The sound { $name } is missing. The video has no sound and can't be exported without it.
+studio-missing-image = The image { $name } is missing. The video is shown without it and can't be exported.
 studio-missing-wallpaper = The background image { $name } is missing, so a plain gradient takes its place.
 studio-missing-watermark = The watermark image { $name } is missing. The video can't be shown or exported without it.
 studio-missing-music = The music { $name } is missing. The video has no sound and can't be exported without it.
@@ -264,6 +300,7 @@ studio-find-file = Find File…
 studio-choose-another = Choose Another…
 studio-remove = Remove
 studio-choose-lost-video = Find the Missing Video
+studio-choose-lost-image = Find the Missing Image
 studio-choose-lost-sound = Find the Missing Sound
 studio-misfit-shorter = { $name } doesn't fit: it is { $found } seconds long, and this video uses { $needed } seconds of it.
 studio-misfit-shape = { $name } doesn't fit: it is { $width } × { $height }, which is another shape.
@@ -294,6 +331,8 @@ studio-menu-go = Go To
 studio-menu-go-there = Go To { $at }
 studio-menu-add-video = Add Video
 studio-menu-add-video-here = Add Video Here…
+studio-menu-add-image = Add Image…
+studio-menu-add-image-here = Add Image Here…
 studio-menu-add-sound = Add Sound…
 studio-menu-add-sound-here = Add Sound Here…
 studio-menu-add-music = Add Music…
@@ -409,6 +448,7 @@ studio-tab-cursor = Cursor
 studio-tab-zoom = Zoom
 studio-tab-audio = Audio
 studio-tab-clip = Clip
+studio-tab-image = Image
 studio-look-padding = Padding
 studio-look-corners = Corners
 studio-look-shadow = Shadow
@@ -561,6 +601,12 @@ studio-clip-selected = { $clips ->
 studio-clip-mute-when-sped = Mute when sped up
 studio-clip-hide-cursor = Hide cursor
 studio-clip-some = { $name }, { $on } of { $clips }
+
+## Inspector: a selected image
+studio-image-selected = { $images ->
+    [one] Selected Image
+   *[other] { $images } Selected Images
+}
 
 ## Inspector: sound
 studio-sound-selected = { $sounds ->
