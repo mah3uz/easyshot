@@ -1,10 +1,12 @@
 use super::images::{Image, images};
+use super::masks::{Masked, masks};
 use super::sounds::{Sound, sounds};
 use crate::strings::fl;
 use es_model::AudioTrack;
 use es_model::studio::{EditDocument, SoundMedia, SoundTrack, SourceKind};
 use es_studio::TimeMap;
 use es_ui::icons::IconName;
+use std::ops::Range;
 
 pub const TICKS: f64 = 24.;
 pub const RULER: f64 = TICKS + 18.;
@@ -13,7 +15,7 @@ const GAP: f64 = 6.;
 const CLIPS: f64 = 64.;
 const SOUND: f64 = 44.;
 const LEAST_SOUND: f64 = 28.;
-const ZOOMS: f64 = 26.;
+const BARS: f64 = 26.;
 const IMAGES: f64 = 36.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +23,7 @@ pub enum Kind {
     /// Counted up from the video: an image lies over those in the rows below it.
     Images(usize),
     Zooms,
+    Masks(usize),
     Clips,
     Sound(usize),
     More(usize, usize),
@@ -35,13 +38,13 @@ impl Kind {
     pub fn track(self) -> Option<usize> {
         match self {
             Kind::Sound(index) | Kind::More(index, _) => Some(index),
-            Kind::Images(_) | Kind::Zooms | Kind::Clips | Kind::Files(_) => None,
+            Kind::Images(_) | Kind::Zooms | Kind::Masks(_) | Kind::Clips | Kind::Files(_) => None,
         }
     }
 
     pub fn is_on_track(self, track: Kind) -> bool {
         match (self, track) {
-            (Kind::Images(_), Kind::Images(_)) => true,
+            (Kind::Images(_), Kind::Images(_)) | (Kind::Masks(_), Kind::Masks(_)) => true,
             _ => match track.track() {
                 Some(index) => self.track() == Some(index),
                 None => self == track,
@@ -97,10 +100,27 @@ fn files_name(sounds: &[Sound], kind: Kind) -> String {
 }
 
 pub fn rows(doc: &EditDocument) -> Vec<Row> {
-    rows_of(doc, &images(doc), &sounds(doc, &TimeMap::new(doc)))
+    let map = TimeMap::new(doc);
+    rows_of(doc, &images(doc), &masks(doc, &map), &sounds(doc, &map))
 }
 
-pub fn rows_of(doc: &EditDocument, images: &[Image], sounds: &[Sound]) -> Vec<Row> {
+pub fn free_row(rows: &mut Vec<Vec<Range<i64>>>, places: Vec<Range<i64>>) -> usize {
+    let is_free = |row: &Vec<Range<i64>>| {
+        let is_apart = |a: &Range<i64>, b: &Range<i64>| a.end <= b.start || b.end <= a.start;
+        row.iter().all(|a| places.iter().all(|b| is_apart(a, b)))
+    };
+    let free = rows.iter().position(is_free).unwrap_or(rows.len());
+    rows.resize_with(rows.len().max(free + 1), Vec::new);
+    rows[free].extend(places);
+    free
+}
+
+pub fn rows_of(
+    doc: &EditDocument,
+    images: &[Image],
+    masks: &[Masked],
+    sounds: &[Sound],
+) -> Vec<Row> {
     let mut kinds: Vec<Kind> = sounds.iter().map(|s| s.row).collect();
     kinds.dedup();
     let mut rows = Vec::new();
@@ -124,7 +144,19 @@ pub fn rows_of(doc: &EditDocument, images: &[Image], sounds: &[Sound]) -> Vec<Ro
             is_more: false,
             is_off: !doc.zoom.enabled,
             top: next(&rows),
-            height: ZOOMS,
+            height: BARS,
+        });
+    }
+    let levels = masks.iter().map(|mask| mask.level + 1).max();
+    for level in 0..levels.unwrap_or_default() {
+        rows.push(Row {
+            kind: Kind::Masks(level),
+            name: fl!("studio-lane-masks"),
+            icon: IconName::Droplet,
+            is_more: level > 0,
+            is_off: false,
+            top: next(&rows),
+            height: BARS,
         });
     }
     rows.push(Row {

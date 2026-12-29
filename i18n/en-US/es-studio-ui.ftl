@@ -106,6 +106,7 @@ studio-clip-a11y = Clip { $number } of { $clips }, starts at { $start }, { $leng
 studio-lane-video = Video
 studio-lane-zoom = Zoom
 studio-lane-images = Images
+studio-lane-masks = Effects
 studio-lane-mic = Microphone
 studio-lane-system = System audio
 studio-lane-sound = Sound
@@ -145,7 +146,7 @@ studio-step-delete-selection = Delete Selection
 ## Zooms on the timeline
 studio-zooms-a11y = Zooms
 studio-zoom-a11y = Zoom, { $times } times, from { $start } to { $end }
-studio-zoom-more-a11y = { $places ->
+studio-more-places-a11y = { $places ->
     [one] and in 1 more place
    *[other] and in { $places } more places
 }
@@ -239,14 +240,28 @@ studio-step-image-remove = { $images ->
    *[other] Remove { $images } Images
 }
 
-## Adding videos, images, sounds, music and zooms
+## Blur, pixelate and highlight on the timeline
+studio-mask-a11y = { $name }, from { $start } to { $end }
+studio-mask-outside = There is no clip here to blur or highlight.
+studio-mask-split-outside = The selected effect isn't shown here.
+studio-mask-split-too-short = Too close to the end of the effect. An effect is shown for at least { $seconds } seconds.
+studio-step-mask-add = Add { $name }
+studio-step-mask-effect = Change Effect
+studio-step-mask-split = Split Effect
+studio-step-mask-remove = { $masks ->
+    [one] Remove Effect
+   *[other] Remove { $masks } Effects
+}
+
+## Adding videos, images, sounds, music, zooms, blur and highlights
 studio-add = Add
-studio-add-help = Add a video, an image, a sound, music or a zoom
+studio-add-help = Add a video, an image, a sound, music, a zoom, a blur or a highlight
 studio-add-video = Video
 studio-add-image = Image…
 studio-add-sound = Sound…
 studio-add-music = Music…
 studio-add-zoom = Zoom
+studio-add-mask = Blur or Highlight
 studio-add-at-end = At the End…
 studio-add-at-playhead = At the Playhead…
 studio-choose-videos = Choose Videos to Add
@@ -345,6 +360,8 @@ studio-menu-add-sound = Add Sound…
 studio-menu-add-sound-here = Add Sound Here…
 studio-menu-add-music = Add Music…
 studio-menu-add-zoom-here = Add Zoom Here
+studio-menu-add-mask = Add Blur or Highlight
+studio-menu-add-mask-here = Add Blur or Highlight Here
 studio-menu-select-all = Select All
 studio-menu-select-track = Select All on This Track
 
@@ -457,6 +474,7 @@ studio-tab-zoom = Zoom
 studio-tab-audio = Audio
 studio-tab-clip = Clip
 studio-tab-image = Image
+studio-tab-mask = Effect
 studio-look-padding = Padding
 studio-look-corners = Corners
 studio-look-shadow = Shadow
@@ -601,6 +619,9 @@ studio-zoom-some-locked = Locked, { $locked } of { $zooms }
 studio-zoom-lock-help = Zoom at Clicks keeps a locked zoom. Changing a zoom locks it.
 studio-zoom-every = Zooms in This Video
 
+## Inspector: what is selected
+studio-mixed = Mixed
+
 ## Inspector: a selected clip
 studio-clip-selected = { $clips ->
     [one] Selected Clip
@@ -621,6 +642,16 @@ studio-image-selected = { $images ->
    *[other] { $images } Selected Images
 }
 
+## Inspector: a selected blur, pixelate or highlight
+studio-mask-selected = { $masks ->
+    [one] Selected Effect
+   *[other] { $masks } Selected Effects
+}
+studio-mask-effect = Effect
+studio-mask-amount = Strength
+studio-mask-block = Block size
+studio-mask-dim = Dim outside
+
 ## Inspector: sound
 studio-sound-selected = { $sounds ->
     [one] Selected Sound
@@ -636,7 +667,6 @@ studio-sound-frees = { $sounds ->
 }
 studio-sound-repeat-no = No
 studio-sound-repeat-end = To the End
-studio-sound-repeat-mixed = Mixed
 studio-sound-quieter = Quieter under speech
 studio-sound-some-quieter = Quieter under speech, { $quieter } of { $sounds }
 studio-sound-how-much = How much quieter
@@ -699,6 +729,11 @@ studio-step-zoom-ease = Change How a Zoom Moves
 studio-step-zoom-place = Move Zoom Place
 studio-step-placed-move = Move { $name }
 studio-step-placed-size = Resize { $name }
+studio-step-placed-length = Change { $name } Length
+studio-step-placed-duplicate = Duplicate { $name }
+studio-step-mask-amount = Change Blur Strength
+studio-step-mask-block = Change Block Size
+studio-step-mask-dim = Change Dimming
 studio-step-no-music = Remove Music
 studio-step-no-zooms = Remove All Zooms
 studio-step-sound-on = Turn Sound On

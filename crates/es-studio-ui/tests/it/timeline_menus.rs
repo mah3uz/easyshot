@@ -183,6 +183,7 @@ fn every_menu_has_its_rows_in_the_same_order() {
         "Add Video Here…",
         "Add Image Here…",
         "Add Zoom Here",
+        "Add Blur or Highlight Here",
         "Add Sound Here…",
         "Add Music…",
         "Select All",

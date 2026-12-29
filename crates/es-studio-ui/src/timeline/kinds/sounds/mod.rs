@@ -17,7 +17,7 @@ use crate::timeline::menu::{Asked, Choices};
 use crate::timeline::piece::Piece;
 use crate::timeline::piece::bar::{Edge, Grip, Held};
 use crate::timeline::piece::look::Lane;
-use crate::timeline::rows::{Kind, Row};
+use crate::timeline::rows::{Kind, Row, free_row};
 use es_model::studio::{
     Clip, ClipId, ClipTrack, Ducking, EditDocument, FrameRate, MIN_CLIP, Repeat, SoundId,
     SoundMedia, SoundPiece, SpedAudio, Speed, Ticks,
@@ -298,14 +298,12 @@ fn in_rows(
     free: impl Iterator<Item = Sound>,
     kind: impl Fn(usize) -> Kind,
 ) -> impl Iterator<Item = Sound> {
+    let mut taken = vec![tied.iter().map(|s| s.frames.clone()).collect()];
     let mut rows = vec![tied];
     for sound in free {
-        let is_apart =
-            |o: &Sound| o.frames.end <= sound.frames.start || sound.frames.end <= o.frames.start;
-        match rows.iter_mut().find(|row| row.iter().all(is_apart)) {
-            Some(row) => row.push(sound),
-            None => rows.push(vec![sound]),
-        }
+        let row = free_row(&mut taken, vec![sound.frames.clone()]);
+        rows.resize_with(taken.len(), Vec::new);
+        rows[row].push(sound);
     }
     let rows = rows.into_iter().enumerate();
     rows.flat_map(move |(i, mut row)| {

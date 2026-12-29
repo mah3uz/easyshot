@@ -11,7 +11,7 @@ use gpui::Context;
 pub fn choices(timeline: &Timeline, cx: &mut Context<Timeline>) -> Choices {
     let chosen = timeline.selected_zooms(cx);
     let mut zooms = timeline.zooms().iter();
-    let is_locked = zooms.all(|z| z.cue.locked || !chosen.contains(&z.cue.id));
+    let is_locked = zooms.all(|z| z.what.locked || !chosen.contains(&z.what.id));
     let lock = if is_locked {
         fl!("studio-step-zoom-unlock", zooms = chosen.len())
     } else {
@@ -49,12 +49,12 @@ pub fn copy(timeline: &Timeline, (item, place): At) -> Option<(String, Vec<Op>)>
     let name = "copy".to_owned();
     let add = ZoomAdd {
         range: range.into(),
-        scale: Some(zoom.cue.scale),
-        focus: Some(zoom.cue.focus),
-        ease: Some(zoom.cue.ease),
+        scale: Some(zoom.what.scale),
+        focus: Some(zoom.what.focus),
+        ease: Some(zoom.what.ease),
         r#as: Some(name.clone()),
     };
-    let lock = zoom.cue.locked.then(|| {
+    let lock = zoom.what.locked.then(|| {
         Op::from(ZoomSet {
             locked: Some(true),
             ..ZoomSet::new(Ref::Name(name))

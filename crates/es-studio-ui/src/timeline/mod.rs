@@ -23,6 +23,7 @@ pub use images::Image;
 pub use incoming::{Found, Incoming, Spot};
 pub(crate) use incoming::{Landing, look_free, look_like_images};
 pub use lanes::Drawn;
+pub use masks::Masked;
 pub(crate) use media::later;
 pub use points::{Flag, Points};
 pub use sounds::Sound;
@@ -44,7 +45,7 @@ use gpui::{
     Subscription, Task, Window, canvas, div, point, prelude::FluentBuilder, px,
 };
 use incoming::Arriving;
-use kinds::{PieceKind, clips, images, sounds, zooms};
+use kinds::{PieceKind, clips, images, masks, sounds, zooms};
 use lanes::Lanes;
 use marks::Naming;
 use menu::OpenMenu;
@@ -91,6 +92,7 @@ pub struct Timeline {
     nudged: Option<Nudged>,
     images: Vec<Image>,
     zooms: Vec<Zoomed>,
+    masks: Vec<Masked>,
     sounds: Vec<Sound>,
     silenced: HashMap<ClipId, Vec<u32>>,
     all_rows: Vec<Row>,
@@ -152,6 +154,7 @@ impl Timeline {
             nudged: None,
             images: Vec::new(),
             zooms: Vec::new(),
+            masks: Vec::new(),
             sounds: Vec::new(),
             silenced: HashMap::new(),
             all_rows: Vec::new(),
@@ -232,6 +235,7 @@ impl Timeline {
             | Changes::FPS
             | Changes::AUDIO
             | Changes::IMAGES
+            | Changes::MASKS
             | Changes::ZOOM;
         let Some(document) = self.session.read(cx).document().cloned() else {
             return;
@@ -240,6 +244,7 @@ impl Timeline {
             self.map = TimeMap::new(&document);
             self.images = images::images(&document);
             self.zooms = zooms::zooms(&document, &self.map);
+            self.masks = masks::masks(&document, &self.map);
             self.sounds = sounds::sounds(&document, &self.map);
             for kind in PieceKind::ALL {
                 self.stops[kind as usize].pieces = kind.parts().pieces(self);
@@ -248,7 +253,7 @@ impl Timeline {
             let last = ends.chain(self.images.iter().map(|i| i.frames.end)).max();
             let frames = self.map.frames();
             self.scale.set_frames(frames.max(last.unwrap_or_default()));
-            self.all_rows = rows::rows_of(&document, &self.images, &self.sounds);
+            self.all_rows = rows::rows_of(&document, &self.images, &self.masks, &self.sounds);
             self.clips_top = rows::top_of(Kind::Clips, &self.all_rows);
             let document = document.clone();
             self.lanes.update(cx, |lanes, cx| lanes.show(document, cx));
@@ -311,6 +316,7 @@ impl Timeline {
             PieceKind::Clips => Some(Kind::Clips),
             PieceKind::Images => self.image(item).map(Image::row),
             PieceKind::Zooms => Some(Kind::Zooms),
+            PieceKind::Masks => self.mask_row(item),
             PieceKind::Sounds => self.sound(item).map(|s| s.row),
         }
     }

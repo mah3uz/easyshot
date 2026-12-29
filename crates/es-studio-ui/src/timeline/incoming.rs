@@ -1,6 +1,6 @@
 use super::clips::landing;
 use super::gesture::Gesture;
-use super::kinds::PieceKind;
+use super::kinds::{PieceKind, masks};
 use super::layout::same_picture;
 use super::menu::Choices;
 use super::rows::RULER;
@@ -459,8 +459,9 @@ impl Timeline {
             .icon(IconName::ZoomIn)
             .disabled(!self.has_clips())
             .on_click(cx.listener(|this, _, window, cx| this.add_zoom_here(window, cx)));
+        let mask = masks::add_row(self, fl!("studio-add-mask"), None, cx);
         let choices = Choices {
-            own: vec![vec![video, image, sound, music, zoom]],
+            own: vec![vec![video, image, sound, music, zoom, mask]],
             ..Choices::default()
         };
         let back = self.focus_of(PieceKind::Clips).clone();

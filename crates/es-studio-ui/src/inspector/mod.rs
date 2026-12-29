@@ -50,6 +50,7 @@ const SHOWN: Changes = Changes::STYLE
     .union(Changes::ZOOM)
     .union(Changes::AUDIO)
     .union(Changes::IMAGES)
+    .union(Changes::MASKS)
     .union(Changes::SOURCES)
     .union(Changes::CAMERA)
     .union(Changes::CLIPS);
@@ -240,7 +241,7 @@ impl Inspector {
             return Some(why.message());
         }
         match self.tab {
-            Tab::Background | Tab::Audio | Tab::Clip | Tab::Image => None,
+            Tab::Background | Tab::Audio | Tab::Clip | Tab::Image | Tab::Mask => None,
             Tab::Cursor if session.cursor_in_video() => Some(fl!("studio-cursor-in-video").into()),
             Tab::Cursor if session.pointer() == PointerLevel::None => {
                 Some(fl!("studio-no-pointer").into())
@@ -445,6 +446,7 @@ impl Render for Inspector {
                 Tab::Audio => self.audio_rows(&document, &t, cx),
                 Tab::Clip => self.picked_clip_rows(&document, &t, cx),
                 Tab::Image => self.picked_image_rows(&document, &t, cx),
+                Tab::Mask => self.picked_mask_rows(&document, &t, cx),
             };
             why.into_iter().chain(rows).collect()
         });

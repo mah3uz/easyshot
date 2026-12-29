@@ -1,5 +1,6 @@
 mod clip;
 mod image;
+mod mask;
 mod sound;
 mod zoom;
 
@@ -41,6 +42,9 @@ pub enum PickedKnob {
     ImageCorners,
     ImageFadeIn,
     ImageFadeOut,
+    BlurStrength,
+    BlockSize,
+    DimOutside,
 }
 
 struct Looks {
@@ -54,7 +58,7 @@ struct Looks {
 const LONGEST_FADE: f64 = 10.;
 
 impl PickedKnob {
-    const ALL: [PickedKnob; 12] = [
+    const ALL: [PickedKnob; 15] = [
         PickedKnob::ZoomAmount,
         PickedKnob::SoundVolume,
         PickedKnob::FadeIn,
@@ -67,6 +71,9 @@ impl PickedKnob {
         PickedKnob::ImageCorners,
         PickedKnob::ImageFadeIn,
         PickedKnob::ImageFadeOut,
+        PickedKnob::BlurStrength,
+        PickedKnob::BlockSize,
+        PickedKnob::DimOutside,
     ];
 
     fn kind(self) -> PieceKind {
@@ -83,6 +90,9 @@ impl PickedKnob {
             | PickedKnob::ImageCorners
             | PickedKnob::ImageFadeIn
             | PickedKnob::ImageFadeOut => PieceKind::Images,
+            PickedKnob::BlurStrength | PickedKnob::BlockSize | PickedKnob::DimOutside => {
+                PieceKind::Masks
+            }
         }
     }
 
@@ -94,7 +104,32 @@ impl PickedKnob {
             range: 0.0..=LONGEST_FADE,
             format: ValueFormat::seconds().digits(1),
         };
+        let of_a_mask = |label, step, range, format| Looks {
+            label,
+            step,
+            default: mask::default(self),
+            range,
+            format,
+        };
         match self {
+            PickedKnob::BlurStrength => of_a_mask(
+                fl!("studio-mask-amount"),
+                fl!("studio-step-mask-amount"),
+                0.0..=1.,
+                ValueFormat::percent(),
+            ),
+            PickedKnob::BlockSize => of_a_mask(
+                fl!("studio-mask-block"),
+                fl!("studio-step-mask-block"),
+                mask::BLOCKS,
+                ValueFormat::pixels(),
+            ),
+            PickedKnob::DimOutside => of_a_mask(
+                fl!("studio-mask-dim"),
+                fl!("studio-step-mask-dim"),
+                0.0..=1.,
+                ValueFormat::percent(),
+            ),
             PickedKnob::ZoomAmount => Looks {
                 label: Knob::ZoomAmount.label(),
                 step: Knob::ZoomAmount.step(),
@@ -181,6 +216,7 @@ fn tab_with(kind: PieceKind) -> Tab {
         PieceKind::Clips => Tab::Clip,
         PieceKind::Images => Tab::Image,
         PieceKind::Zooms => Tab::Zoom,
+        PieceKind::Masks => Tab::Mask,
         PieceKind::Sounds => Tab::Audio,
     }
 }
@@ -227,6 +263,7 @@ pub(super) struct Picked {
     before: Vec<Sound>,
     clips: Vec<ClipId>,
     images: Vec<Item>,
+    masks: Vec<Item>,
     seen: Option<Seen>,
     sliders: [Entity<InspectorSlider>; PickedKnob::ALL.len()],
     _subscriptions: Vec<Subscription>,
@@ -255,6 +292,7 @@ impl Picked {
             before: Vec::new(),
             clips: Vec::new(),
             images: Vec::new(),
+            masks: Vec::new(),
             seen: None,
             sliders,
             _subscriptions: subscriptions,
@@ -275,6 +313,10 @@ impl Picked {
                 let images = image::chosen(&self.images, doc).into_iter();
                 images.map(|image| image::read(knob, image, doc)).collect()
             }
+            PieceKind::Masks => {
+                let masks = mask::chosen(&self.masks, doc);
+                masks.filter_map(|m| mask::read(knob, m.effect)).collect()
+            }
             PieceKind::Sounds => {
                 let sounds = self.sounds.iter();
                 sounds.map(|sound| sound::read(knob, sound)).collect()
@@ -285,7 +327,13 @@ impl Picked {
     fn is_on(&self, knob: PickedKnob, doc: &EditDocument) -> bool {
         match knob {
             PickedKnob::ZoomAmount => doc.zoom.enabled,
-            _ if matches!(knob.kind(), PieceKind::Clips | PieceKind::Images) => true,
+            _ if matches!(
+                knob.kind(),
+                PieceKind::Clips | PieceKind::Images | PieceKind::Masks
+            ) =>
+            {
+                true
+            }
             PickedKnob::SoundVolume => self.sounds.iter().any(|s| !s.is_muted),
             PickedKnob::HowMuchQuieter => self.sounds.iter().all(Sound::is_quieter),
             // A sound that its clip silences cannot be freed.
@@ -306,6 +354,10 @@ impl Picked {
             PieceKind::Sounds => {
                 let sounds = self.before.iter();
                 sounds.flat_map(|s| sound::set(knob, s, value)).collect()
+            }
+            PieceKind::Masks => {
+                let masks = mask::chosen(&self.masks, doc);
+                masks.filter_map(|m| mask::set(knob, m, value)).collect()
             }
             PieceKind::Clips => Vec::new(),
         }
@@ -385,9 +437,11 @@ impl Inspector {
 
     pub(super) fn selection_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (items, clips) = (self.selected_items(cx), self.selected_clips(cx));
-        let images = self.timeline.read(cx).selected_images(cx);
+        let timeline = self.timeline.read(cx);
+        let (images, masks) = (timeline.selected_images(cx), timeline.selected_masks(cx));
         let has_same_items = items == self.picked.items;
-        if has_same_items && (&clips, &images) == (&self.picked.clips, &self.picked.images) {
+        let before = (&self.picked.clips, &self.picked.images, &self.picked.masks);
+        if has_same_items && (&clips, &images, &masks) == before {
             return;
         }
         // Another piece's change would otherwise take the place of this one's.
@@ -396,6 +450,7 @@ impl Inspector {
             self.show(self.tab_before, cx);
         }
         (self.picked.clips, self.picked.images) = (clips, images);
+        self.picked.masks = masks;
         if !has_same_items {
             self.picked.items = items;
             self.show_picked(cx);

@@ -16,7 +16,7 @@ made off the UI thread, into the project's `cache` folder; one that cannot be ma
 plain. Pressing a clip starts a gesture, which becomes a trim or a move after 4 px and otherwise is
 a click. A trim edits the document as it goes, as one step; a move edits it when it is dropped.
 
-Clips, images, zooms and sounds are pieces. `piece` holds what is the same for all of them: the outline,
+Clips, images, zooms, effects and sounds are pieces. `piece` holds what is the same for all of them: the outline,
 the edges, the focus ring, a lost file and the part past the end of the video (`look`), the fades (`fades`), the Tab stop, press, click, drag and nudge. `bar` moves and resizes a
 piece along the video in frames, knows nothing of its kind, and leaves the edit to the end of the drag.
 Each kind has a folder in `kinds` with what the `Parts` trait asks for: its pieces, their limits, its
@@ -34,8 +34,12 @@ faded in. `media` makes the small pictures of them off the UI thread. `place` ho
 image is in the frame, for the frame on the picture and for the panel alike; a filled image that is moved or
 sized goes on with all of it, also what was cut away.
 
-A lane above the clips shows the zooms, when there are any. `stretch` says where a part of a source
-plays, how much room it has there and which part it is after a move.
+Zooms and effects (blur, pixelate and highlight, which are masks in the document) lie in the time of
+the video that they are on, so they follow its cuts and speed. Both are a `Spanned`, which holds how they
+are moved and resized, and both are drawn by `bars`. `stretch` says where a part of a source plays, how much
+room it has there and which part it is after a move. Zooms cannot overlap and have one lane above the clips;
+effects at the same time have a row each. A new effect lies in the middle of what is seen of the video at that
+moment.
 
 Under the video every stretch of sound is a piece of its own, tied to its clip or free. `sounds` works
 the pieces and their rows out of the document whenever it changes, so a row stays as it is during a
@@ -54,7 +58,7 @@ is linked by its full path, not copied into the project. When zooms or sounds ar
 on the timeline it goes to their tab, with their options at its top. `picked` holds those options and
 the sliders that say Mixed when the selected pieces differ.
 
-A selected clip and a selected image have a tab each, Clip and Image, which is there only while one is
+A selected clip, image and effect have a tab each, Clip, Image and Effect, which is there only while one is
 selected and is opened by a press on it or by Settings in the menu, never by selecting. When it goes, the
 tab before it is shown again. The choices for a clip are the ones in the clip's menu, made by the same functions of `Timeline`
 in `kinds/clips/edits`; only the slide of the speed is the inspector's, so that it is one undo step.

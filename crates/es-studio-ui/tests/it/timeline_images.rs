@@ -71,7 +71,7 @@ fn places(studio: &mut Studio) -> Vec<Range<i64>> {
 
 pub fn on_image(studio: &mut Studio, item: usize, frame: i64) -> Point<Pixels> {
     let item = Item::Image(ids(studio)[item]);
-    let place = studio.timeline(|t, cx| t.image_place(item, frame, cx));
+    let place = studio.timeline(|t, cx| t.piece_place(item, frame, cx));
     place.unwrap_or_else(|| panic!("{item:?} is not shown"))
 }
 

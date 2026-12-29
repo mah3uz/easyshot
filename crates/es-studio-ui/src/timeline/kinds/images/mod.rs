@@ -19,7 +19,7 @@ use es_model::studio::{EditDocument, FrameRate, ImageId, ImagePiece, MIN_CLIP, S
 use es_studio::image_frames;
 use es_studio::ops::{ImageDuplicate, ImageMove, ImageRemove, ImageTrim, Op};
 use es_ui::components::MenuEntry;
-use gpui::{App, Context, Pixels, Point, point};
+use gpui::{App, Context};
 use std::cmp::Reverse;
 use std::ops::Range;
 
@@ -87,7 +87,7 @@ pub(crate) fn image_of(item: Item) -> Option<ImageId> {
     }
 }
 
-fn frames(fps: FrameRate, length: Ticks) -> i64 {
+pub(super) fn frames(fps: FrameRate, length: Ticks) -> i64 {
     whole_frames(length, a_frame(fps, Speed::NORMAL))
 }
 
@@ -226,11 +226,6 @@ impl Timeline {
             images.push(image.moved(self.map.fps(), &dragging.frames));
         }
         images
-    }
-
-    pub fn image_place(&self, item: Item, frame: i64, cx: &App) -> Option<Point<Pixels>> {
-        let row = self.image(item)?.row();
-        Some(point(self.place(frame).x, self.middle_of(row, cx)?))
     }
 
     pub(crate) fn selected_images(&self, cx: &App) -> Vec<Item> {

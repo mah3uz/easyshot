@@ -106,7 +106,7 @@ impl Inspector {
             Some(Repeat::No) => (0, None),
             Some(Repeat::ToEnd) => (1, None),
             Some(Repeat::For(length)) => (2, Some(clock(length))),
-            None => (2, Some(fl!("studio-sound-repeat-mixed"))),
+            None => (2, Some(fl!("studio-mixed"))),
         };
         let names = [
             fl!("studio-sound-repeat-no"),

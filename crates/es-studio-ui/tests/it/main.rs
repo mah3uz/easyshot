@@ -37,6 +37,8 @@ mod timeline_images;
 mod timeline_images_looks;
 mod timeline_looks;
 mod timeline_marks;
+mod timeline_masks;
+mod timeline_masks_looks;
 mod timeline_menus;
 mod timeline_menus_looks;
 mod timeline_music;

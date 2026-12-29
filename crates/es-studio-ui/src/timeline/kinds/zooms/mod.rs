@@ -1,14 +1,14 @@
 mod lane;
 mod menu;
-mod stretch;
 
-use super::{At, Parts, PieceKind};
+use super::spanned::Spanned;
+use super::{At, Parts, PieceKind, stretch};
 use crate::Item;
 use crate::strings::fl;
 use crate::timeline::lanes::{Lanes, View};
 use crate::timeline::menu::{Asked, Choices};
 use crate::timeline::piece::Piece;
-use crate::timeline::piece::bar::{Dragging, Edge, Grip, Held};
+use crate::timeline::piece::bar::{Grip, Held};
 use crate::timeline::piece::look::Lane;
 use crate::timeline::rows::{RULER, Row};
 use crate::timeline::{Timeline, Tool};
@@ -18,41 +18,19 @@ use es_studio::ops::{Op, ZoomAdd, ZoomMove, ZoomRemove, ZoomSet};
 use es_ui::components::MenuEntry;
 use gpui::{App, ClickEvent, Context, Pixels, Point, Window, point, px};
 use std::ops::Range;
-use stretch::{Stretch, stretches};
 
 const LENGTH: Ticks = Ticks(2 * Ticks::PER_SECOND);
 /// A shorter one ends before the picture has moved in.
 const LEAST: Ticks = Ticks::from_millis(500);
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Zoomed {
-    pub cue: ZoomCue,
-    source_length: Ticks,
-    pub stretches: Vec<Stretch>,
-}
-
-impl Zoomed {
-    pub fn has_edge(&self, stretch: &Stretch, edge: Edge) -> bool {
-        self.stretches.iter().all(|s| match edge {
-            Edge::Start => stretch.span.start <= s.span.start,
-            Edge::End => stretch.span.end >= s.span.end,
-        })
-    }
-}
+pub type Zoomed = Spanned<ZoomCue>;
 
 pub fn zooms(doc: &EditDocument, map: &TimeMap) -> Vec<Zoomed> {
     let cues = doc.zoom.cues.iter();
-    let mut zooms: Vec<Zoomed> = cues
-        .map(|cue| Zoomed {
-            cue: cue.clone(),
-            source_length: doc
-                .source(cue.span.source)
-                .map_or(Ticks::MAX, |s| s.duration),
-            stretches: stretches(map, cue.span),
-        })
-        .filter(|zoom| !zoom.stretches.is_empty())
-        .collect();
-    zooms.sort_by_key(|zoom| zoom.stretches[0].frames.start);
+    let zooms =
+        cues.filter_map(|cue| Spanned::new((Item::Zoom(cue.id), cue.clone()), cue.span, doc, map));
+    let mut zooms: Vec<Zoomed> = zooms.collect();
+    zooms.sort_by_key(Spanned::first_frame);
     zooms
 }
 
@@ -71,12 +49,7 @@ pub struct Zooms;
 
 impl Parts for Zooms {
     fn pieces(&self, timeline: &Timeline) -> Vec<Piece> {
-        let zooms = timeline.zooms.iter();
-        let pieces = zooms.map(|zoom| Piece {
-            item: Item::Zoom(zoom.cue.id),
-            places: zoom.stretches.iter().map(|s| s.frames.clone()).collect(),
-        });
-        pieces.collect()
+        timeline.zooms.iter().map(Spanned::piece).collect()
     }
 
     fn lane(&self, lanes: &mut Lanes, view: &View, row: &Row, cx: &mut Context<Lanes>) -> Lane {
@@ -130,10 +103,8 @@ impl Parts for Zooms {
     ) -> Option<Held> {
         let (map, id) = (&timeline.map, zoom_of(item)?);
         let zoom = timeline.zoomed(id)?;
-        let from = zoom.stretches.get(place)?.frames.clone();
         let others = timeline.other_zooms(Some(id));
-        let room = stretch::room(map, from.start, zoom.cue.span.start, &others);
-        Some(Held::new(from, grip, room, frames(map.fps(), LEAST)))
+        zoom.held(map, (place, grip), &others, frames(map.fps(), LEAST))
     }
 
     fn moved(
@@ -144,9 +115,9 @@ impl Parts for Zooms {
         to: &Range<i64>,
     ) -> Option<(String, Vec<Op>)> {
         let id = zoom_of(item)?;
-        let was = timeline.zoomed(id)?.cue.span;
-        let span = timeline.zoom_span(id, held, to);
-        let span = span.filter(|span| *span != was)?;
+        let (zoom, others) = (timeline.zoomed(id)?, timeline.other_zooms(Some(id)));
+        let span = zoom.moved(&timeline.map, held, to, &others);
+        let span = span.filter(|span| *span != zoom.span)?;
         let label = match held.grip {
             Grip::Body => fl!("studio-step-zoom-move"),
             Grip::Edge(_) => fl!("studio-step-zoom-length"),
@@ -166,16 +137,10 @@ impl Timeline {
 
     pub(crate) fn zooms_now(&self) -> Vec<Zoomed> {
         let mut zooms = self.zooms.clone();
-        if let Some(Dragging {
-            item: Item::Zoom(id),
-            held,
-            frames,
-            ..
-        }) = self.dragging()
-            && let Some(span) = self.zoom_span(*id, held, frames)
-            && let Some(zoom) = zooms.iter_mut().find(|z| z.cue.id == *id)
+        if let Some(dragging) = self.dragging()
+            && let Some(zoom) = zooms.iter_mut().find(|z| z.item == dragging.item)
         {
-            zoom.stretches = stretches(&self.map, span);
+            zoom.follow(dragging, &self.map, &self.other_zooms(Some(zoom.what.id)));
         }
         zooms
     }
@@ -185,25 +150,12 @@ impl Timeline {
     }
 
     fn zoomed(&self, id: ZoomId) -> Option<&Zoomed> {
-        self.zooms.iter().find(|z| z.cue.id == id)
+        self.zooms.iter().find(|z| z.what.id == id)
     }
 
     fn other_zooms(&self, id: Option<ZoomId>) -> Vec<SourceSpan> {
-        let others = self.zooms.iter().filter(|z| Some(z.cue.id) != id);
-        others.map(|z| z.cue.span).collect()
-    }
-
-    fn zoom_span(&self, id: ZoomId, held: &Held, to: &Range<i64>) -> Option<SourceSpan> {
-        let zoom = self.zoomed(id)?;
-        let span = zoom.cue.span;
-        if *to == held.from {
-            return Some(span);
-        }
-        let stretch = zoom.stretches.iter().find(|s| s.frames == held.from)?;
-        let all = (span, &zoom.stretches[..]);
-        let moved = stretch::carried(&self.map, all, (stretch, held.grip), to)?;
-        let others = self.other_zooms(Some(id));
-        stretch::apart(moved, span.start, &others, zoom.source_length)
+        let others = self.zooms.iter().filter(|z| Some(z.what.id) != id);
+        others.map(|z| z.span).collect()
     }
 
     pub(crate) fn selected_zooms(&self, cx: &gpui::App) -> Vec<ZoomId> {
@@ -217,7 +169,7 @@ impl Timeline {
 
     pub(crate) fn lock_zooms(&mut self, is_locked: bool, cx: &mut Context<Self>) {
         let zooms = self.selected_zooms(cx);
-        let differs = |id: &&ZoomId| self.zoomed(**id).is_none_or(|z| z.cue.locked != is_locked);
+        let differs = |id: &&ZoomId| self.zoomed(**id).is_none_or(|z| z.what.locked != is_locked);
         let ops = zooms.iter().filter(differs).map(|id| {
             Op::from(ZoomSet {
                 locked: Some(is_locked),
@@ -251,16 +203,8 @@ impl Timeline {
             ease: None,
             r#as: None,
         };
-        if !self.change_all(fl!("studio-menu-add-zoom"), vec![op.into()], cx) {
-            return;
-        }
-        let document = self.session.read(cx).document();
-        if let Some(item) = document.and_then(|doc| Zooms.newest(doc)) {
-            self.focus_piece(item, window, cx);
-            self.session.update(cx, |s, cx| s.select([item], cx));
-            self.enter(item, 0, cx);
-        }
-        self.redraw(cx);
+        let label = fl!("studio-menu-add-zoom");
+        self.add_piece(PieceKind::Zooms, label, op.into(), window, cx);
     }
 
     pub(crate) fn add_zoom_at(

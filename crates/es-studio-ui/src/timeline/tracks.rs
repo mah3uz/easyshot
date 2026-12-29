@@ -99,7 +99,9 @@ impl Timeline {
             .icon(IconName::Settings)
             .on_click(cx.listener(move |t, _, _, cx| {
                 match track {
-                    Some(track @ (Kind::Files(_) | Kind::Images(_))) => t.select_track(track, cx),
+                    Some(track @ (Kind::Files(_) | Kind::Images(_) | Kind::Masks(_))) => {
+                        t.select_track(track, cx)
+                    }
                     Some(_) => t.click_nothing(cx),
                     None => {}
                 }

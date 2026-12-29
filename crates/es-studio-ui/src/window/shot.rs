@@ -67,6 +67,16 @@ impl Planned {
     }
 }
 
+pub(crate) fn part_seen(
+    document: Arc<EditDocument>,
+    records: &Records,
+    folder: &Path,
+    frame: i64,
+) -> Option<UnitRect> {
+    let plan = Planned::new(document, records, folder).planner.plan(frame);
+    plan.screen.first().map(|layer| layer.crop)
+}
+
 impl Shot {
     pub fn scale(&self) -> f64 {
         f64::from(self.picture.size.width) / self.frame.width

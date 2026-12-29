@@ -85,7 +85,7 @@ pub fn track_mute(
             let ops = mute_ops(timeline.sounds(), &items, !is_muted);
             (is_muted, mute_label(!is_muted, items.len()), ops)
         }
-        Kind::Images(_) | Kind::Clips | Kind::Zooms => return None,
+        Kind::Images(_) | Kind::Zooms | Kind::Masks(_) | Kind::Clips => return None,
     };
     let mute = mute_row(is_muted, 1)
         .disabled(!timeline.can_edit(cx))

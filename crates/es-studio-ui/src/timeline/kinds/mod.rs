@@ -1,6 +1,10 @@
+mod bars;
 pub mod clips;
 pub mod images;
+pub mod masks;
 pub mod sounds;
+mod spanned;
+mod stretch;
 pub mod zooms;
 
 use super::Timeline;
@@ -23,17 +27,25 @@ pub enum PieceKind {
     Clips,
     Images,
     Zooms,
+    Masks,
     Sounds,
 }
 
 impl PieceKind {
-    pub const ALL: [PieceKind; 4] = [Self::Clips, Self::Images, Self::Zooms, Self::Sounds];
+    pub const ALL: [PieceKind; 5] = [
+        Self::Clips,
+        Self::Images,
+        Self::Zooms,
+        Self::Masks,
+        Self::Sounds,
+    ];
 
     pub fn of(item: Item) -> Option<PieceKind> {
         match item {
             Item::Clip(_) => Some(Self::Clips),
             Item::Image(_) => Some(Self::Images),
             Item::Zoom(_) => Some(Self::Zooms),
+            Item::Mask(_) => Some(Self::Masks),
             Item::TiedSound(..) | Item::FreeSound(_) => Some(Self::Sounds),
             _ => None,
         }
@@ -43,6 +55,7 @@ impl PieceKind {
         match row.kind {
             rows::Kind::Images(_) => Self::Images,
             rows::Kind::Zooms => Self::Zooms,
+            rows::Kind::Masks(_) => Self::Masks,
             rows::Kind::Clips => Self::Clips,
             rows::Kind::Sound(_) | rows::Kind::More(..) | rows::Kind::Files(_) => Self::Sounds,
         }
@@ -53,6 +66,7 @@ impl PieceKind {
             Self::Clips => &clips::Clips,
             Self::Images => &images::Images,
             Self::Zooms => &zooms::Zooms,
+            Self::Masks => &masks::Masks,
             Self::Sounds => &sounds::Sounds,
         }
     }

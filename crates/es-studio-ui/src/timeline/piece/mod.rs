@@ -9,8 +9,8 @@ use super::kinds::{At, PieceKind};
 use crate::{Item, StudioSession};
 use bar::{Dragging, Grip};
 use es_engine::player::Seek;
-use es_studio::ops::Batch;
-use gpui::{ClickEvent, Context, FocusHandle, Pixels, Window};
+use es_studio::ops::{Batch, Op};
+use gpui::{ClickEvent, Context, FocusHandle, Pixels, Point, Window, point};
 use std::ops::Range;
 
 /// In the slowest clip four frames show one moment.
@@ -78,6 +78,11 @@ impl Timeline {
     pub(crate) fn piece(&self, item: Item) -> Option<&Piece> {
         let mut pieces = self.pieces(PieceKind::of(item)?).iter();
         pieces.find(|p| p.item == item)
+    }
+
+    pub fn piece_place(&self, item: Item, frame: i64, cx: &gpui::App) -> Option<Point<Pixels>> {
+        let row = self.row_of(item)?;
+        Some(point(self.place(frame).x, self.middle_of(row, cx)?))
     }
 
     pub(crate) fn focus_of(&self, kind: PieceKind) -> &FocusHandle {
@@ -225,6 +230,27 @@ impl Timeline {
         let is_chosen = self.session.read(cx).selection().contains(&item);
         if is_chosen && kind.parts().brings_the_playhead() {
             self.enter(item, place, cx);
+        }
+        self.redraw(cx);
+    }
+
+    pub(crate) fn add_piece(
+        &mut self,
+        kind: PieceKind,
+        label: String,
+        op: Op,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.change_all(label, vec![op], cx) {
+            return;
+        }
+        let document = self.session.read(cx).document();
+        if let Some(item) = document.and_then(|doc| kind.parts().newest(doc)) {
+            self.focus_piece(item, window, cx);
+            self.session.update(cx, |s, cx| s.select([item], cx));
+            self.bring_later(item, cx);
+            self.enter(item, 0, cx);
         }
         self.redraw(cx);
     }

@@ -12,6 +12,7 @@ use gpui::{
 use gpui_component::Icon;
 
 const TABS_HEIGHT: Pixels = px(54.);
+const MOST_WITH_ROOM_BETWEEN: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -21,16 +22,18 @@ pub enum Tab {
     Audio,
     Clip,
     Image,
+    Mask,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [
+    pub const ALL: [Tab; 7] = [
         Tab::Background,
         Tab::Cursor,
         Tab::Zoom,
         Tab::Audio,
         Tab::Clip,
         Tab::Image,
+        Tab::Mask,
     ];
 
     pub(super) fn label(self) -> String {
@@ -41,6 +44,7 @@ impl Tab {
             Tab::Audio => fl!("studio-tab-audio"),
             Tab::Clip => fl!("studio-tab-clip"),
             Tab::Image => fl!("studio-tab-image"),
+            Tab::Mask => fl!("studio-tab-mask"),
         }
     }
 
@@ -52,6 +56,7 @@ impl Tab {
             Tab::Audio => IconName::AudioLines,
             Tab::Clip => IconName::Film,
             Tab::Image => IconName::Images,
+            Tab::Mask => IconName::Droplet,
         }
     }
 
@@ -59,6 +64,7 @@ impl Tab {
         match self {
             Tab::Clip => Some(PieceKind::Clips),
             Tab::Image => Some(PieceKind::Images),
+            Tab::Mask => Some(PieceKind::Masks),
             Tab::Background | Tab::Cursor | Tab::Zoom | Tab::Audio => None,
         }
     }
@@ -94,7 +100,13 @@ impl Inspector {
     }
 
     pub(super) fn tab_row(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
-        let tabs = self.tabs_shown(cx).into_iter().map(|tab| {
+        let tabs = self.tabs_shown(cx);
+        let beside = if tabs.len() > MOST_WITH_ROOM_BETWEEN {
+            px(1.)
+        } else {
+            px(4.)
+        };
+        let tabs = tabs.into_iter().map(|tab| {
             let i = tab as usize;
             let is_open = tab == self.tab;
             let (accent, hover) = (t.accent, t.hover_fill);
@@ -109,7 +121,8 @@ impl Inspector {
                 .items_center()
                 .justify_center()
                 .gap(px(3.))
-                .px(px(4.))
+                .min_w_0()
+                .px(beside)
                 .py(px(5.))
                 .rounded(t.metrics.button_radius)
                 .border(t.metrics.focus_ring)
@@ -123,7 +136,7 @@ impl Inspector {
                 } else {
                     colour
                 }))
-                .child(tab.label())
+                .child(div().max_w_full().truncate().child(tab.label()))
                 .on_click(cx.listener(move |this, _, _, cx| this.show(tab, cx)))
         });
         div()

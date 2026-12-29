@@ -2,8 +2,9 @@ use super::shot::{On, Shot};
 use crate::Item;
 use crate::strings::fl;
 use crate::timeline::kinds::images::place::{LEAST_WIDTH, place_op, put_in, whole_of};
+use crate::timeline::kinds::masks;
 use es_geom::{Rect, Size};
-use es_model::studio::{EditDocument, ImagePiece, Mask, MaskEffect, UnitRect};
+use es_model::studio::{EditDocument, ImagePiece, Mask, UnitRect};
 use es_studio::ops::{MaskSet, Op};
 use es_studio::{TimeMap, image_frames};
 use gpui::{CursorStyle, Pixels, Point};
@@ -63,11 +64,7 @@ fn mask(mask: &Mask) -> Placed {
         keeps_shape: false,
         stays: Stays::Whole,
         least: [LEAST_MASK; 2],
-        name: match mask.effect {
-            MaskEffect::Blur { .. } => fl!("studio-mask-blur"),
-            MaskEffect::Pixelate { .. } => fl!("studio-mask-pixelate"),
-            MaskEffect::Highlight { .. } => fl!("studio-mask-highlight"),
-        },
+        name: masks::name(mask.effect),
         set: Box::new(move |rect| {
             let set = MaskSet {
                 rect: Some(rect),

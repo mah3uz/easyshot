@@ -16,7 +16,7 @@ pub use canvas::{Canvas, CanvasEvent};
 pub use close::Answer;
 pub use panes::Place;
 pub use pin::Pin;
-pub(crate) use shot::{SHORT_SIDE, part_at};
+pub(crate) use shot::{SHORT_SIDE, part_at, part_seen};
 pub use states::Fix;
 pub use toolbar::Toolbar;
 pub use transport::{Transport, clock};
