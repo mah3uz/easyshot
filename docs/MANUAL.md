@@ -843,7 +843,7 @@ shape is Fit, Fill or Follow Pointer, and a Watermark image with its corner, siz
 
 The Cursor tab has Show cursor, Size, Smoothing, Motion blur, Hide when still, click effects and
 Keys. Because easyshot does not record the pointer's movements, the Studio has no cursor of its
-own to draw over your recordings. With the cursor in the video (the default) the tab says it is
+own to draw over your recordings, and no click effects. With the cursor in the video (the default) the tab says it is
 part of the video and cannot be changed. Keys can be shown, in a place you choose, for a
 recording made with Cursor off and Keystrokes on that has a click in it.
 
@@ -1621,7 +1621,7 @@ are not part of easyshot.
 Easy Studio has these limits:
 
 - easyshot does not record the pointer's movements, so the Studio cannot restyle or smooth the
-  cursor of its recordings.
+  cursor of its recordings, or draw click effects on them.
 - A blur or highlight does not follow things that move in the recording.
 - GIF videos cannot be edited.
 - Filler words are found in English only.

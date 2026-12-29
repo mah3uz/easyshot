@@ -295,7 +295,7 @@ More in the manual: [Recording](MANUAL.md#recording).
 - Crops the whole video.
 - Puts the video on a colour, gradient or wallpaper, with padding, corners, shadow, shape and a watermark.
 - Saves the background, frame, cursor and zoom style as a look, and can start new videos with it.
-- Shows click effects and keys for recordings made with Keystrokes on; keys need Cursor off and a click in the recording.
+- Shows the keys you pressed, for a recording made with Keystrokes on and Cursor off that has a click in it.
 - Writes captions from what is said, with the sound staying on your computer (needs a processor with AVX2), and saves them as SRT or VTT.
 - Cuts words out of the video by choosing them in the transcript, and finds and replaces what is written.
 - Finds silences and English filler words, and removes the ones you leave ticked.
