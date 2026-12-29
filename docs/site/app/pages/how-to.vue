@@ -4,7 +4,7 @@ const { siteUrl, repo } = useRuntimeConfig().public
 usePageSeo({
   title: 'How to take screenshots and record your screen on Wayland',
   description:
-    'Install easyshot, bind your keys on Hyprland, sway or niri, and take, annotate, record and share your first capture. A step-by-step guide.',
+    'Install easyshot, bind your keys on Hyprland, sway or niri, and take, annotate, record, edit and share your first capture. A step-by-step guide.',
   path: '/how-to',
 })
 
@@ -16,6 +16,7 @@ const steps = [
   { id: 'capture', title: 'Take a screenshot' },
   { id: 'annotate', title: 'Annotate and export' },
   { id: 'record', title: 'Record your screen' },
+  { id: 'studio', title: 'Edit a video' },
   { id: 'share', title: 'Share a link' },
   { id: 'settings', title: 'Settings and files' },
   { id: 'agents', title: 'Use it from an AI agent' },
@@ -24,7 +25,7 @@ const steps = [
 const needs = [
   { icon: 'monitor', title: 'A Wayland compositor', text: 'Hyprland 0.57+, sway 1.12 or niri 26.04 (built for niri, not tested on it). Others with layer-shell and a capture protocol work for basic capture. Not KDE or GNOME.' },
   { icon: 'scan-text', title: 'Tesseract (optional)', text: 'For text capture (OCR) and Smart Redaction. Install the English data too, for example tesseract-data-eng.' },
-  { icon: 'video', title: 'A recorder (optional)', text: 'gpu-screen-recorder (preferred) or wf-recorder for recording; ffmpeg for trimming and export. To play videos in the trim viewer: GStreamer good plugins and gst-libav. To record a window from its own picture: also an H.264 parser and encoder.' },
+  { icon: 'video', title: 'A recorder (optional)', text: 'gpu-screen-recorder (preferred) or wf-recorder for recording; ffmpeg for trimming and export. To play videos in the trim viewer and Easy Studio: GStreamer good plugins and gst-libav. To record a window from its own picture: also an H.264 parser and encoder.' },
 ]
 
 const keys = [
@@ -59,6 +60,21 @@ const editorKeys = [
   ['Space + drag', 'Pan the canvas'],
   ['Mouse wheel', 'Zoom about the pointer (two-finger touchpad scroll pans)'],
   ['Tab', 'Select the next shape'],
+]
+
+const studioKeys = [
+  ['Space', 'Play or pause'],
+  ['Left / Right', 'Previous or next frame (Shift: 1 second)'],
+  ['Ctrl B', 'Split at the playhead'],
+  ['Delete', 'Delete what is selected'],
+  ['I / O', 'Set where the export starts or ends'],
+  ['M', 'Add a marker, or name it'],
+  ['Z', 'Add a zoom'],
+  ['B / H', 'Add a blur or a highlight'],
+  ['Shift C', 'Crop the video'],
+  ['Ctrl F', 'Find in words'],
+  ['Ctrl Z', 'Undo (Ctrl+Shift+Z: redo)'],
+  ['Ctrl E', 'Export'],
 ]
 
 const files = [
@@ -160,7 +176,7 @@ useHead({
           From install to your <span class="grad-text">first screenshot</span>.
         </h1>
         <p class="rise max-w-[600px] text-[clamp(17px,2vw,20px)] text-fg-2" style="--d: 0.16s">
-          Nine short steps, and a tenth if you use an AI agent. About ten minutes, most of it spent choosing which keys to use.
+          Ten short steps, and an eleventh if you use an AI agent. About ten minutes, most of it spent choosing which keys to use.
         </p>
         <div class="rise flex flex-wrap justify-center gap-2" style="--d: 0.24s">
           <span v-for="c in ['Hyprland', 'sway', 'niri']" :key="c" class="rounded-full border border-line bg-surface px-3 py-1 text-[13px] font-medium text-fg-2 shadow-soft">{{ c }}</span>
@@ -276,8 +292,37 @@ easyshot record stop     # stop; the recording lands as a deck card" />
         </HowStep>
 
         <!-- 8 -->
-        <HowStep :n="8" id="share" title="Share a link">
-          <p>Press <strong>Share</strong> on a capture's card, in the editor or in the trim viewer. Give the link a title if you like, press <strong>Share</strong> (Enter works too); with easyshot Free you also pick how long it lasts, 1, 3 or 7 days. The link is copied at once, and a toast shows the upload with <strong>Cancel</strong>, then <strong>Open</strong> and <strong>Copy Link</strong>. A card with a live link carries a small cloud mark.</p>
+        <HowStep :n="8" id="studio" title="Edit a video">
+          <p>When a trim is not enough, use Easy Studio, the video editor inside easyshot. It never changes the recording: your edits are kept beside it and save by themselves, and Export makes a new file.</p>
+
+          <h3 class="text-xl text-fg">Open a recording</h3>
+          <p>Press <strong>Open in Studio</strong> on the recording's card, in the trim viewer beside Export, or in the gallery's menu for a video. Once you have edited a video, that menu reads <strong>Continue Editing</strong>. The settings are on the left, the picture is in the middle and the timeline is at the bottom, with a track for each kind of thing.</p>
+
+          <h3 class="text-xl text-fg">Cut</h3>
+          <p>Go to the place with <kbd>Space</kbd> or a click on the ruler and press <kbd>Ctrl</kbd> <kbd>B</kbd> to split the clip there. Select the part you do not want and press <kbd>Delete</kbd>; the rest closes up. Drag a clip's edge to trim it, or the clip itself to move it. <strong>Speed</strong> in the clip's menu makes it faster or slower. In the Audio tab, <strong>Find Silences…</strong> lists the quiet parts and removes the ones you leave ticked.</p>
+
+          <h3 class="text-xl text-fg">Zoom</h3>
+          <p>Press <kbd>Z</kbd> to add a zoom, drag its ends to set how long it lasts, and set its amount and what it follows in the Zoom tab. <strong>Zoom at Clicks</strong> in the same tab makes zooms where you clicked. It needs a recording made with <strong>Settings › Recording › Keystrokes</strong> on (its row there shows whether it is working), on a desktop where easyshot can read the pointer's place.</p>
+
+          <h3 class="text-xl text-fg">Add captions</h3>
+          <p>In the Captions tab, choose a quality and a language, and the Studio writes what is said on the picture. The sound stays on your computer; the speech model is downloaded once, 60 to 574 MB depending on the quality. Then open <strong>Words</strong>: click a word to go there, press <strong>Correct…</strong> to fix it, or drag over words and press <strong>Delete</strong> to cut them out of the video. <strong>SRT…</strong> and <strong>VTT…</strong> save the captions as files. Captions need a processor with AVX2.</p>
+
+          <h3 class="text-xl text-fg">Export</h3>
+          <p>Press <kbd>Ctrl</kbd> <kbd>E</kbd>, choose the format (MP4, WebM or GIF), the size up to 4K, the frames per second and the quality, then press <kbd>Enter</kbd>. The file goes to <code>~/Videos/easyshot/</code> and never replaces another. When it is done you can show it in its folder or share it as a link.</p>
+
+          <div class="grid gap-2 sm:grid-cols-2">
+            <div v-for="k in studioKeys" :key="k[0]" class="flex items-center justify-between gap-4 rounded-card-sm border border-line bg-surface px-4 py-3 text-[14px]">
+              <span class="text-fg-2">{{ k[1] }}</span>
+              <span class="flex shrink-0 gap-1"><template v-for="part in k[0].split(' ')" :key="part"><span v-if="part === '/'" class="text-fg-3">/</span><kbd v-else>{{ part }}</kbd></template></span>
+            </div>
+          </div>
+          <p>You can change these in <strong>Settings › Shortcuts</strong>, under Video Editing. Text, pictures, music, blur, title cards and backgrounds are in the <a :href="`${repo}/blob/main/docs/MANUAL.md#easy-studio`" rel="noopener" class="text-accent underline">manual</a>.</p>
+          <Callout>A blur or highlight covers one place on the video and does not follow things that move. Watch the export before you share something you meant to hide.</Callout>
+        </HowStep>
+
+        <!-- 9 -->
+        <HowStep :n="9" id="share" title="Share a link">
+          <p>Press <strong>Share</strong> on a capture's card, in the editor, in the trim viewer or after an export in Easy Studio. Give the link a title if you like, press <strong>Share</strong> (Enter works too); with easyshot Free you also pick how long it lasts, 1, 3 or 7 days. The link is copied at once, and a toast shows the upload with <strong>Cancel</strong>, then <strong>Open</strong> and <strong>Copy Link</strong>. A card with a live link carries a small cloud mark.</p>
           <p>There is no destination to choose and no first-share step: pressing <strong>Share</strong> is the consent. Shares go to easyshot Free by default, and to your own bucket once you set it up in <strong>Settings › Sharing</strong>. The days choice shows only for easyshot Free.</p>
           <div class="grid gap-4 sm:grid-cols-2">
             <div v-for="t in shareTargets" :key="t.title" class="card grid content-start gap-3 p-5">
@@ -291,11 +336,11 @@ easyshot record stop     # stop; the recording lands as a deck card" />
           <Callout>Share links are unlisted, not private: anyone who has a link can open it. Free shares follow the <NuxtLink to="/terms" class="text-accent underline">Terms of Service</NuxtLink>.</Callout>
         </HowStep>
 
-        <!-- 9 -->
-        <HowStep :n="9" id="settings" title="Settings and files">
+        <!-- 10 -->
+        <HowStep :n="10" id="settings" title="Settings and files">
           <p>Easyshot in your app menu, or <code>easyshot</code> on its own, opens the Home window: your media gallery and Settings, one tab each. The tray's Settings item and <code>easyshot settings</code> open it on Settings. Every change applies at once. You can also edit <code>config.toml</code> by hand: easyshot watches it and applies changes live.</p>
           <p>In the gallery, select several items with Ctrl+click, Shift+click, their checkboxes or a box you drag, then copy them, save them to a folder or delete them from the toolbar, or drag them into another app. Space previews an item and the arrow keys go through the rest. What you delete goes to the Trash, with an <strong>Undo</strong>. <strong>Delete All</strong> in the More menu clears what the view shows.</p>
-          <Callout>AI agents and scripts can use <code>easyshot agent</code> to capture, read text, record and annotate. Step 10, <a href="#agents" class="text-accent underline">Use it from an AI agent</a>, sets it up.</Callout>
+          <Callout>AI agents and scripts can use <code>easyshot agent</code> to capture, read text, record and annotate. Step 11, <a href="#agents" class="text-accent underline">Use it from an AI agent</a>, sets it up.</Callout>
           <dl class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
             <div v-for="f in files" :key="f[0]" class="grid gap-1 px-4 py-3 sm:grid-cols-[200px_1fr]">
               <dt class="text-[14px] font-medium">{{ f[0] }}</dt>
@@ -304,8 +349,8 @@ easyshot record stop     # stop; the recording lands as a deck card" />
           </dl>
         </HowStep>
 
-        <!-- 10 -->
-        <HowStep :n="10" id="agents" title="Use it from an AI agent">
+        <!-- 11 -->
+        <HowStep :n="11" id="agents" title="Use it from an AI agent">
           <p><code>easyshot agent</code> (or <code>easyshot ai</code>) lets an AI agent or a script list your outputs and windows, take screenshots, read text and QR codes, annotate an image, and record a short demo and export it. With <code class="whitespace-nowrap">--json</code> each command prints exactly one JSON object, errors included, and each kind of error has its own exit code.</p>
 
           <h3 class="text-xl text-fg">Turn agent access on</h3>

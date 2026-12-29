@@ -10,7 +10,7 @@ function watchIntro() {
 usePageSeo({
   title: 'easyshot — screenshots, annotation and screen recording for Linux Wayland',
   description:
-    'A free, open-source alternative to CleanShot for Linux. Capture an area, window, text or scrolling page, annotate it in a full editor, and record your screen on Hyprland, sway and niri.',
+    'A free, open-source alternative to CleanShot for Linux. Capture an area, window, text or scrolling page, annotate it in a full editor, record your screen and edit the video on Hyprland, sway and niri.',
   path: '/',
 })
 
@@ -57,7 +57,7 @@ const faq = [
   },
   {
     q: 'Can I edit recordings into a video?',
-    a: 'Yes, in the <a class="text-accent underline" href="/#trim">trim viewer</a>: trim the start and end, set the sound and the look, and export MP4, WebM or GIF. A full Video Studio is <a class="text-accent underline" href="/#soon">coming soon</a>.',
+    a: 'Yes, in <a class="text-accent underline" href="/#studio">Easy Studio</a>, the video editor inside easyshot: cut clips, zoom in, add captions, sound, pictures, titles and a background, and export MP4, WebM or GIF. Your recording is never changed. For a quick cut, the <a class="text-accent underline" href="/#trim">trim viewer</a> trims the ends, sets the sound and the look, and exports.',
   },
   {
     q: 'Can AI agents use it?',
@@ -79,6 +79,7 @@ const chips = [
   { icon: 'pencil-line', text: 'Annotate' },
   { icon: 'eye-off', text: 'Smart Redaction' },
   { icon: 'video', text: 'Screen recording' },
+  { icon: 'scissors', text: 'Video editing' },
   { icon: 'cloud-upload', text: 'Share a link' },
   { icon: 'pin', text: 'Pin to screen' },
   { icon: 'sparkles', text: 'AI agents (MCP)' },
@@ -99,6 +100,15 @@ const trimPoints = [
   'MP4, WebM or GIF, at the original size or 1080p, 720p or 480p, in High, Balanced or Small quality',
   'Your last choices are remembered',
   'Saved to <code>~/Videos/easyshot</code>, never over an earlier file',
+]
+
+const studioPoints = [
+  { icon: 'scissors', title: 'Cut clips, or cut words', text: 'Split, trim, move and speed up clips. Or delete words from what was said, and they are cut from the video.' },
+  { icon: 'zoom-in', title: 'Zoom in where you clicked', text: 'Zoom at Clicks adds the zooms for you, in a recording made with Keystrokes on. Or add your own, up to 4×.' },
+  { icon: 'captions', title: 'Captions made on your computer', text: 'The sound never leaves it: only the speech model is downloaded, once. Correct the words, pick a style, or save SRT and VTT files.' },
+  { icon: 'audio-lines', title: 'Sound that is easy to hear', text: 'Set each volume, reduce noise and even out loudness. Find the silences and remove them. Music gets quieter when someone speaks.' },
+  { icon: 'pencil-line', title: 'Titles, drawings and blur', text: 'Put text, arrows, shapes, pictures and title cards on the video. Blur, pixelate or highlight one place on it.' },
+  { icon: 'palette', title: 'A look you can use again', text: 'Set a background, padding, corners, shadow and a shape such as 16:9, 9:16 or 1:1. Save it as a look for your next videos.' },
 ]
 
 const sharePoints = [
@@ -156,7 +166,7 @@ useHead({
           applicationSubCategory: 'Screenshot tool',
           operatingSystem: 'Linux (Wayland)',
           description:
-            'Screenshots, annotation and screen recording for Linux on Wayland. A free, open-source alternative to CleanShot.',
+            'Screenshots, annotation, screen recording and video editing for Linux on Wayland. A free, open-source alternative to CleanShot.',
           url: siteUrl,
           image: `${siteUrl}/og.png`,
           codeRepository: repo,
@@ -207,10 +217,10 @@ useHead({
           <span class="hero-word"><span class="grad-text">Wayland</span><span class="hero-sel" aria-hidden="true"><i /><i /><i /><i /><em>812 × 214</em></span></span>.
         </h1>
         <p class="rise mt-[18px] max-w-[600px] text-[clamp(17px,2.3vw,21px)] leading-relaxed text-pretty text-fg-2 max-sm:mt-2.5" style="--d: 0.24s">
-          Capture an area, a window, text or a scrolling page, mark it up in a full editor, and record your screen. All
-          from a key bind, on Hyprland, sway and niri.
+          Capture an area, a window, text or a scrolling page from a key bind, and mark it up in a full editor. Record your
+          screen and edit the video. Made for Hyprland, sway and niri.
         </p>
-        <ul class="rise flex max-w-[760px] flex-wrap justify-center gap-2" style="--d: 0.32s" aria-label="Features">
+        <ul class="rise flex max-w-[800px] flex-wrap justify-center gap-2" style="--d: 0.32s" aria-label="Features">
           <li v-for="c in chips" :key="c.text" class="hero-chip inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-2 text-sm text-fg-2 hover:border-accent hover:text-fg">
             <Icon :name="c.icon" :size="16" class="text-accent" />{{ c.text }}
           </li>
@@ -333,7 +343,7 @@ useHead({
     </section>
 
     <!-- Trim viewer -->
-    <section id="trim" class="py-24 sm:py-32">
+    <section id="trim" class="bg-bg-2/60 pb-24 sm:pb-32">
       <div class="container-x grid items-center gap-12 md:grid-cols-[1.1fr_1fr]">
         <div v-reveal class="order-2 md:order-1"><TrimMock /></div>
         <div v-reveal="0.1" class="order-1 grid gap-4 md:order-2 [&_code]:rounded-md [&_code]:border [&_code]:border-line [&_code]:bg-surface-2 [&_code]:px-1.5 [&_code]:py-px [&_code]:text-[0.88em] [&_code]:whitespace-nowrap [&_code]:text-fg">
@@ -341,7 +351,8 @@ useHead({
           <h2 class="text-[clamp(32px,4.4vw,50px)] leading-[1.05]">Trim it, tune it, export it.</h2>
           <p class="text-lg text-fg-2">
             The trim viewer opens from a recording's card, from the gallery, or with <code>easyshot open video.mp4</code>.
-            Cut the ends, set the sound, pick a look, and export.
+            Cut the ends, set the sound, pick a look, and export. When a trim is not enough,
+            <a href="#studio" class="text-accent underline underline-offset-4">Open in Studio</a>.
           </p>
           <ul class="grid gap-2.5 pt-2">
             <li v-for="(p, i) in trimPoints" :key="p" v-reveal="i * 0.05" class="flex gap-3 text-[15px] text-fg-2">
@@ -351,7 +362,38 @@ useHead({
           </ul>
         </div>
       </div>
-      <div id="soon" class="container-x mt-16 scroll-mt-28 sm:mt-20"><SoonCards /></div>
+    </section>
+
+    <!-- Easy Studio -->
+    <section id="studio" class="py-24 sm:py-32">
+      <div class="container-x grid grid-cols-[minmax(0,1fr)] gap-14">
+        <div class="grid items-end gap-8 md:grid-cols-2">
+          <div v-reveal class="grid gap-4">
+            <span class="eyebrow"><Icon name="scissors" :size="15" />Easy Studio</span>
+            <h2 class="text-[clamp(34px,5vw,56px)] leading-[1.05]">Turn a recording<br />into a video.</h2>
+          </div>
+          <p v-reveal="0.1" class="text-lg text-fg-2">
+            Easy Studio is the video editor inside easyshot. Cut out the dull parts, zoom in on what matters, add captions
+            and sound, and export. Your recording is never changed. Drag along the timeline below to see how it works.
+          </p>
+        </div>
+        <div v-reveal="0.1"><StudioMock /></div>
+        <ul class="grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+          <li v-for="(p, i) in studioPoints" :key="p.title" v-reveal="(i % 3) * 0.07" class="grid content-start gap-2">
+            <h3 class="flex items-center gap-2.5 text-lg"><Icon :name="p.icon" :size="19" class="shrink-0 text-accent" />{{ p.title }}</h3>
+            <p class="text-[15px] leading-relaxed text-fg-2">{{ p.text }}</p>
+          </li>
+        </ul>
+        <div v-reveal class="grid gap-3 border-t border-line pt-8 md:grid-cols-[1fr_auto] md:items-center md:gap-10">
+          <p class="text-[15px] text-fg-2">
+            Exports MP4, WebM or GIF, up to 4K and 60 frames a second, with chapters from your markers. A blur stays in one
+            place on the video and does not follow what moves, so check the export before you share it.
+          </p>
+          <NuxtLink to="/how-to#studio" class="group inline-flex w-fit items-center gap-1.5 font-semibold whitespace-nowrap text-accent">
+            Edit your first video <Icon name="arrow-up-right" :size="16" class="hover-motion group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          </NuxtLink>
+        </div>
+      </div>
     </section>
 
     <!-- Share -->
@@ -362,7 +404,7 @@ useHead({
             <span class="eyebrow"><Icon name="cloud-upload" :size="15" />Share</span>
             <h2 class="text-[clamp(32px,4.4vw,50px)] leading-[1.05]">Send it as a link.</h2>
             <p class="text-lg text-fg-2">
-              Press Share on a capture card, in the editor or in the trim viewer, and pick 1, 3 or 7 days for easyshot Free. The link
+              Press Share on a capture card, in the editor, in the trim viewer or after an export in Easy Studio, and pick 1, 3 or 7 days for easyshot Free. The link
               is on your clipboard at once, so you can paste it while the file uploads.
             </p>
             <ul class="grid gap-2.5 pt-2">

@@ -8,6 +8,7 @@ const cols = [
       { label: 'Features', to: '/#features' },
       { label: 'Annotate', to: '/#annotate' },
       { label: 'Record', to: '/#record' },
+      { label: 'Easy Studio', to: '/#studio' },
       { label: 'Share', to: '/#share' },
       { label: 'FAQ', to: '/#faq' },
     ],
@@ -42,7 +43,7 @@ const cols = [
           <span class="font-display text-lg font-bold">easyshot</span>
         </NuxtLink>
         <p class="max-w-[300px] text-[14.5px] leading-relaxed text-fg-2">
-          Free and open-source screenshots, annotation and screen recording for Linux on Wayland.
+          Free and open-source screenshots, annotation, screen recording and video editing for Linux on Wayland.
         </p>
         <p class="text-[13px] text-fg-3">Made with Rust and GPUI</p>
       </div>
