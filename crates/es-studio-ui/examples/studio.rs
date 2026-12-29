@@ -15,6 +15,10 @@ fn main() {
         eprintln!("usage: studio <recording folder>");
         std::process::exit(2);
     };
+    if dir.as_os_str() == es_project::Worker::COMMAND {
+        let ran = es_whisper::worker::run(std::io::stdin(), std::io::stdout());
+        std::process::exit(i32::from(ran.is_err()));
+    }
     let paths = match Paths::from_xdg() {
         Ok(paths) => paths,
         Err(error) => {

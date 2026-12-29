@@ -75,13 +75,14 @@ impl Cancel {
         self.0.store(true, Ordering::SeqCst);
     }
 
-    fn is_cancelled(&self) -> bool {
+    pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
 }
 
 impl Model {
     pub const ALL: [Model; 3] = [Model::Fast, Model::Standard, Model::Best];
+    pub const PREFERRED: [Model; 3] = [Model::Standard, Model::Best, Model::Fast];
 
     pub fn size(self) -> u64 {
         self.source().size

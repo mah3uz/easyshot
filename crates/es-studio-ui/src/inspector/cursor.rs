@@ -1,18 +1,14 @@
-use super::rows::{DIMMED, beside, choice_row, column, heading, reason};
+use super::colours::{Colours, Ink, colours};
+use super::rows::{beside, choice_row, column, heading, reason};
 use super::{Inspector, Knob, What};
 use crate::strings::fl;
-use es_geom::Rgba;
 use es_model::studio::{Ripple, Smoothing, VideoStyle};
 use es_model::{Alignment, Swatch};
 use es_studio::ops::{CursorSet, KeysSet, RippleChange};
 use es_ui::background_names::colour_name;
-use es_ui::components::{AlignmentPad, Segment, Segmented, SwatchPick, SwatchStrip};
-use es_ui::convert::hsla;
+use es_ui::components::{AlignmentPad, Segment, Segmented};
 use es_ui::tokens::Tokens;
-use gpui::{
-    AnyElement, Context, Hsla, IntoElement, ParentElement, SharedString, Styled, div,
-    prelude::FluentBuilder,
-};
+use gpui::{AnyElement, Context, IntoElement, ParentElement};
 
 const SMOOTHINGS: [Smoothing; 4] = [
     Smoothing::Slow,
@@ -21,7 +17,7 @@ const SMOOTHINGS: [Smoothing; 4] = [
     Smoothing::Fast,
 ];
 
-fn ring_colours() -> Vec<(Rgba, String)> {
+fn ring_colours() -> Colours {
     let others = [
         Swatch::red(),
         Swatch::yellow(),
@@ -29,42 +25,12 @@ fn ring_colours() -> Vec<(Rgba, String)> {
         Swatch::white(),
     ];
     let blue = (Ripple::default().color, colour_name("blue"));
-    let others = others.map(|swatch| (swatch.to_rgba(), colour_name(&swatch.id)));
-    std::iter::once(blue).chain(others).collect()
-}
-
-/// A colour loses a little on its way through a file.
-fn is_same(a: Rgba, b: Rgba) -> bool {
-    let near = |a: f32, b: f32| (a - b).abs() < 1. / 255.;
-    near(a.r, b.r) && near(a.g, b.g) && near(a.b, b.b)
+    std::iter::once(blue).chain(colours(others)).collect()
 }
 
 impl Inspector {
     fn set_cursor(&mut self, step: String, cursor: CursorSet, cx: &mut Context<Self>) {
         self.change(step, cursor, cx);
-    }
-
-    fn pick_ring(&mut self, pick: SwatchPick, cx: &mut Context<Self>) {
-        let ring = |color| CursorSet {
-            ripple: Some(RippleChange {
-                color: Some(color),
-                ..RippleChange::default()
-            }),
-            ..CursorSet::default()
-        };
-        let step = fl!("studio-step-ring-color");
-        match pick {
-            SwatchPick::Preset(i) => {
-                if let Some((color, _)) = ring_colours().get(i) {
-                    self.set_cursor(step, ring(*color), cx);
-                }
-            }
-            SwatchPick::Custom(colour) => {
-                let c = gpui::Rgba::from(colour);
-                let op = ring(Rgba::new(c.r, c.g, c.b, 1.));
-                self.keep_changing(What::Ring, step, [op.into()], cx);
-            }
-        }
     }
 
     fn smoothing(
@@ -96,22 +62,24 @@ impl Inspector {
     }
 
     fn ring(&self, ring: &Ripple, can_change: bool, cx: &mut Context<Self>) -> AnyElement {
-        let all = ring_colours();
-        let chosen = all.iter().position(|(c, _)| is_same(*c, ring.color));
-        let chosen = chosen.map_or(SwatchPick::Custom(hsla(ring.color)), SwatchPick::Preset);
-        let presets: Vec<(Hsla, SharedString)> = all
-            .into_iter()
-            .map(|(colour, name)| (hsla(colour), name.into()))
-            .collect();
-        let strip = SwatchStrip::new("ring-color", fl!("studio-ring-color"), presets)
-            .selected(chosen)
-            .when(can_change, |strip| {
-                strip.on_select(cx.processor(|this, pick, _, cx| this.pick_ring(pick, cx)))
-            });
-        div()
-            .when(!can_change, |d| d.opacity(DIMMED))
-            .child(strip)
-            .into_any_element()
+        let ink = Ink {
+            what: What::Ring,
+            label: fl!("studio-ring-color"),
+            step: fl!("studio-step-ring-color"),
+            presets: ring_colours(),
+            chosen: ring.color,
+        };
+        self.ink_row("ring-color", ink, can_change, cx, |color| {
+            let ripple = RippleChange {
+                color: Some(color),
+                ..RippleChange::default()
+            };
+            CursorSet {
+                ripple: Some(ripple),
+                ..CursorSet::default()
+            }
+            .into()
+        })
     }
 
     pub(super) fn cursor_rows(

@@ -10,6 +10,7 @@ pub use agent::{AgentChange, AgentWork};
 pub use changes::Changes;
 pub use disk::{AUTOSAVE_DELAY, Closing, SaveState};
 pub use item::Item;
+pub(crate) use load::explain;
 
 use crate::strings::fl;
 use disk::Disk;

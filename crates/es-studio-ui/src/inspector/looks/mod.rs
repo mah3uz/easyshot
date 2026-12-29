@@ -1,7 +1,7 @@
 mod menu;
 
 use super::Inspector;
-use super::rows::{column, group, label, reason, refused};
+use super::rows::{DROP_BUTTON, column, drop_button, group, label, reason, refused};
 use crate::keys::{Command, PANEL, Run};
 use crate::strings::fl;
 use es_model::studio::{EditDocument, Look, PresetContent, StudioPreset};
@@ -9,21 +9,18 @@ use es_project::Warning;
 use es_store::Paths;
 use es_store::studio_presets::{self, Entry};
 use es_studio::ops::PresetApply;
-use es_ui::a11y::{Accessible, Role};
 use es_ui::components::{ButtonKind, EditorButton, OpenMenu, Tip};
-use es_ui::icons::IconName;
-use es_ui::tokens::{Tokens, Typeset};
+use es_ui::tokens::Tokens;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Pixels, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, px,
+    MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::button::ButtonVariant;
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::{Icon, Sizable, WindowExt};
+use gpui_component::{Sizable, WindowExt};
 use uuid::Uuid;
 
-const HEIGHT: Pixels = px(28.);
 const LONGEST: usize = 44;
 
 type Act = fn(&mut Inspector, Uuid, &mut Window, &mut Context<Inspector>);
@@ -366,41 +363,14 @@ impl Inspector {
     ) -> AnyElement {
         let name = self.look_in_use(document, cx).map(|named| named.name);
         let name = name.unwrap_or_else(|| fl!("studio-look-custom").into());
-        let (accent, hover, press) = (t.accent, t.hover_fill, t.press_fill);
         let is_open = self.looks.menu.is_some();
         let menu = self.looks.menu.as_ref().map(|open| {
-            let below = div().absolute().left_0().top(HEIGHT + px(2.));
+            let below = div().absolute().left_0().top(DROP_BUTTON + px(2.));
             below.child(open.element())
         });
-        let button = div()
-            .id("look")
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .h(HEIGHT)
-            .pl(px(10.))
-            .pr(px(8.))
-            .rounded(t.metrics.button_radius)
-            .border(t.metrics.hairline)
-            .border_color(t.bordered_border)
-            .bg(if is_open { hover } else { t.bordered_fill })
-            .typeset(t.type_scale.tool_button)
-            .text_color(t.text)
-            .accessible(Role::ComboBox, fl!("studio-look"))
-            .aria_value(name.clone())
-            .aria_expanded(is_open)
+        let button = drop_button("look", fl!("studio-look"), name, is_open, t)
             .when(!is_open, |d| d.tip(fl!("studio-look-help")))
             .track_focus(&self.looks.button)
-            .hover(move |s| s.bg(hover))
-            .active(move |s| s.bg(press))
-            .focus_visible(move |s| s.border_color(accent.opacity(0.72)))
-            .child(div().flex_1().min_w_0().truncate().child(name))
-            .child(
-                Icon::new(IconName::ChevronDown)
-                    .size(px(12.))
-                    .flex_none()
-                    .text_color(t.text_secondary),
-            )
             // The press that closes the menu must not open it again when it ends.
             .on_mouse_down(
                 MouseButton::Left,

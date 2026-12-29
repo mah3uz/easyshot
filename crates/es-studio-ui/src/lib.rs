@@ -3,6 +3,7 @@ pub mod frame;
 pub mod inspector;
 pub mod keys;
 pub mod playback;
+mod progress;
 pub mod session;
 pub mod sources;
 mod strings;

@@ -1,5 +1,7 @@
 mod audio;
 mod background;
+mod captions;
+mod colours;
 mod cursor;
 mod files;
 mod knobs;
@@ -12,18 +14,20 @@ mod watermark;
 mod zoom;
 
 pub use background::Library;
+pub use captions::{Asked, Now, Saver, Speech, Subtitles};
 pub use files::{Chooser, Wanted};
 pub use knobs::Knob;
 pub use picked::PickedKnob;
 pub use tabs::Tab;
 
 use crate::keys::CHOICE;
-use crate::playback::Playback;
+use crate::playback::{Playback, PlaybackEvent};
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use crate::{Changes, EditError, State, StudioEvent, StudioSession};
 use audio::{Fader, Sound};
 use background::Fills;
+use captions::{CaptionInk, Captions};
 use es_model::PointerLevel;
 use es_model::studio::EditDocument;
 use es_store::Paths;
@@ -53,6 +57,7 @@ const SHOWN: Changes = Changes::STYLE
     .union(Changes::MASKS)
     .union(Changes::SOURCES)
     .union(Changes::CAMERA)
+    .union(Changes::CAPTIONS)
     .union(Changes::CLIPS);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,12 +68,17 @@ enum What {
     Offset(Sound),
     Fill,
     Ring,
+    CaptionInk(CaptionInk),
 }
 
 impl What {
     fn change(self, value: f64) -> Option<(String, Op)> {
         match self {
-            What::Knob(Knob::ZoomAmount) | What::Picked(_) | What::Fill | What::Ring => None,
+            What::Knob(Knob::ZoomAmount)
+            | What::Picked(_)
+            | What::Fill
+            | What::Ring
+            | What::CaptionInk(_) => None,
             What::Knob(knob) => Some((knob.step(), knob.op(value))),
             What::Volume(sound) => Some(sound.volume(value)),
             What::Offset(sound) => sound.offset(value),
@@ -102,6 +112,7 @@ pub struct Inspector {
     run: Option<Run>,
     fills: Fills,
     looks: Looks,
+    captions: Captions,
     thumbs: Thumbs,
     chooser: Chooser,
     refused: Option<(Wanted, SharedString)>,
@@ -146,6 +157,15 @@ impl Inspector {
                 _ => {}
             },
         )];
+        subscriptions.push(cx.subscribe_in(
+            &playback,
+            window,
+            |this, _, event: &PlaybackEvent, window, cx| {
+                if *event == PlaybackEvent::RecordsRead {
+                    this.follow(Changes::CAPTIONS, window, cx);
+                }
+            },
+        ));
         let sliders = Knob::ALL.map(|knob| {
             let (slider, slid) = Self::slider_for(
                 What::Knob(knob),
@@ -163,6 +183,7 @@ impl Inspector {
         subscriptions.push(picker);
         let mut this = Inspector {
             looks: Looks::new(&paths, cx),
+            captions: Captions::new(&paths),
             session,
             playback,
             timeline,
@@ -241,7 +262,8 @@ impl Inspector {
             return Some(why.message());
         }
         match self.tab {
-            Tab::Background | Tab::Audio | Tab::Clip | Tab::Image | Tab::Mask => None,
+            Tab::Background | Tab::Audio | Tab::Captions => None,
+            Tab::Clip | Tab::Image | Tab::Mask => None,
             Tab::Cursor if session.cursor_in_video() => Some(fl!("studio-cursor-in-video").into()),
             Tab::Cursor if session.pointer() == PointerLevel::None => {
                 Some(fl!("studio-no-pointer").into())
@@ -275,6 +297,7 @@ impl Inspector {
                 self.can_edit(cx) && self.has_pointer(cx) && has_zooms
             }
             Knob::Loudness => self.can_edit(cx) && document.audio.loudness.enabled,
+            Knob::CaptionSize => self.has_captions(document, cx),
         }
     }
 
@@ -444,6 +467,7 @@ impl Render for Inspector {
                 Tab::Cursor => self.cursor_rows(style, &t, cx),
                 Tab::Zoom => self.zoom_rows(&document, &t, cx),
                 Tab::Audio => self.audio_rows(&document, &t, cx),
+                Tab::Captions => self.captions_rows(&document, &t, cx),
                 Tab::Clip => self.picked_clip_rows(&document, &t, cx),
                 Tab::Image => self.picked_image_rows(&document, &t, cx),
                 Tab::Mask => self.picked_mask_rows(&document, &t, cx),

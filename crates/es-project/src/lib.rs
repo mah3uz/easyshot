@@ -24,4 +24,7 @@ pub use records::records;
 pub use save::ProjectFile;
 pub use sound_files::{SoundFound, check_sound};
 pub use sources::{Appended, At, Lost, append, relink, sources_of};
-pub use transcribe::{Cancel, Heard, Options, Worker, hear, transcribe, transcript};
+pub use transcribe::{
+    Cancel, Heard, Options, Worker, corrected, hear, not_transcribed, transcribe, transcript,
+    with_sound,
+};

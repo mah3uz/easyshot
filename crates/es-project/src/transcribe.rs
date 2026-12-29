@@ -117,6 +117,11 @@ pub struct Heard {
 }
 
 impl Heard {
+    pub fn has_words(&self) -> bool {
+        let mut segments = self.transcript.segments.iter();
+        segments.any(|s| !s.words.is_empty())
+    }
+
     pub(crate) fn save(&self, lock: &EditLock, dir: &Path) -> Result<()> {
         let id = self.source.id;
         let document = lock.read().map_err(reading(EDIT))?;
@@ -203,6 +208,26 @@ fn document(dir: &Path) -> Result<(EditDocument, bool)> {
         return Err(Error::Newer { file, version });
     }
     Ok((first::document(dir, &capture.value)?, false))
+}
+
+pub fn with_sound(document: &EditDocument) -> Vec<SourceId> {
+    let sources = document.sources.iter().map(|s| s.id);
+    sources
+        .filter(|&id| document.audio.tracks.iter().any(|t| t.source == id))
+        .collect()
+}
+
+pub fn not_transcribed(document: &EditDocument, transcript: &Transcript) -> Vec<SourceId> {
+    let mut sources = with_sound(document);
+    sources.retain(|&id| transcript.source(id).is_none());
+    sources
+}
+
+pub fn corrected(transcript: &Transcript, these: &[SourceId]) -> usize {
+    let sources = transcript.sources.iter();
+    let sources = sources.filter(|s| these.contains(&s.source));
+    let words = sources.flat_map(|s| s.segments.iter().flat_map(|g| &g.words));
+    words.filter(|w| w.heard.is_some()).count()
 }
 
 fn tracks(document: &EditDocument, source: SourceId) -> Vec<u32> {

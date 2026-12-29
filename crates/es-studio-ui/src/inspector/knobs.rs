@@ -1,6 +1,8 @@
 use crate::strings::fl;
 use es_model::studio::{EditDocument, Ticks, Watermark, ZoomCue};
-use es_studio::ops::{CursorSet, KeysSet, LoudnessSet, Op, StyleSet, WatermarkSet, ZoomApplyAll};
+use es_studio::ops::{
+    CaptionStyleSet, CursorSet, KeysSet, LoudnessSet, Op, StyleSet, WatermarkSet, ZoomApplyAll,
+};
 use es_ui::components::ValueFormat;
 use std::ops::RangeInclusive;
 
@@ -18,10 +20,11 @@ pub enum Knob {
     KeysSize,
     ZoomAmount,
     Loudness,
+    CaptionSize,
 }
 
 impl Knob {
-    pub const ALL: [Knob; 12] = [
+    pub const ALL: [Knob; 13] = [
         Knob::Padding,
         Knob::Corners,
         Knob::Shadow,
@@ -34,6 +37,7 @@ impl Knob {
         Knob::KeysSize,
         Knob::ZoomAmount,
         Knob::Loudness,
+        Knob::CaptionSize,
     ];
 
     pub(super) fn label(self) -> String {
@@ -41,7 +45,9 @@ impl Knob {
             Knob::Padding => fl!("studio-look-padding"),
             Knob::Corners => fl!("studio-look-corners"),
             Knob::Shadow => fl!("studio-look-shadow"),
-            Knob::MarkSize | Knob::CursorSize | Knob::KeysSize => fl!("studio-look-size"),
+            Knob::MarkSize | Knob::CursorSize | Knob::KeysSize | Knob::CaptionSize => {
+                fl!("studio-look-size")
+            }
             Knob::MarkOpacity => fl!("studio-look-opacity"),
             Knob::Blur => fl!("studio-look-blur"),
             Knob::Delay => fl!("studio-look-delay"),
@@ -65,6 +71,7 @@ impl Knob {
             Knob::KeysSize => fl!("studio-step-keys-size"),
             Knob::ZoomAmount => fl!("studio-step-zoom-amount"),
             Knob::Loudness => fl!("studio-step-loudness-target"),
+            Knob::CaptionSize => fl!("studio-step-captions-size"),
         }
     }
 
@@ -79,12 +86,13 @@ impl Knob {
             Knob::Shrink => 0.0..=0.9,
             Knob::ZoomAmount => 1.0..=ZoomCue::MAX_SCALE,
             Knob::Loudness => -24.0..=-14.0,
+            Knob::CaptionSize => 0.02..=0.15,
         }
     }
 
     pub(super) fn format(self) -> ValueFormat {
         match self {
-            Knob::Corners => ValueFormat::percent().digits(1),
+            Knob::Corners | Knob::CaptionSize => ValueFormat::percent().digits(1),
             Knob::CursorSize | Knob::KeysSize => ValueFormat::magnification(2).step(0.05),
             Knob::Delay => ValueFormat::seconds().digits(1),
             Knob::ZoomAmount => ValueFormat::magnification(1).step(0.1),
@@ -116,6 +124,7 @@ impl Knob {
                 first.map_or(ZoomCue::DEFAULT_SCALE, |cue| cue.scale)
             }
             Knob::Loudness => audio.loudness.target_lufs,
+            Knob::CaptionSize => document.captions.style.size,
         }
     }
 
@@ -184,6 +193,11 @@ impl Knob {
             Knob::Loudness => LoudnessSet {
                 target_lufs: value.map(f64::round),
                 ..LoudnessSet::default()
+            }
+            .into(),
+            Knob::CaptionSize => CaptionStyleSet {
+                size: value,
+                ..CaptionStyleSet::default()
             }
             .into(),
         }

@@ -3,16 +3,18 @@ use crate::keys::CHOICE;
 use crate::strings::fl;
 use crate::timeline::kinds::PieceKind;
 use es_ui::a11y::{Accessible, Role};
+use es_ui::components::Tip;
 use es_ui::icons::IconName;
 use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
-    App, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+    App, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    Pixels, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::Icon;
 
 const TABS_HEIGHT: Pixels = px(54.);
-const MOST_WITH_ROOM_BETWEEN: usize = 6;
+/// More than these do not fit with all their names.
+const MOST_NAMED: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -20,17 +22,19 @@ pub enum Tab {
     Cursor,
     Zoom,
     Audio,
+    Captions,
     Clip,
     Image,
     Mask,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 7] = [
+    pub const ALL: [Tab; 8] = [
         Tab::Background,
         Tab::Cursor,
         Tab::Zoom,
         Tab::Audio,
+        Tab::Captions,
         Tab::Clip,
         Tab::Image,
         Tab::Mask,
@@ -42,6 +46,7 @@ impl Tab {
             Tab::Cursor => fl!("studio-tab-cursor"),
             Tab::Zoom => fl!("studio-tab-zoom"),
             Tab::Audio => fl!("studio-tab-audio"),
+            Tab::Captions => fl!("studio-tab-captions"),
             Tab::Clip => fl!("studio-tab-clip"),
             Tab::Image => fl!("studio-tab-image"),
             Tab::Mask => fl!("studio-tab-mask"),
@@ -54,6 +59,7 @@ impl Tab {
             Tab::Cursor => IconName::MousePointer2,
             Tab::Zoom => IconName::ZoomIn,
             Tab::Audio => IconName::AudioLines,
+            Tab::Captions => IconName::Captions,
             Tab::Clip => IconName::Film,
             Tab::Image => IconName::Images,
             Tab::Mask => IconName::Droplet,
@@ -65,7 +71,7 @@ impl Tab {
             Tab::Clip => Some(PieceKind::Clips),
             Tab::Image => Some(PieceKind::Images),
             Tab::Mask => Some(PieceKind::Masks),
-            Tab::Background | Tab::Cursor | Tab::Zoom | Tab::Audio => None,
+            Tab::Background | Tab::Cursor | Tab::Zoom | Tab::Audio | Tab::Captions => None,
         }
     }
 }
@@ -73,6 +79,10 @@ impl Tab {
 impl Inspector {
     pub fn tab(&self) -> Tab {
         self.tab
+    }
+
+    pub fn tab_focus(&self, tab: Tab) -> &FocusHandle {
+        &self.tabs[tab as usize]
     }
 
     pub fn tabs_shown(&self, cx: &App) -> Vec<Tab> {
@@ -92,6 +102,9 @@ impl Inspector {
                 self.tab_before = self.tab;
             }
             self.tab = tab;
+            if tab == Tab::Captions {
+                self.look_for_models();
+            }
             self.looks.stop_naming();
             self.row_in_view = None;
             self.scroll_to_top();
@@ -101,14 +114,11 @@ impl Inspector {
 
     pub(super) fn tab_row(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let tabs = self.tabs_shown(cx);
-        let beside = if tabs.len() > MOST_WITH_ROOM_BETWEEN {
-            px(1.)
-        } else {
-            px(4.)
-        };
+        let is_tight = tabs.len() > MOST_NAMED;
         let tabs = tabs.into_iter().map(|tab| {
             let i = tab as usize;
             let is_open = tab == self.tab;
+            let is_named = is_open || !is_tight;
             let (accent, hover) = (t.accent, t.hover_fill);
             let colour = if is_open { t.text } else { t.text_secondary };
             div()
@@ -122,7 +132,7 @@ impl Inspector {
                 .justify_center()
                 .gap(px(3.))
                 .min_w_0()
-                .px(beside)
+                .px(px(4.))
                 .py(px(5.))
                 .rounded(t.metrics.button_radius)
                 .border(t.metrics.focus_ring)
@@ -136,7 +146,9 @@ impl Inspector {
                 } else {
                     colour
                 }))
-                .child(div().max_w_full().truncate().child(tab.label()))
+                .when(is_tight, |d| d.flex_auto())
+                .when(is_named, |d| d.child(tab.label()))
+                .when(!is_named, |d| d.tip(tab.label()))
                 .on_click(cx.listener(move |this, _, _, cx| this.show(tab, cx)))
         });
         div()

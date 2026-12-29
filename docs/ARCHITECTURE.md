@@ -154,7 +154,7 @@ Layer 3  GPUI
                CaptureCoordinator, platform_ui seams, toasts, errors::present            → layers 0–2, es-ui
   es-editor    EditorSession entities, canvas, toolbar, inspector, footer                → es-app, es-ui, es-anno, es-render, es-text, es-store, es-ocr
   es-studio-ui StudioSession: one open video project's edits, undo, selection and saving;
-               StudioWindow: canvas, toolbar, playing, closing                           → es-app, es-ui, es-engine, es-project, es-studio, es-media, es-store, es-protocol
+               StudioWindow: canvas, toolbar, playing, closing                           → es-app, es-ui, es-engine, es-project, es-studio, es-whisper, es-media, es-store, es-protocol
   es-overlays  selector, window mode, loupe, countdown, scroll UI, deck, pins, bars,
                recording UI, trim player                                                 → es-app, es-ui, es-render, es-scroll, es-store
   es-shell     settings, gallery, onboarding, tray model                                 → es-app, es-ui
@@ -306,7 +306,7 @@ es-record calls). Videos, posters and exports are written by GStreamer and ffmpe
 | Deck staging | `$XDG_DATA_HOME/easyshot/deck/<uuid>/` |
 | Recordings | `$XDG_DATA_HOME/easyshot/recordings/<name>.easyshotrec/` (`screen.mkv`, `poster.jpg`, `input.json`, `project.json`, then `capture.json` last, when the recording is finished) |
 | Video edit document, format `easyshot.edit`; no part of the app reads or writes it | `edit.json` in the recording's folder |
-| Speech models (`es_store::models`, checked by hash before they get their name; nothing in the app downloads one) | `$XDG_DATA_HOME/easyshot/models/whisper/`, a download under way as `.part` |
+| Speech models (`es_store::models`, checked by hash before they get their name; the Studio downloads one when captions are made) | `$XDG_DATA_HOME/easyshot/models/whisper/`, a download under way as `.part` |
 | Recording data streams, formats `easyshot.pointer`, `.clicks`, `.keys`, `.focus` and `.markers` (`es_store::streams`, which can also make the first three from `input.json`); no part of the app reads or writes them | `pointer.jsonl`, `clicks.jsonl`, `keys.jsonl`, `focus.jsonl`, `markers.jsonl` in the recording's folder |
 | Video edits, format `easyshot.edit` (`es_store::edit`, written only while holding the lock; opened through es-project) | `edit.json` and the lock `edit.lock` in the recording's folder |
 | Undo and redo steps of `agent studio`, format `easyshot.edit-history` (`es_store::edit_history`, written only while holding the same lock, after `edit.json`; a link is not followed). They count only while the document they belong to is the one in `edit.json`; at most 50 undo steps and 8 MB. The window neither reads nor writes it | `edit-history.json` in the recording's folder |

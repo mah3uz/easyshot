@@ -124,7 +124,7 @@ fn io_kind(error: &Error) -> Option<ErrorKind> {
     None
 }
 
-pub(super) fn explain(error: &Error) -> SharedString {
+pub(crate) fn explain(error: &Error) -> SharedString {
     match error {
         Error::Newer { .. } => fl!("studio-newer"),
         Error::MovieMissing(path) => {

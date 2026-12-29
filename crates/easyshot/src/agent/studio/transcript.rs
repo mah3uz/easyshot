@@ -2,7 +2,8 @@ use super::facts::tell_unheard;
 use super::host::Host;
 use super::{Failure, Output, failed, invalid, open, project_failure};
 use crate::strings::fl;
-use es_model::studio::{ClipId, EditDocument, SourceId, Ticks, Transcript, TranscriptWord, WordId};
+use es_model::studio::{ClipId, SourceId, Ticks, Transcript, TranscriptWord, WordId};
+use es_project::not_transcribed;
 use es_protocol::agent::{ErrorCode, Redaction};
 use es_studio::{Spoken, TimeMap, shown, spoken};
 use serde_json::{Value, json};
@@ -151,14 +152,6 @@ pub(super) fn read(host: &Host, dir: &Path, asked: &Asked) -> Result<Output, Fai
     };
     tell_unheard(doc, &mut done);
     Ok(done)
-}
-
-pub(super) fn not_transcribed(doc: &EditDocument, transcript: &Transcript) -> Vec<SourceId> {
-    let sources = doc.sources.iter().map(|s| s.id);
-    sources
-        .filter(|&id| transcript.source(id).is_none())
-        .filter(|&id| doc.audio.tracks.iter().any(|t| t.source == id))
-        .collect()
 }
 
 fn lines(map: &TimeMap, words: &[Spoken], asked: &Asked) -> Vec<Line> {

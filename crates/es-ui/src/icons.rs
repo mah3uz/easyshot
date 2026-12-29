@@ -47,6 +47,7 @@ icons! {
         AudioLines = "audio-lines",
         BringToFront = "bring-to-front",
         Camera = "camera",
+        Captions = "captions",
         Check = "check",
         ChevronDown = "chevron-down",
         ChevronLeft = "chevron-left",

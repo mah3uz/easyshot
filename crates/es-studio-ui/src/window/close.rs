@@ -45,7 +45,11 @@ impl StudioWindow {
     pub fn request_close(&mut self, cx: &mut Context<Self>) -> Task<bool> {
         self.frames.update(cx, |frames, _| frames.stop());
         self.sources.update(cx, |s, cx| s.cancel_adding(cx));
+        let listening = self.inspector_view.update(cx, |i, cx| i.stop_captions(cx));
         cx.spawn(async move |this, cx| {
+            if let Some(ended) = listening {
+                let _ = ended.await;
+            }
             let may_close = Self::settle(&this, cx).await.unwrap_or(true);
             if !may_close {
                 let _ = this.update(cx, |this, cx| {

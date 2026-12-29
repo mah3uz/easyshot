@@ -49,7 +49,8 @@ part of the file plays where, its edges are times in the video, and one that goe
 video keeps its end there when it is moved or the video changes. `options` holds the edits behind
 Repeat and Quieter Under Speech, for the menu and for the panel.
 
-`Inspector` sets the video's look, zooms and sound, on the tabs Background, Cursor, Zoom and Audio. It
+`Inspector` sets the video's look, zooms and sound, on the tabs Background, Cursor, Zoom and Audio,
+and makes its captions on the tab Captions. It
 follows the session and never the playback, so playing redraws none of it; it uses the playback only to go
 to the next zoom, to make the sound once a drag has ended, and to stay at the picture while a clip's speed
 changes. A slider's drag, or a run of arrow keys on it, is one undo
@@ -57,6 +58,12 @@ step, which any press of the mouse ends; every other choice is a step of its own
 is linked by its full path, not copied into the project. When zooms or sounds are selected
 on the timeline it goes to their tab, with their options at its top. `picked` holds those options and
 the sliders that say Mixed when the selected pieces differ.
+
+Captions come from the sound through `Speech`, which downloads a model and starts this app again as the
+worker that listens; tests give the window one that does neither. The work is a thread of its own and goes
+on while the video is edited, and closing the window stops it and waits for it. A new transcript is saved
+at once and is no undo step; showing the captions after they were made is one. Sound of a video that was
+added later is listened to on its own, without the sound that has a transcript.
 
 A selected clip, image and effect have a tab each, Clip, Image and Effect, which is there only while one is
 selected and is opened by a press on it or by Settings in the menu, never by selecting. When it goes, the
@@ -112,7 +119,7 @@ undo step, or refuses it when anything changed meanwhile. Both refuse during a d
 when the window cannot save. An agent undoes and redoes only its own steps, and only until the user
 changes something.
 
-May depend on: es-geom, es-model, es-store, es-protocol, es-media, es-render, es-studio, es-project,
+May depend on: es-geom, es-model, es-store, es-protocol, es-media, es-render, es-studio, es-project, es-whisper,
 es-compose, es-engine, es-ui, es-app, gpui, gpui-component.
 
 Must not depend on: es-overlays, es-shell, easyshot.

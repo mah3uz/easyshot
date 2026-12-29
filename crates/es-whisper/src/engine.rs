@@ -118,7 +118,7 @@ fn thread_count(wanted: Option<NonZero<usize>>) -> i32 {
     i32::try_from(wanted.min(available)).unwrap_or(1)
 }
 
-fn processor_is_supported() -> bool {
+pub fn processor_is_supported() -> bool {
     #[cfg(target_arch = "x86_64")]
     return std::is_x86_feature_detected!("avx2")
         && std::is_x86_feature_detected!("fma")

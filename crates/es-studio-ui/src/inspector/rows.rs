@@ -9,11 +9,13 @@ use es_ui::components::{ButtonKind, EditorButton, IconButton, Tip};
 use es_ui::icons::IconName;
 use es_ui::tokens::{Tokens, Typeset};
 use gpui::{
-    AnyElement, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Styled, div, px,
+    AnyElement, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, div, px,
 };
 use gpui_component::Icon;
 use std::path::Path;
+
+pub(super) const DROP_BUTTON: Pixels = px(28.);
 
 pub(super) fn refused(why: SharedString, t: &Tokens) -> AnyElement {
     note(why.clone(), t)
@@ -21,6 +23,43 @@ pub(super) fn refused(why: SharedString, t: &Tokens) -> AnyElement {
         .id("inspector-refusal")
         .accessible(Role::Alert, why)
         .into_any_element()
+}
+
+pub(super) fn drop_button(
+    id: impl Into<ElementId>,
+    label: String,
+    chosen: SharedString,
+    is_open: bool,
+    t: &Tokens,
+) -> Stateful<Div> {
+    let (accent, hover, press) = (t.accent, t.hover_fill, t.press_fill);
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .h(DROP_BUTTON)
+        .pl(px(10.))
+        .pr(px(8.))
+        .rounded(t.metrics.button_radius)
+        .border(t.metrics.hairline)
+        .border_color(t.bordered_border)
+        .bg(if is_open { hover } else { t.bordered_fill })
+        .typeset(t.type_scale.tool_button)
+        .text_color(t.text)
+        .accessible(Role::ComboBox, label)
+        .aria_value(chosen.clone())
+        .aria_expanded(is_open)
+        .hover(move |s| s.bg(hover))
+        .active(move |s| s.bg(press))
+        .focus_visible(move |s| s.border_color(accent.opacity(0.72)))
+        .child(div().flex_1().min_w_0().truncate().child(chosen))
+        .child(
+            Icon::new(IconName::ChevronDown)
+                .size(px(12.))
+                .flex_none()
+                .text_color(t.text_secondary),
+        )
 }
 
 pub(super) fn file_name(

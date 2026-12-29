@@ -2558,6 +2558,7 @@ dependencies = [
  "es-testkit",
  "es-text",
  "es-ui",
+ "es-whisper",
  "futures",
  "gpui-component",
  "gpui-pre",

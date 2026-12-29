@@ -4,6 +4,7 @@ mod view;
 mod words;
 
 pub use job::Now;
+pub(crate) use words::{bytes, sentence};
 
 use crate::playback::CACHE;
 use crate::strings::fl;

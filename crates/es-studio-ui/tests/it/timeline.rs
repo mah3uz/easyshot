@@ -256,7 +256,7 @@ fn clips_are_reached_and_selected_with_the_keyboard() {
     while !is_there(&mut studio) {
         studio.key("tab");
         presses += 1;
-        assert!(presses < 40, "Tab never reaches the clips");
+        assert!(presses < 80, "Tab never reaches the clips");
     }
     for clip in &clips {
         assert!(is_there(&mut studio));

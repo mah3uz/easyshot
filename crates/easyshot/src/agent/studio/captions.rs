@@ -1,8 +1,9 @@
 use super::export::export_failure;
 use super::host::Host;
 use super::pictures::{new_file, save};
-use super::transcript::{not_transcribed, redacted, saved};
+use super::transcript::{redacted, saved};
 use super::{Failure, Output, Subtitles, open};
+use es_project::not_transcribed;
 use serde_json::json;
 use std::path::Path;
 

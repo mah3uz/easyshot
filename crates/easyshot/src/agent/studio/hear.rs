@@ -41,9 +41,7 @@ fn model_file(paths: &Paths, asked: Option<SpeechModel>) -> Result<PathBuf, Fail
     });
     let found = match asked {
         Some(model) => there.contains(&model).then_some(model),
-        None => [Model::Standard, Model::Best, Model::Fast]
-            .into_iter()
-            .find(|m| there.contains(m)),
+        None => Model::PREFERRED.into_iter().find(|m| there.contains(m)),
     };
     if let Some(model) = found {
         return Ok(models::path(paths, model));
@@ -70,12 +68,7 @@ fn model_file(paths: &Paths, asked: Option<SpeechModel>) -> Result<PathBuf, Fail
 
 fn corrections_kept(dir: &Path, sources: &[SourceId], replace: bool) -> Result<(), Failure> {
     let old = es_project::transcript(dir).map_err(project_failure)?;
-    let corrected = old.iter().flat_map(|t| &t.sources);
-    let corrected = corrected
-        .filter(|s| sources.contains(&s.source))
-        .flat_map(|s| s.segments.iter().flat_map(|g| &g.words))
-        .filter(|w| w.heard.is_some())
-        .count();
+    let corrected = old.map_or(0, |old| es_project::corrected(&old, sources));
     if replace || corrected == 0 {
         return Ok(());
     }
@@ -116,12 +109,7 @@ pub(super) fn build(
     host.stop_on_signals()?;
     let mut project = open(host, dir)?;
     let doc = project.editor.document();
-    let mut sources: Vec<SourceId> = doc
-        .sources
-        .iter()
-        .map(|s| s.id)
-        .filter(|&id| doc.audio.tracks.iter().any(|t| t.source == id))
-        .collect();
+    let mut sources = es_project::with_sound(doc);
     // With no sound anywhere, the first source says so.
     if sources.is_empty() {
         sources.extend(doc.sources.first().map(|s| s.id));

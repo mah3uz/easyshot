@@ -14,6 +14,8 @@ mod frame;
 mod inspector;
 mod inspector_audio;
 mod inspector_background;
+mod inspector_captions;
+mod inspector_captions_looks;
 mod inspector_looks;
 mod inspector_picked;
 mod inspector_picked_clips;

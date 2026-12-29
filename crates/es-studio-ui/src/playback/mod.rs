@@ -13,6 +13,7 @@ use es_engine::player::{Output, Player, PlayerError, Records, Seek, Shown, State
 use es_model::studio::{EditDocument, FrameRate, Ticks, VideoFit};
 use es_studio::TimeMap;
 use futures::FutureExt;
+use futures::channel::oneshot;
 use futures::future::Shared;
 use gpui::{
     App, AppContext, Context, DevicePixels, Entity, EventEmitter, RenderImage, SharedString, Size,
@@ -31,7 +32,6 @@ const RESIZE_REST: Duration = Duration::from_millis(120);
 const AIM_LASTS: Duration = Duration::from_secs(1);
 
 const NOT_IN_THE_PICTURE: Changes = Changes::AUDIO
-    .union(Changes::CAPTIONS)
     .union(Changes::MARKERS)
     .union(Changes::COVER_FRAME)
     .union(Changes::EXPORT)
@@ -41,6 +41,7 @@ const NOT_IN_THE_PICTURE: Changes = Changes::AUDIO
 pub enum PlaybackEvent {
     Changed,
     Moved,
+    RecordsRead,
 }
 
 /// Where the last seek went, shown until the player says it is there, so that quick presses add up.
@@ -193,16 +194,7 @@ impl Playback {
             return;
         };
         if changes.intersects(Changes::SOURCES) || self.records.is_none() {
-            let folder = self.session.read(cx).dir().to_path_buf();
-            let reading =
-                cx.background_spawn(async move { es_project::records(&folder, &document) });
-            self.reading = Some(cx.spawn(async move |this, cx| {
-                let records = reading.await;
-                let _ = this.update(cx, |this, cx| {
-                    this.records = Some(Arc::new(records));
-                    this.show_document(cx);
-                });
-            }));
+            drop(self.read_records(document, cx));
         } else if !NOT_IN_THE_PICTURE.contains(changes) {
             self.show_document(cx);
         }
@@ -217,6 +209,35 @@ impl Playback {
             };
             self.make_sound(wait, cx);
         }
+    }
+
+    fn read_records(
+        &mut self,
+        document: Arc<EditDocument>,
+        cx: &mut Context<Self>,
+    ) -> oneshot::Receiver<()> {
+        let folder = self.session.read(cx).dir().to_path_buf();
+        let reading = cx.background_spawn(async move { es_project::records(&folder, &document) });
+        let (tell, told) = oneshot::channel();
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            let records = reading.await;
+            let _ = this.update(cx, |this, cx| {
+                this.records = Some(Arc::new(records));
+                this.show_document(cx);
+                cx.emit(PlaybackEvent::RecordsRead);
+            });
+            let _ = tell.send(());
+        }));
+        told
+    }
+
+    /// For a transcript that is new. Ends when it is in the picture.
+    pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) -> Option<oneshot::Receiver<()>> {
+        Some(self.read_records(self.document(cx)?, cx))
+    }
+
+    pub fn records(&self) -> Option<&Arc<Records>> {
+        self.records.as_ref()
     }
 
     fn show_document(&mut self, cx: &mut Context<Self>) {

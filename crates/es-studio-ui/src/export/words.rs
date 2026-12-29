@@ -53,7 +53,7 @@ pub(super) fn place(folder: &Path) -> String {
     }
 }
 
-pub(super) fn bytes(bytes: u64) -> String {
+pub(crate) fn bytes(bytes: u64) -> String {
     const STEP: f64 = 1000.;
     let kb = bytes as f64 / STEP;
     let short = |v: f64| match v < 10. {
@@ -92,7 +92,7 @@ pub(super) fn left_out(left_out: &[LeftOut]) -> Vec<String> {
 }
 
 /// Never the words of ffmpeg or the driver, which are in the log.
-pub(super) fn sentence(error: &Error, doc: &EditDocument) -> String {
+pub(crate) fn sentence(error: &Error, doc: &EditDocument) -> String {
     match error {
         Error::Document(_) => fl!("studio-export-bad-edits"),
         Error::Empty => fl!("studio-export-empty"),

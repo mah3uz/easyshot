@@ -472,6 +472,7 @@ studio-tab-background = Background
 studio-tab-cursor = Cursor
 studio-tab-zoom = Zoom
 studio-tab-audio = Audio
+studio-tab-captions = Captions
 studio-tab-clip = Clip
 studio-tab-image = Image
 studio-tab-mask = Effect
@@ -758,6 +759,15 @@ studio-step-denoise = Change Noise Reduction
 studio-step-mono = Change Same Sound on Both Sides
 studio-step-loudness = Change Even Loudness
 studio-step-loudness-target = Change Loudness Target
+studio-step-captions-make = Make Captions
+studio-step-captions-show = Show Captions
+studio-step-captions-hide = Hide Captions
+studio-step-captions-style = Change Caption Style
+studio-step-captions-size = Change Caption Size
+studio-step-captions-move = Move Captions
+studio-step-captions-words = Change Caption Color
+studio-step-captions-spoken = Change Spoken Word Color
+studio-step-captions-panel = Change Caption Panel
 studio-frame-menu = Frame
 studio-frame-copy = Copy Frame
 studio-frame-edit = Open Frame in Image Editor
@@ -771,3 +781,112 @@ studio-frame-copied = Frame copied
 studio-frame-not-copied = The frame could not be copied
 studio-frame-not-opened = The frame could not be opened in the image editor
 studio-frame-failed = The frame could not be drawn: { $reason }
+
+## Captions
+studio-captions-about = Writes what is said in the video on the picture. The sound stays on this computer.
+studio-captions-quality = Quality
+studio-captions-fast = Fast
+studio-captions-standard = Standard
+studio-captions-best = Best
+studio-captions-fast-help = The quickest, with the most mistakes.
+studio-captions-standard-help = Good for clear speech.
+studio-captions-best-help = The fewest mistakes, and the slowest.
+studio-captions-model-there = Downloaded
+studio-captions-language = Language
+studio-captions-automatic = Automatic
+studio-captions-language-name = { $code ->
+    [ar] Arabic
+    [bn] Bengali
+    [bg] Bulgarian
+    [ca] Catalan
+    [zh] Chinese
+    [hr] Croatian
+    [cs] Czech
+    [da] Danish
+    [nl] Dutch
+    [en] English
+    [et] Estonian
+    [fi] Finnish
+    [fr] French
+    [de] German
+    [el] Greek
+    [he] Hebrew
+    [hi] Hindi
+    [hu] Hungarian
+    [id] Indonesian
+    [it] Italian
+    [ja] Japanese
+    [ko] Korean
+    [ms] Malay
+    [no] Norwegian
+    [fa] Persian
+    [pl] Polish
+    [pt] Portuguese
+    [ro] Romanian
+    [ru] Russian
+    [sr] Serbian
+    [sk] Slovak
+    [es] Spanish
+    [sv] Swedish
+    [ta] Tamil
+    [th] Thai
+    [tr] Turkish
+    [uk] Ukrainian
+    [vi] Vietnamese
+   *[other] { $code }
+}
+studio-captions-make = Make Captions
+studio-captions-download-and-make = Download { $size } and Make Captions
+studio-captions-starting = Starting…
+studio-captions-downloading = Downloading…
+studio-captions-listening = Listening…
+studio-captions-downloaded = { $there } of { $of }. This is needed once.
+studio-captions-go-on = You can go on editing.
+studio-captions-cancel = Cancel captions
+studio-captions-show = Show captions
+studio-captions-style = Style
+studio-captions-subtitle = Subtitle
+studio-captions-highlight = Highlight
+studio-captions-position = Position
+studio-captions-top = Top
+studio-captions-middle = Middle
+studio-captions-bottom = Bottom
+studio-captions-colors = Colors
+studio-captions-words = Words
+studio-captions-spoken = Spoken word in its own color
+studio-captions-panel = Panel behind the words
+studio-captions-save = Save as Subtitles
+studio-captions-srt = SRT…
+studio-captions-vtt = VTT…
+studio-captions-srt-help = Save as an SRT file, which most players and sites take
+studio-captions-vtt-help = Save as a WebVTT file, for web pages
+studio-captions-saved = Saved as { $name }.
+studio-captions-not-saved = The subtitles were not saved: { $reason }.
+studio-captions-none = There are no captions in this video to save.
+studio-captions-from-sound = Captions from the Sound
+studio-captions-again = Make Again…
+studio-captions-again-title = Make Captions Again
+studio-captions-again-loses = The sound is listened to again, and the new words replace these.
+studio-captions-again-loses-words = { $words ->
+    [one] The new words replace these, with the word you corrected.
+   *[other] The new words replace these, with the { $words } words you corrected.
+}
+studio-captions-not-heard = Not listened to yet: { $names }
+studio-captions-listen = Listen
+studio-captions-download-and-listen = Download { $size } and Listen
+studio-captions-no-sound = This video has no sound to make captions from.
+studio-captions-no-words = No speech was found.
+studio-captions-processor = This computer's processor is too old to make captions: it lacks AVX2.
+studio-captions-offline = The download can't get through. Check your connection and try again.
+studio-captions-server = The server did not send the speech model. Try again later.
+studio-captions-no-space = The speech model needs { $needed } and the disk has { $free } free.
+studio-captions-wrong-model = What was downloaded is not the speech model. Try again.
+studio-captions-downloading-already = This speech model is already being downloaded. Try again when that is done.
+studio-captions-not-kept = The speech model was not saved: { $reason }.
+studio-captions-bad-model = The speech model can't be used. Try again, or choose another quality.
+studio-captions-no-memory = There is not enough free memory for this quality. Choose a faster one.
+studio-captions-needs = Making captions needs { $tool }, which is not installed.
+studio-captions-listening-already = Captions are already being made for this video.
+studio-captions-source-changed = The video changed while it was listened to. Try again.
+studio-captions-app-replaced = easyshot was updated. Start it again to make captions.
+studio-captions-failed = The captions were not made: { $reason }.
