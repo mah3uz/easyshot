@@ -228,12 +228,7 @@ impl BackgroundBody {
                     .help(fl!("editor-gradient-angle-help", degrees = degrees))
             }),
         )
-        .selected(
-            QUICK_ANGLES
-                .iter()
-                .position(|d| (d - angle).abs() < 0.5)
-                .unwrap_or(usize::MAX),
-        )
+        .selected_or_none(QUICK_ANGLES.iter().position(|d| (d - angle).abs() < 0.5))
         .on_select({
             let this = this.clone();
             move |i, window, cx| {
