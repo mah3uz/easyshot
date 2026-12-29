@@ -13,8 +13,10 @@ and keeps a history.
   compositor with layer-shell and a capture protocol should work for basic capture.
   river, labwc and COSMIC have not been tried; KDE and GNOME are not supported.
 - ffmpeg for exporting and trimming recordings and for video thumbnails.
-- To play videos in the trim viewer: GStreamer's good plugins (`gst-plugins-good`) and the
-  `gst-libav` H.264 decoder.
+- To play videos in the trim viewer and Easy Studio: GStreamer's good plugins
+  (`gst-plugins-good`) and the `gst-libav` H.264 decoder.
+- For Easy Studio: ffmpeg, and a graphics card with a working driver. Captions need a processor
+  with AVX2.
 - For a window recording made from the window's own frames: GStreamer's good plugins, the bad
   plugins' H.264 parser (`gst-plugins-bad-libs`) and an H.264 encoder (x264 from
   `gst-plugins-ugly`, or NVENC or VA-API from the bad plugins), plus the Opus encoder
@@ -550,9 +552,9 @@ Videos are in the gallery too, under Videos and All Media: recordings you have n
 exports (`~/Videos/easyshot/`). A video shows its first frame, a play badge and, for a
 recording not yet saved, its length; the frame is a placeholder until ffmpeg has made it, or
 for good if ffmpeg is missing. Opening a video opens the trim viewer. A video's context menu
-also has Open in Studio, which opens a Video Studio panel saying it is coming soon. Show in
-Folder and Move to Trash work as for a screenshot; trashing a recording that is not saved yet takes its whole
-project folder. Videos are not counted in the history limit. The tray's recent recordings list
+also has Open in Studio, or Continue Editing once you have edited it (see
+[Easy Studio](#easy-studio)). Show in Folder and Move to Trash work as for a screenshot; trashing
+a recording that is not saved yet takes its whole project folder. Videos are not counted in the history limit. The tray's recent recordings list
 the same videos, newest first, and the list updates when a recording is kept, saved, exported
 or trashed.
 
@@ -631,8 +633,7 @@ bar shows "A recording is already running" and opens no picker.
 
 Each recording is a project folder in `$XDG_DATA_HOME/easyshot/recordings/`. A finished
 recording appears as a deck card, then opens in a trim viewer with export. Open in Studio,
-beside Export, opens a Video Studio panel: Video Studio (cut, zoom, captions and backgrounds)
-is coming soon. Saving the card
+on the card and beside Export, opens it in [Easy Studio](#easy-studio). Saving the card
 and exporting from the trim viewer both write to `easyshot` inside your Videos folder
 (usually `~/Videos/easyshot/`), with a dated name that never replaces an earlier file.
 
@@ -693,10 +694,254 @@ the switch off there is no bar, and a notice says to stop from the tray or the s
 tray's Stop Recording works in every case. Your compositor has no rule that hides the bar
 from a recording.
 
+## Easy Studio
+
+Easy Studio is the video editor. You cut a recording, zoom in on it, add sound, pictures, text
+and captions, and export the result. It never changes the recording: your changes are kept
+beside it, and Export makes a new file.
+
+### Opening a recording
+
+Open in Studio is on a recording's deck card, in the trim viewer beside Export, and in the
+gallery's menu for a video. Once you have edited a video, the gallery marks it Edited and the
+menu reads Continue Editing. A trim, look or volume chosen in the trim viewer does not carry
+into the Studio, and your Studio edits come out only through the Studio's Export: the card's
+Save and the trim viewer's Export give the recording as it was made.
+
+A recording that is still in easyshot's recordings folder is its own project. A video you
+exported from the Studio opens that project again, with a note that says so, as long as the file
+has not been moved, renamed or changed. Any other video, a saved recording included, becomes a
+new project that links to the file, without the clicks and keys recorded with it. Keep that file
+where it is. A GIF cannot be edited. A project made from another video is listed in the gallery
+under Videos.
+
+Projects are folders in `$XDG_DATA_HOME/easyshot/recordings/`. Moving a recording to Trash
+takes its edits with it, and is refused while it is open in the Studio.
+
+One window at a time can change a video. If it is held elsewhere, or a newer easyshot edited
+it, the window says so and is read only: you can look and export, not change.
+
+### The window
+
+The top bar has undo and redo, the Select and Split tools, Crop Video, Draw, the video's name,
+whether it is saved, Preview and Export. The inspector is on the left, the picture in the middle,
+the playback controls under it and the timeline at the bottom. Ctrl+I hides the inspector and
+Ctrl+T the timeline. Drag the timeline's top edge to resize it. The window is at least 1100 by
+720 pixels.
+
+The inspector has the tabs Background, Cursor, Zoom, Audio and Captions. Selecting a clip, image,
+blur or highlight, drawing or title card on the timeline adds a tab for it. Settings in an item's
+menu opens its tab.
+
+The timeline has a track for each kind of thing: Video, Zoom, Images, Effects, Text & Drawings,
+Titles, Captions, Microphone, System audio and Sound, as far as your video has them. Click to
+select, Ctrl+click to select more. Right-click an item, a track or the ruler for its menu.
+
+Preview, in the top bar, sets how sharp the picture is while you work: Auto, Full (the video's
+own size, up to 1080p), Half or Quarter. It does not change what is exported.
+
+### Playing
+
+Play, Go to start, Go to end, Previous frame and Next frame are under the picture, with a
+position bar and the speeds 1×, 2× and 4×. Click the ruler to go to a place. The first time, and
+after sound changes, the sound takes a moment to prepare.
+
+The picture button there opens the Frame menu: Copy Frame, Open Frame in Image Editor (the
+frame is also kept in your gallery), Use as Cover, Go to Cover and Remove Cover. The cover goes
+into MP4 exports.
+
+### Cutting and moving clips
+
+- **Split**: press Ctrl+B or C to split at the playhead, or choose the Split tool (S) and click
+  where to cut.
+- **Delete**: select a clip and press Delete. The rest closes up.
+- **Trim**: drag a clip's edge.
+- **Move**: drag a clip, or press Alt+Left and Alt+Right.
+- **Copy**: Duplicate in the clip's menu, or Ctrl+D.
+- **Speed**: Speed in the clip's menu, from 0.5× to 4×, or the slider in the Clip tab, from 0.25×
+  to 8×. Mute When Sped Up silences a fast clip.
+- **Add a video**: Add, then Video, At the End… or At the Playhead…, or drop files onto the
+  window. The video links to the files; it does not copy them.
+
+A clip is at least 0.12 seconds long. Snapping (N) makes what you drag stick to the playhead,
+markers and edges; hold Alt to drag freely. Ctrl+wheel zooms the timeline, the wheel scrolls it,
+and Fit shows the whole video.
+
+I and O set where the export starts and ends, and Alt+X clears both. M adds a marker at the
+playhead; pressing M on it again names it. Markers become chapters in the export.
+
+### Zooms
+
+A zoom brings the picture closer for a while. Press Z, double-click the Zoom track, or choose
+Add, then Zoom. Drag it to move it and drag its ends to change its length, at least 0.5 seconds.
+
+In the Zoom tab, Zoom at Clicks makes zooms where you clicked, at a Strength of Gentle, Balanced
+or Intense. It needs a recording made with Keystrokes on, where easyshot could tell where you
+clicked (see Recording). Show zooms turns them all off and on, Speed and Amount apply to every
+zoom (up to 4×, with Apply to All for the amount), and Remove All Zooms deletes them.
+
+For the selected zooms, Follow is Smart (stays still while the pointer works in one area), Pointer
+or A Place, which you set by dragging the handle on the picture or clicking it. Move in and out is
+Smoothly, Evenly or At Once. Changing a zoom locks it, and Zoom at Clicks keeps locked zooms.
+
+easyshot records your clicks, not how the pointer moves. So following the pointer goes from click
+to click.
+
+### Sound
+
+The microphone, system sound and each added video's sound have their own tracks. In the Audio tab
+each has a switch and a Volume from 0 to 200%, and a sound recorded with your video has Move
+sound, which plays it earlier or later than the picture.
+
+A clip's sound follows the clip. Drag it, trim it, split it or give it a fade and it becomes a
+piece of its own. A sound's menu has Mute, Duplicate, Replace…, Repeat, Quieter Under Speech,
+Settings and Remove Sound; its tab has volume, speed, Fade in, Fade out, Repeat (No or To the
+End), Quieter under speech and How much quieter.
+
+Add, then Sound… or Music…, adds your own files. Music repeats to the end of the video and gets
+quieter when someone speaks. The files are linked, not copied.
+
+Clean Up has Reduce noise (for the microphone and added videos; system sound stays as it is),
+Same sound on both sides, and Even out loudness with its target in LUFS.
+
+### Images
+
+Add, then Image…, takes PNG, JPEG or WebP pictures; you can also drop them onto the picture or
+the timeline. Drag an image on the picture to move it and by its handles to resize it; arrow keys
+nudge it, further with Shift. Its tab has Position, In the frame (Fit or Fill), size, opacity,
+corners and fades, and its menu has Bring Forward and Send Back.
+
+### Text, drawings and titles
+
+Add, then Text, Shape or Title, or use Draw in the top bar and drag on the picture. Draw has
+Text, Rectangle, Ellipse, Line, Arrow, Highlighter, Freehand and Numbered Step, and stays
+on until you press Esc. Double-click words, or press Enter, to edit them. The tab of a selected
+drawing or title card has its colors, line, font and text style. A Title Card covers the video
+with its words.
+
+### Blur and highlight
+
+Press B for a blur or H for a highlight, or choose Add, then Blur or Highlight, which also has
+Pixelate. Move and size it on the picture, and drag its ends on the timeline to set when it
+shows. Its tab has Strength, Block size or Dim outside. It covers one fixed place on the video:
+it moves with a zoom, but it does not follow things that move in the recording. Check your export
+before you share something you meant to hide.
+
+### Crop
+
+Crop Video (Shift+C) crops the whole video. Drag the frame on the picture, choose a Shape, or
+type a Width and Height. Arrow keys move the frame, further with Shift; Alt while dragging sizes
+it from the middle. Done (Enter) keeps it, Cancel (Esc) leaves the video as it was, and Reset
+goes back to the whole video. Zooms and effects stay where they are on the video.
+
+### Background, cursor and looks
+
+The Background tab puts the video on a Color, Gradient or Wallpaper, or has No Background. It sets
+Padding, Corners, Shadow, the Shape (Auto, 16:9, 9:16, 1:1, 4:5 or 4:3), whether the Video in the
+shape is Fit, Fill or Follow Pointer, and a Watermark image with its corner, size and opacity.
+
+The Cursor tab has Show cursor, Size, Smoothing, Motion blur, Hide when still, click effects and
+Keys. Because easyshot does not record the pointer's movements, the Studio has no cursor of its
+own to draw over your recordings. With the cursor in the video (the default) the tab says it is
+part of the video and cannot be changed. Keys can be shown, in a place you choose, for a
+recording made with Cursor off and Keystrokes on that has a click in it.
+
+A look is the background, frame, cursor and zoom style under a name. In the Look menu, choose one,
+Save Look…, or Update, Rename or Delete one of yours. Use for New Videos makes a look the start
+of every video you have not edited yet.
+
+### Captions and Words
+
+In the Captions tab, or with Add, then Captions, the Studio writes what is said on the picture.
+The sound stays on your computer. Choose a Quality, Fast, Standard or Best, and a Language or
+Automatic. The speech model is downloaded once, from huggingface.co: about 60 MB, 190 MB or
+574 MB. Captions need a processor with AVX2.
+
+Captions can be shown or hidden and set to the Subtitle or Highlight style, with their size,
+position and colors. SRT… and VTT… save them as subtitle files. Make Again… listens afresh and
+replaces your corrections, and asks first.
+
+Words, beside Look in the tab, shows what is said. Click a word to go there and drag over words
+to choose them. Delete cuts them out of the video, Correct… changes what is written, and Find
+(Ctrl+F) with Replace changes every place. On the timeline, a caption's menu has Edit Words and
+Cut from Video. A caption follows its words, so you cannot move it.
+
+### Silences and filler words
+
+In the Audio tab, Tidy Up has Find Silences… and Find Filler Words…. You see what was found,
+untick what to keep, press a row to hear it, and then remove the rest. Silences are set by
+Quieter than, Longer than and Kept at each end. Filler words need captions first, and only English
+ones (such as um, uh and er) are known.
+
+### Exporting and sharing
+
+Export (Ctrl+E) opens the panel, and Enter starts. Choose:
+
+- **Format**: MP4, WebM (AV1, or VP9, which is slow) or GIF. A GIF has no sound and is made at
+  up to 720p and 15 frames a second.
+- **Size**: 720p, 1080p or 4K, and **Frames per second**: 30 or 60.
+- **Quality**: Small, Balanced or High.
+- **Chapters**, when the video has markers.
+- **Name**. The file goes to `easyshot` inside your Videos folder and never replaces another.
+
+MP4 needs an ffmpeg with x264, and WebM one with SVT-AV1 or VP9; a graphics card encodes MP4 where
+it can. You can Cancel Export. When it is done, Show in Folder, Share and Export Again are
+offered, and Copy Chapters when your markers make chapters that YouTube takes. Share uploads the
+exported video (see Sharing).
+
+### Saving, undo and closing
+
+The Studio saves by itself, two seconds after your last change and when you close; Save (Ctrl+S)
+saves at once. Undo and redo keep the last 200 steps until you close the window. If saving fails,
+closing asks before it loses anything. If the edits were changed outside the window, you choose
+Use Those Edits or Keep Mine. Closing while a video is exporting asks Keep Exporting or Stop and
+Close.
+
+If a file the video uses has gone, the window names it and offers Find File…, Choose Another… or
+Remove, depending on what it was.
+
+### Studio keys
+
+You can change these in Settings › Shortcuts, under Video Editing.
+
+| Key | What it does |
+|---|---|
+| Space | Play or pause. |
+| J / K / L | Back 5 seconds, pause, play (again for faster). |
+| Left / Right | Previous or next frame; Shift: 1 second. |
+| Home / End | Go to the start or the end. |
+| Up / Down | Go to the previous or next edit point. |
+| S | Split tool. |
+| Ctrl+B, C | Split at the playhead. |
+| Delete | Delete what is selected. |
+| Alt+Left / Alt+Right | Move the clip earlier or later. |
+| Ctrl+A | Select all clips. |
+| Ctrl+D | Duplicate. |
+| N | Snapping. |
+| I / O / Alt+X | Set the export's start or end, or clear both. |
+| M | Add a marker, or name it. |
+| F2 | Rename a marker or the look in use. |
+| Z / B / H | Add a zoom, blur or highlight. |
+| A | Open the Add menu. |
+| Shift+C | Crop. |
+| Ctrl+F | Find in words. |
+| Ctrl+= / Ctrl+- | Zoom the timeline in or out. |
+| Ctrl+0, Shift+Z | Fit the timeline. |
+| Ctrl+I / Ctrl+T | Show or hide the inspector or the timeline. |
+| F6 / Shift+F6 | Go to the next or previous part of the window. |
+| Ctrl+Z / Ctrl+Shift+Z | Undo or redo. |
+| Ctrl+S / Ctrl+E | Save, or export. |
+| Ctrl+Shift+C | Copy the frame. |
+| Ctrl+W | Close. |
+
+These keys are fixed: Esc steps back (closes a panel, leaves a tool, clears the selection), Tab
+and Shift+Tab go from track to track, arrow keys go from item to item on a track, and the Menu
+key or Shift+F10 opens the menu of the focused item.
+
 ## Sharing
 
 Sharing uploads one file and gives you a link to it. You can share from a card in the deck, from
-the editor, from the trim viewer and from a terminal, and you manage your links in the gallery.
+the editor, from the trim viewer, after an export in Easy Studio and from a terminal, and you manage your links in the gallery.
 Nothing is uploaded unless you press Share or run `easyshot share`.
 
 Share links are unlisted, not private: the address is long and random and is listed nowhere, but
@@ -1323,7 +1568,9 @@ The server runs for as long as the agent session does.
 | Last annotation style | `$XDG_CONFIG_HOME/easyshot/annotation-style.json` |
 | Your gradients | `$XDG_CONFIG_HOME/easyshot/gradients.json` |
 | Screenshots and edit sidecars | `$XDG_DATA_HOME/easyshot/library/` |
-| Recordings | `$XDG_DATA_HOME/easyshot/recordings/` |
+| Recordings and Studio projects | `$XDG_DATA_HOME/easyshot/recordings/` |
+| Saved looks, and the look for new videos | `$XDG_CONFIG_HOME/easyshot/studio-presets/`, `studio-default.json` |
+| Speech models for captions | `$XDG_DATA_HOME/easyshot/models/whisper/` |
 | Logs and crash reports | `$XDG_STATE_HOME/easyshot/log/`, `crash/` |
 | Agent grant and log | `$XDG_STATE_HOME/easyshot/agent.json` |
 | Folders the agent skill was installed into | `$XDG_STATE_HOME/easyshot/skill-installs.json` |
@@ -1361,13 +1608,21 @@ the editor. Whether the buttons show depends on your notification server.
 
 For compositor window rules, the Home window uses the app ID `dev.easyshot.app`, the same
 as the desktop entry, and easyshot's other windows use `dev.easyshot.app.editor`,
-`.onboarding`, `.preview` (a card's Preview) and `.player` (the trim viewer).
+`.onboarding`, `.preview` (a card's Preview), `.player` (the trim viewer) and `.studio` (Easy
+Studio).
 
 ## Limits
 
-KDE and GNOME, the video Studio (timeline, zooms, cursor effects, captions, camera
-layouts), camera recording, the teleprompter, a built-in updater and Flatpak are not part of
-easyshot.
+KDE and GNOME, camera recording, camera layouts, the teleprompter, a built-in updater and Flatpak
+are not part of easyshot.
+
+Easy Studio has these limits:
+
+- easyshot does not record the pointer's movements, so the Studio cannot restyle or smooth the
+  cursor of its recordings.
+- A blur or highlight does not follow things that move in the recording.
+- GIF videos cannot be edited.
+- Filler words are found in English only.
 
 Sharing has these limits:
 
@@ -1377,8 +1632,8 @@ Sharing has these limits:
 - An image too big for the free limit becomes a JPEG; easyshot does not send it as WebP.
 - A free share page held in a cache can still show for up to a minute after the link expires.
 - Links are unlisted, not private, and there is no password or per-viewer access.
-- Sharing starts from a deck card, the editor, the trim viewer and `easyshot share`; the gallery
-  lists and deletes links but does not start a share.
+- Sharing starts from a deck card, the editor, the trim viewer, Easy Studio after an export and
+  `easyshot share`; the gallery lists and deletes links but does not start a share.
 
 ## Troubleshooting
 
