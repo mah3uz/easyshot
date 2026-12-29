@@ -159,7 +159,10 @@ impl StudioWindow {
             Transport::new(this.clone(), playback, timeline, frames.clone(), cx)
         });
         window.focus(&focus, cx);
-        window.set_window_title(&session.read(cx).name());
+        window.set_window_title(&fl!(
+            "studio-window-title",
+            name = session.read(cx).name().to_string()
+        ));
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |this, cx| this.close(window, cx)).is_err()
         });

@@ -14,7 +14,7 @@ use es_ui::{
     tokens::Tokens,
 };
 use gpui::{
-    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
+    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString, Size,
     Stateful, StatefulInteractiveElement, Styled, Window, div, percentage, prelude::FluentBuilder,
     px, transparent_black,
 };
@@ -213,7 +213,7 @@ pub fn row(
             &t,
             item,
             gallery.thumbs.get(&item.file),
-            ART,
+            Size::new(ART, ART),
             false,
             false,
         ))

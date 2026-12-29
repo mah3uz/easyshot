@@ -6,6 +6,7 @@ use es_editor::session::io::{ChooseRequest, ExportChooser};
 use es_shell::home::OpenPicker;
 use es_store::naming::{exists, unique_path};
 use gpui::{App, PathPromptOptions, Task};
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -76,6 +77,7 @@ pub fn folder_picker() -> FolderPicker {
     })
 }
 
+/// The first two are the still images, which the Studio does not open.
 const OPEN_MIME_TYPES: [&str; 7] = [
     "image/png",
     "image/jpeg",
@@ -86,19 +88,40 @@ const OPEN_MIME_TYPES: [&str; 7] = [
     "video/quicktime",
 ];
 
-pub fn open_picker(backend: Arc<Backend>) -> OpenPicker {
+pub fn install(w: &Wiring, backend: &Arc<Backend>) {
+    let picker =
+        |title, filter, mime_types| open_picker(backend.clone(), title, filter, mime_types);
+    w.set_open_picker(picker(
+        "picker-open-title",
+        "picker-open-filter",
+        &OPEN_MIME_TYPES,
+    ));
+    #[cfg(feature = "studio")]
+    w.studios.picker.replace(Some(picker(
+        "picker-video-title",
+        "picker-video-filter",
+        &OPEN_MIME_TYPES[2..],
+    )));
+}
+
+fn open_picker(
+    backend: Arc<Backend>,
+    title: &'static str,
+    filter: &'static str,
+    mime_types: &'static [&'static str],
+) -> OpenPicker {
     Rc::new(move |cx| {
         let strings = es_app::strings::loader();
         let Some(files) = backend.files() else {
             return Task::ready(None);
         };
         let asked = files.open(OpenRequest {
-            title: strings.get("picker-open-title"),
+            title: strings.get(title),
             multiple: false,
             dir: None,
             filter: Some(OpenFilter {
-                label: strings.get("picker-open-filter"),
-                mime_types: OPEN_MIME_TYPES.iter().map(|m| (*m).to_owned()).collect(),
+                label: strings.get(filter),
+                mime_types: mime_types.iter().map(|m| (*m).to_owned()).collect(),
             }),
         });
         cx.background_executor()
@@ -108,7 +131,11 @@ pub fn open_picker(backend: Arc<Backend>) -> OpenPicker {
 
 /// Home offers Open… only while a file chooser is there to ask.
 pub fn for_home(w: &Wiring) -> Option<OpenPicker> {
-    let picker = w.open_picker.borrow().clone()?;
+    offered(w, &w.open_picker)
+}
+
+pub fn offered(w: &Wiring, picker: &RefCell<Option<OpenPicker>>) -> Option<OpenPicker> {
+    let picker = picker.borrow().clone()?;
     (w.caps)().contains(Caps::FILE_PICKER).then_some(picker)
 }
 

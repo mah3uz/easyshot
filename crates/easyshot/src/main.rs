@@ -13,7 +13,7 @@ mod run_tests;
 mod strings;
 
 use clap::{CommandFactory, FromArgMatches};
-use cli::{Cli, Request};
+use cli::{Cli, Estudio, Request};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -58,14 +58,18 @@ fn print_registration(shell: clap_complete::Shell) -> std::io::Result<()> {
     let completer = shells
         .completer(&shell.to_string())
         .ok_or_else(|| std::io::Error::other("no completer for this shell"))?;
-    let mut script = Vec::new();
-    completer.write_registration("COMPLETE", "easyshot", "easyshot", "easyshot", &mut script)?;
-    let script =
-        complete::adapt_registration(&shell.to_string(), &String::from_utf8_lossy(&script));
+    let script = complete::registration(completer)?;
     std::io::Write::write_all(&mut std::io::stdout(), script.as_bytes())
 }
 
+fn is_estudio() -> bool {
+    cli::is_estudio(std::env::args_os().next().as_deref())
+}
+
 fn completion_command() -> clap::Command {
+    if is_estudio() {
+        return Estudio::command();
+    }
     // The completer still offers a hidden command once its prefix matches nothing else.
     let unnamed = |agent: clap::Command| agent.mut_subcommand("studio", |studio| studio.name(""));
     Cli::command()
@@ -76,12 +80,19 @@ fn completion_command() -> clap::Command {
 
 fn main() -> ExitCode {
     clap_complete::CompleteEnv::with_factory(completion_command).complete();
-    let matches = match Cli::command()
+    let is_estudio = is_estudio();
+    let command = if is_estudio {
+        Estudio::command()
+    } else {
+        Cli::command()
+    };
+    let matches = match command
         .version(env!("EASYSHOT_VERSION"))
         .long_version(long_version())
         .try_get_matches()
     {
         Ok(m) => m,
+        Err(e) if is_estudio => e.exit(),
         Err(e) => {
             let argv: Vec<_> = std::env::args_os().collect();
             let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
@@ -91,7 +102,12 @@ fn main() -> ExitCode {
             }
         }
     };
-    let cli = match Cli::from_arg_matches(&matches) {
+    let parsed = if is_estudio {
+        Estudio::from_arg_matches(&matches).map(Cli::from)
+    } else {
+        Cli::from_arg_matches(&matches)
+    };
+    let cli = match parsed {
         Ok(cli) => cli,
         Err(e) => e.exit(),
     };

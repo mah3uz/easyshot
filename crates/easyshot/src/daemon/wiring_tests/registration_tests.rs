@@ -66,6 +66,7 @@ fn dispatch_all(
         | Action::RecordDiscard
         | Action::RevokeAgent
         | Action::OpenVideo(_)
+        | Action::OpenStudio(_)
         | Action::Quit => Ok(()),
     }));
     let mut sent = Vec::new();

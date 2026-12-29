@@ -49,6 +49,7 @@ fn variant_index(route: &Route) -> usize {
         Route::AgentRevoke => 33,
         Route::Agent(_) => 34,
         Route::Share { .. } => 36,
+        Route::Studio(_) => 37,
     }
 }
 
@@ -57,7 +58,7 @@ fn all_lists_every_variant() {
     let seen: std::collections::BTreeSet<usize> = Route::all().iter().map(variant_index).collect();
     assert_eq!(
         seen,
-        (0..=36).collect(),
+        (0..=37).collect(),
         "a variant is missing from Route::all"
     );
 }
@@ -200,6 +201,62 @@ fn open_accepts_videos_by_extension_and_container() {
     let fake = dir.path().join("f.mp4");
     std::fs::write(&fake, b"not a video at all").unwrap();
     assert!(Route::parse("open", &path_args(&fake)).is_err());
+}
+
+#[test]
+fn studio_without_a_file_is_its_start_window() {
+    let bare = Route::parse("studio", &no_args()).unwrap();
+    assert_eq!(bare, Route::Studio(None));
+    assert_eq!(bare.as_str(), "studio");
+    assert_eq!(bare.args(), no_args());
+    assert_eq!(bare.command_args(), ["studio"]);
+}
+
+#[test]
+fn studio_takes_a_video_or_a_recording_folder_and_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, bytes: &[u8]| {
+        let file = dir.path().join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, bytes).unwrap();
+        file
+    };
+    let video = write("a.MP4", b"\0\0\0\x18ftypmp42");
+    write("rec.easyshotrec/capture.json", b"{}");
+    let folder = dir.path().join("rec.easyshotrec");
+    for good in [&video, &folder] {
+        let roundabout = dir.path().join(".").join(good.file_name().unwrap());
+        let route = Route::parse("studio", &path_args(&roundabout)).unwrap();
+        assert_eq!(route, Route::Studio(Some(good.canonicalize().unwrap())));
+        assert_eq!(Route::parse(&route.as_str(), &route.args()).unwrap(), route);
+    }
+
+    let png = write("a.png", PNG_MAGIC);
+    let named_as_a_video = write("b.mp4", PNG_MAGIC);
+    write("other/capture.json", b"{}");
+    write("unfinished.easyshotrec/screen.mkv", MATROSKA_MAGIC);
+    for bad in [
+        &png,
+        &named_as_a_video,
+        &dir.path().join("other"),
+        &dir.path().join("unfinished.easyshotrec"),
+    ] {
+        let said = Route::parse("studio", &path_args(bad)).unwrap_err();
+        assert!(
+            said.to_string()
+                .ends_with("not a video or a recording folder"),
+            "{bad:?}: {said}"
+        );
+    }
+    assert!(Route::parse("studio", &path_args(&dir.path().join("gone.mp4"))).is_err());
+    let mut two = path_args(&video);
+    two.0.insert("other".into(), ArgValue::Bool(true));
+    assert!(Route::parse("studio", &two).is_err());
+}
+
+#[test]
+fn a_link_never_opens_the_studio() {
+    assert!(Route::from_url("easyshot://studio").is_err());
 }
 
 #[test]

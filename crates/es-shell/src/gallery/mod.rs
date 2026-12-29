@@ -21,10 +21,13 @@ mod toasts;
 mod toolbar;
 mod view;
 
+pub(crate) use cells::{art, empty_note};
 pub use files::{DesktopFiles, FileResult, GalleryFiles};
+pub(crate) use keys::step_for;
 pub use layout::Step;
 pub use model::{Category, Item, MediaKind, Section, SortOrder, ViewMode};
 pub use shared::ShareAction;
+pub(crate) use title::title;
 pub use view::{Gallery, GalleryEvent};
 
 use crate::strings::fl;

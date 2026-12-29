@@ -28,6 +28,7 @@ pub enum Action {
     RevokeAgent,
     ShowHome(HomeTab),
     OpenVideo(PathBuf),
+    OpenStudio(PathBuf),
     Quit,
 }
 
@@ -100,6 +101,8 @@ fn target(route: Route) -> Target {
             Target::Action(Action::OpenVideo(path))
         }
         Route::Open(path) => Target::Window(WindowKind::Editor, WindowKey::Path(path)),
+        Route::Studio(None) => Target::Window(WindowKind::StudioStart, WindowKey::Single),
+        Route::Studio(Some(path)) => Target::Action(Action::OpenStudio(path)),
         Route::Settings(page) => Target::Home(Some(HomeTab::Settings(page))),
         Route::RestoreLast => Target::Action(Action::RestoreLast),
         Route::PinLast => Target::Action(Action::PinLast),

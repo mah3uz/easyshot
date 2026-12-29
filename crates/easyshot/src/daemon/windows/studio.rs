@@ -5,10 +5,12 @@ use es_app::windows::{WindowHandle, WindowKey, WindowKind};
 use es_engine::player::Output;
 use es_model::platform::ClipItem;
 use es_shell::gallery::Gallery;
+use es_shell::home::OpenPicker;
+use es_shell::studio_start::StudioStart;
 use es_studio_ui::window::MIN_SIZE;
 use es_studio_ui::{FrameEvent, Frames, State, StudioWindow};
 use gpui::{
-    AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity, Global, WeakEntity,
+    AnyWindowHandle, App, AppContext as _, AsyncApp, Bounds, Entity, Global, Task, WeakEntity,
     WindowBounds, WindowDecorations, WindowOptions, point, px, size,
 };
 use gpui_component::{Root, TitleBar};
@@ -22,6 +24,8 @@ use std::sync::Arc;
 pub(in crate::daemon) struct Studios {
     open: RefCell<Vec<Studio>>,
     opening: RefCell<HashSet<PathBuf>>,
+    pub(in crate::daemon) picker: RefCell<Option<OpenPicker>>,
+    pub(super) start: RefCell<Option<WeakEntity<StudioStart>>>,
 }
 
 impl Studios {
@@ -47,6 +51,11 @@ impl Studios {
                 view.update(cx, |view, cx| view.opened_by_export(cx));
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(in crate::daemon) fn start(&self) -> Option<Entity<StudioStart>> {
+        self.start.borrow().as_ref()?.upgrade()
     }
 
     #[cfg(test)]
@@ -105,6 +114,11 @@ impl Global for Installed {}
 pub(super) fn install(w: &Rc<Wiring>, cx: &mut App) {
     cx.set_global(Installed(Rc::downgrade(w)));
     let w = w.clone();
+    let start = w.clone();
+    w.windows.register(
+        WindowKind::StudioStart,
+        Rc::new(move |_, cx| super::studio_start::open(&start, cx)),
+    );
     w.windows.clone().register(
         WindowKind::Studio,
         Rc::new(move |key, cx| open_window(&w, key, cx)),
@@ -119,14 +133,19 @@ pub(super) fn connect(w: &Rc<Wiring>, gallery: &Entity<Gallery>, cx: &mut App) {
 }
 
 pub(in crate::daemon) fn open(video: &Path, cx: &mut App) {
+    opening(video, cx).detach();
+}
+
+/// Whether this call opened it; a failure has been told to the user.
+pub(super) fn opening(video: &Path, cx: &mut App) -> Task<bool> {
     let Some(w) = cx.try_global::<Installed>().and_then(|i| i.0.upgrade()) else {
         tracing::warn!("the Studio is not installed");
-        return;
+        return Task::ready(false);
     };
     let video = video.to_owned();
     // An import takes a moment; a second press must not make a second project.
     if !w.studios.opening.borrow_mut().insert(video.clone()) {
-        return;
+        return Task::ready(false);
     }
     let recordings = w.paths.recordings_dir();
     let found = cx.background_executor().spawn({
@@ -149,13 +168,17 @@ pub(in crate::daemon) fn open(video: &Path, cx: &mut App) {
                 }
                 Ok(())
             });
-            if let Err(error) = opened {
+            if let Err(error) = &opened {
                 tracing::warn!(%error, video = %video.display(), "open in the Studio");
-                show_toast(Toast::error("toast-studio-failed"), cx);
+                say_failed(cx);
             }
-        });
+            opened.is_ok()
+        })
     })
-    .detach();
+}
+
+pub(super) fn say_failed(cx: &mut App) {
+    show_toast(Toast::error("toast-studio-failed"), cx);
 }
 
 fn open_window(w: &Rc<Wiring>, key: &WindowKey, cx: &mut App) -> Result<Rc<dyn WindowHandle>> {

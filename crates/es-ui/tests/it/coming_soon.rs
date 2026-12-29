@@ -46,7 +46,7 @@ fn count(image: &RgbaImage, colour: Rgba) -> usize {
 
 #[test]
 fn each_feature_names_itself_and_says_what_it_will_do() {
-    assert_eq!(Feature::VideoStudio.name(), "Video Studio");
+    assert_eq!(Feature::VideoStudio.name(), "Easy Studio");
     assert_eq!(
         Feature::VideoStudio.line(),
         "Edit recordings: cut, zoom, captions and backgrounds, then export."
@@ -55,7 +55,7 @@ fn each_feature_names_itself_and_says_what_it_will_do() {
     assert_eq!(Feature::badge(), "Coming soon");
     assert_eq!(
         Feature::VideoStudio.label(),
-        "Video Studio, coming soon",
+        "Easy Studio, coming soon",
         "a screen reader hears the feature and that it is not here yet"
     );
 }

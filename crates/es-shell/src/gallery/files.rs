@@ -31,6 +31,11 @@ pub trait GalleryFiles: Send + Sync {
         Err("restoring from the Trash is not supported".into())
     }
 
+    /// `None` when the video cannot be read.
+    fn video_secs(&self, _file: &Path) -> Option<f64> {
+        None
+    }
+
     /// A PNG of the video's first frame, at most `size` pixels each way; `None` when it cannot be made.
     fn video_frame(&self, _file: &Path, _size: u32) -> Option<Vec<u8>> {
         None
@@ -110,6 +115,11 @@ impl GalleryFiles for DesktopFiles {
 
     fn restore(&self, files: &[PathBuf]) -> FileResult {
         es_desktop::restore_from_trash(files).map_err(|e| e.to_string())
+    }
+
+    fn video_secs(&self, file: &Path) -> Option<f64> {
+        let probe = es_record::recovery::probe_video(self.runner.as_ref(), file)?;
+        Some(probe.duration_secs)
     }
 
     fn video_frame(&self, file: &Path, size: u32) -> Option<Vec<u8>> {

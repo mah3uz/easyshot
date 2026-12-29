@@ -73,7 +73,12 @@ fn rig(wired: bool) -> Rig {
                 .push(format!("{:?} {:?}{timer}", request.kind, request.variant));
             Task::ready(Ok(()))
         }));
-        for kind in [WindowKind::Home, WindowKind::Editor, WindowKind::CaptureBar] {
+        for kind in [
+            WindowKind::Home,
+            WindowKind::Editor,
+            WindowKind::CaptureBar,
+            WindowKind::StudioStart,
+        ] {
             let sink = log.clone();
             windows.register(
                 kind,
@@ -144,6 +149,11 @@ fn every_route() -> Vec<(Route, Vec<&'static str>)> {
             Route::Open(path.clone()),
             vec!["Editor Path(\"/nonexistent/shot.png\")"],
         ),
+        (Route::Studio(None), vec!["StudioStart Single"]),
+        (
+            Route::Studio(Some(path.clone())),
+            vec!["OpenStudio(\"/nonexistent/shot.png\")"],
+        ),
         (Route::Settings(None), vec!["ShowHome(Settings(None))"]),
     ];
     for page in SettingsPage::ALL {
@@ -159,7 +169,7 @@ fn every_route() -> Vec<(Route, Vec<&'static str>)> {
 
 #[gpui::test]
 fn every_route_reaches_its_handler_and_its_job_finishes_ok(cx: &mut TestAppContext) {
-    assert_eq!(every_route().len(), 36 + SettingsPage::ALL.len());
+    assert_eq!(every_route().len(), 38 + SettingsPage::ALL.len());
     let rig = rig(true);
     for (route, expected) in every_route() {
         rig.log.borrow_mut().clear();

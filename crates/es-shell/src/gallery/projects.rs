@@ -1,4 +1,4 @@
-use super::model::Item;
+use super::model::{self, Item};
 use super::view::Gallery;
 use crate::strings::fl;
 use es_store::edit::{EditLock, HeldBy, Holder, LOCK, LockAttempt};
@@ -36,8 +36,7 @@ impl Gallery {
         if self.studio.is_none() {
             return Vec::new();
         }
-        let imports = es_store::media::imports(&self.paths);
-        imports.into_iter().map(Item::from).collect()
+        model::imports(&self.paths)
     }
 }
 

@@ -1,4 +1,5 @@
 use clap_complete::CompletionCandidate;
+use clap_complete::env::EnvCompleter;
 use es_desktop::dbus::{Client, Endpoint};
 use es_protocol::agent::{AgentReply, WindowEntry};
 use es_protocol::{AgentRoute, JobStatus, Route};
@@ -10,6 +11,7 @@ use std::time::Duration;
 const WINDOW_LIST_TIMEOUT: Duration = Duration::from_millis(1500);
 
 const OPEN_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "mp4", "webm", "mkv", "mov", "gif"];
+const VIDEO_EXTENSIONS: &[&str] = &["mp4", "webm", "mkv", "mov", "gif"];
 
 pub fn open_target(current: &OsStr) -> Vec<CompletionCandidate> {
     let Some(current) = current.to_str() else {
@@ -21,7 +23,7 @@ pub fn open_target(current: &OsStr) -> Vec<CompletionCandidate> {
         .collect();
     if !current.contains("://") {
         out.extend(
-            image_paths(current)
+            paths(current, OPEN_EXTENSIONS)
                 .into_iter()
                 .map(CompletionCandidate::new),
         );
@@ -30,10 +32,18 @@ pub fn open_target(current: &OsStr) -> Vec<CompletionCandidate> {
 }
 
 pub fn share_target(current: &OsStr) -> Vec<CompletionCandidate> {
+    file_target(current, OPEN_EXTENSIONS)
+}
+
+pub fn studio_target(current: &OsStr) -> Vec<CompletionCandidate> {
+    file_target(current, VIDEO_EXTENSIONS)
+}
+
+fn file_target(current: &OsStr, extensions: &[&str]) -> Vec<CompletionCandidate> {
     let Some(current) = current.to_str() else {
         return Vec::new();
     };
-    image_paths(current)
+    paths(current, extensions)
         .into_iter()
         .map(CompletionCandidate::new)
         .collect()
@@ -126,22 +136,35 @@ const BASH_END: &str = "        compopt -o nospace\n    fi\n}";
 
 const BASH_END_TRIMMED: &str = "        compopt -o nospace\n    fi\n    if [[ -n $_trim && -n ${COMPREPLY-} ]]; then\n        COMPREPLY=( \"${COMPREPLY[@]#\"$_trim\"}\" )\n    fi\n}";
 
+/// Both names of the binary: a shell looks `estudio` up on its own.
+pub fn registration(completer: &dyn EnvCompleter) -> std::io::Result<String> {
+    let mut both = String::new();
+    for name in ["easyshot", crate::cli::ESTUDIO] {
+        let mut script = Vec::new();
+        completer.write_registration("COMPLETE", name, name, name, &mut script)?;
+        both += &String::from_utf8_lossy(&script);
+    }
+    Ok(adapt_registration(completer.name(), &both))
+}
+
 /// bash splits words at `:`, which would cut `easyshot://` links in two; zsh's autoloaded
 /// `_easyshot` only registers the completer unless it also runs it once.
-pub fn adapt_registration(shell: &str, script: &str) -> String {
+fn adapt_registration(shell: &str, script: &str) -> String {
     match shell {
         "bash" => script
             .replace(BASH_WORDS, BASH_WORDS_JOINED)
             .replace(BASH_END, BASH_END_TRIMMED),
         "zsh" => format!(
-            "{}\nif [[ $funcstack[1] == _easyshot ]]; then\n    _clap_dynamic_completer_easyshot \"$@\"\nfi\n",
-            script.trim_end()
+            "{}\nif [[ $funcstack[1] == _easyshot ]]; then\n    _clap_dynamic_completer_${{service:-easyshot}} \"$@\"\nfi\n",
+            script
+                .replacen("#compdef easyshot\n", "#compdef easyshot estudio\n", 1)
+                .trim_end()
         ),
         _ => script.to_owned(),
     }
 }
 
-fn image_paths(current: &str) -> Vec<String> {
+fn paths(current: &str, extensions: &[&str]) -> Vec<String> {
     let (dir, prefix) = match current.rfind('/') {
         Some(i) => current.split_at(i + 1),
         None => ("", current),
@@ -160,7 +183,7 @@ fn image_paths(current: &str) -> Vec<String> {
             let path = entry.path();
             if path.is_dir() {
                 Some(format!("{dir}{name}/"))
-            } else if is_openable(&path) {
+            } else if has_extension(&path, extensions) {
                 Some(format!("{dir}{name}"))
             } else {
                 None
@@ -171,10 +194,10 @@ fn image_paths(current: &str) -> Vec<String> {
     found
 }
 
-fn is_openable(path: &Path) -> bool {
+fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     path.extension()
         .and_then(OsStr::to_str)
-        .is_some_and(|e| OPEN_EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
+        .is_some_and(|e| extensions.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
 #[cfg(test)]
@@ -285,16 +308,30 @@ mod tests {
     #[test]
     fn registration_scripts_ask_the_binary_so_the_window_flag_completes_dynamically() {
         for shell in ["bash", "zsh", "fish"] {
-            let mut script = Vec::new();
-            clap_complete::env::Shells::builtins()
-                .completer(shell)
-                .unwrap()
-                .write_registration("COMPLETE", "easyshot", "easyshot", "easyshot", &mut script)
-                .unwrap();
-            let script = adapt_registration(shell, &String::from_utf8(script).unwrap());
+            let script = script(shell);
             assert!(script.contains("COMPLETE"), "{shell}: {script}");
             assert!(script.contains("easyshot"), "{shell}");
         }
+    }
+
+    fn script(shell: &str) -> String {
+        let shells = clap_complete::env::Shells::builtins();
+        registration(shells.completer(shell).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn both_names_of_the_binary_are_completed_by_themselves() {
+        for (shell, asks) in [
+            ("bash", ["\"easyshot\" -- ", "\"estudio\" -- "]),
+            ("zsh", ["        easyshot -- ", "        estudio -- "]),
+            ("fish", ["=fish easyshot -- ", "=fish estudio -- "]),
+        ] {
+            let script = script(shell);
+            for ask in asks {
+                assert_eq!(script.matches(ask).count(), 1, "{shell} {ask}: {script}");
+            }
+        }
+        assert!(script("zsh").starts_with("#compdef easyshot estudio\n"));
     }
 
     fn values(current: &str) -> Vec<String> {
@@ -316,6 +353,22 @@ mod tests {
                 "easyshot://capture/scroll",
             ]
         );
+    }
+
+    #[test]
+    fn studio_offers_only_videos_and_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        for f in ["a.png", "b.MP4", "c.txt", "d.webm"] {
+            std::fs::write(dir.path().join(f), b"x").unwrap();
+        }
+        std::fs::create_dir(dir.path().join("rec.easyshotrec")).unwrap();
+        let base = format!("{}/", dir.path().display());
+        let offered = studio_target(OsStr::new(&base));
+        let names: Vec<_> = offered
+            .iter()
+            .map(|c| c.get_value().to_str().unwrap().strip_prefix(&base).unwrap())
+            .collect();
+        assert_eq!(names, ["b.MP4", "d.webm", "rec.easyshotrec/"]);
     }
 
     #[test]

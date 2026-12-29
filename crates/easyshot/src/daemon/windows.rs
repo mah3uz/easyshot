@@ -36,6 +36,8 @@ use std::sync::Arc;
 mod pages;
 #[cfg(feature = "studio")]
 pub(in crate::daemon) mod studio;
+#[cfg(feature = "studio")]
+mod studio_start;
 
 pub type FolderPicker = Rc<dyn Fn(&mut App) -> Task<Option<PathBuf>>>;
 

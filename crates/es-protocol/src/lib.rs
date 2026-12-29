@@ -92,6 +92,8 @@ pub enum Route {
         days: Option<u8>,
         title: Option<String>,
     },
+    /// `None` is the Studio's start window.
+    Studio(Option<PathBuf>),
     EditClipboard,
     Settings(Option<SettingsPage>),
     DeckToggle,

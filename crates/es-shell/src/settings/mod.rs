@@ -158,7 +158,7 @@ pub struct SettingsDeps {
     pub version: String,
     pub input_access: Rc<dyn Fn() -> InputAccess>,
     pub shares: Option<Entity<Shares>>,
-    /// Without Video Studio its keys are not listed.
+    /// Without Easy Studio its keys are not listed.
     pub studio: bool,
 }
 

@@ -19,6 +19,7 @@ studio-conflict = This video's edits were changed outside this window. Use those
 
 
 ## The window
+studio-window-title = { $name } — Easy Studio
 studio-window-a11y = Video editor
 studio-inspector-a11y = Inspector
 studio-inspector-show = Show inspector

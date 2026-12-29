@@ -3,6 +3,7 @@ pub use es_model::config::{GallerySort as SortOrder, GalleryView as ViewMode};
 use es_model::{HistoryEntry, ShareRecord};
 use es_store::Paths;
 use es_store::media::{self, MediaFile};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -114,6 +115,25 @@ pub fn local(paths: &Paths, entries: &[HistoryEntry]) -> Vec<Item> {
         .filter(|m| m.file.is_file())
         .map(Item::from)
         .collect()
+}
+
+/// The Studio's projects made from another video.
+pub fn imports(paths: &Paths) -> Vec<Item> {
+    media::imports(paths).into_iter().map(Item::from).collect()
+}
+
+/// The newest videos, each once: a project stands in for the video it was made from.
+pub fn recent_videos(paths: &Paths, most: usize) -> Vec<Item> {
+    let mut recent = imports(paths);
+    let linked: HashSet<PathBuf> = recent
+        .iter()
+        .filter_map(|i| media::pictured(&i.file)?.canonicalize().ok())
+        .collect();
+    let videos = local(paths, &[]).into_iter();
+    recent.extend(videos.filter(|v| v.file.canonicalize().is_ok_and(|f| !linked.contains(&f))));
+    recent.sort_by_key(|i| std::cmp::Reverse(i.created_at));
+    recent.truncate(most);
+    recent
 }
 
 /// `0:07`, `12:30`, `1:02:03`.

@@ -121,6 +121,10 @@ pub fn actions(d: ActionDeps) -> ActionHandler {
             Action::RecordDiscard => d.recordings.discard(cx)?,
             Action::ShowHome(tab) => d.wiring.show_home(tab, cx),
             Action::OpenVideo(file) => open_video(&d, file, cx)?,
+            #[cfg(feature = "studio")]
+            Action::OpenStudio(file) => super::windows::studio::open(&file, cx),
+            #[cfg(not(feature = "studio"))]
+            Action::OpenStudio(_) => return Err(Error::Unsupported),
             Action::UnpinAll => d.pins.unpin_all(cx),
             Action::RevokeAgent => revoke_agent(cx),
             Action::PinLast => {

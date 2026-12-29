@@ -17,8 +17,8 @@ use es_ui::{
 use gpui::{
     Anchor, AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, ExternalDragPayload,
     FileDragPaths, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, StyledImage, WeakEntity, Window, div, hsla, img,
-    prelude::FluentBuilder, px, transparent_black,
+    Size, Stateful, StatefulInteractiveElement, Styled, StyledImage, WeakEntity, Window, div, hsla,
+    img, prelude::FluentBuilder, px, transparent_black,
 };
 use gpui_component::Icon;
 use std::ops::Range;
@@ -162,14 +162,15 @@ pub(super) fn click(
     });
 }
 
-pub(super) fn art(
+pub(crate) fn art(
     t: &Tokens,
     item: &Item,
     thumb: Option<&Thumb>,
-    size: f32,
+    area: Size<f32>,
     busy: bool,
     is_edited: bool,
 ) -> AnyElement {
+    let size = area.width;
     let grid = size >= model::SIZE_MIN as f32;
     let badge = if grid {
         (size * 0.16).clamp(18., 28.)
@@ -183,7 +184,7 @@ pub(super) fn art(
             MediaKind::Video => IconName::Video,
         };
         Icon::new(icon)
-            .size(px((size * 0.6).min(72.)))
+            .size(px((size.min(area.height) * 0.6).min(72.)))
             .text_color(t.text_tertiary)
             .into_any_element()
     };
@@ -199,7 +200,8 @@ pub(super) fn art(
         .flex()
         .items_center()
         .justify_center()
-        .size(px(size))
+        .w(px(size))
+        .h(px(area.height))
         .child(picture)
         .when(item.kind == MediaKind::Video, |d| {
             d.child(
@@ -311,7 +313,7 @@ fn cell(
                     &t,
                     item,
                     gallery.thumbs.get(&item.file),
-                    size,
+                    Size::new(size, size),
                     busy,
                     gallery.is_edited(id),
                 ))
@@ -436,6 +438,21 @@ pub fn empty_state(
             IconName::Images,
         ),
     };
+    empty_note(t, icon, title, body).when(!no_search, |d| {
+        d.child(
+            div().pt(px(8.)).child(
+                EditorButton::new("clear-search")
+                    .label(fl!("gallery-clear-search"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.set_query("", window, cx);
+                        this.focus.focus(window, cx);
+                    })),
+            ),
+        )
+    })
+}
+
+pub(crate) fn empty_note(t: &Tokens, icon: IconName, title: String, body: String) -> Div {
     div()
         .size_full()
         .flex()
@@ -458,16 +475,4 @@ pub fn empty_state(
                 .text_color(t.text_secondary)
                 .child(body),
         )
-        .when(!no_search, |d| {
-            d.child(
-                div().pt(px(8.)).child(
-                    EditorButton::new("clear-search")
-                        .label(fl!("gallery-clear-search"))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.set_query("", window, cx);
-                            this.focus.focus(window, cx);
-                        })),
-                ),
-            )
-        })
 }

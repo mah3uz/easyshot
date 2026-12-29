@@ -5,7 +5,7 @@ use gpui::{Context, KeyDownEvent, Window};
 use std::path::PathBuf;
 use uuid::Uuid;
 
-fn step_for(key: &str) -> Option<Step> {
+pub(crate) fn step_for(key: &str) -> Option<Step> {
     Some(match key {
         "left" => Step::Left,
         "right" => Step::Right,

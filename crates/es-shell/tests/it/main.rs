@@ -12,4 +12,5 @@ mod settings_agents;
 mod settings_motion;
 mod settings_sharing;
 mod strings;
+mod studio_start;
 mod tray;

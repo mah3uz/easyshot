@@ -394,7 +394,7 @@ fn start(
     if test_mode {
         wiring.set_wallpaper_chooser(Rc::new(pickers::Declining));
     } else {
-        wiring.set_open_picker(pickers::open_picker(backend.clone()));
+        pickers::install(&wiring, backend);
     }
     wiring.set_bar_sources(bar::BarSources {
         windows: {

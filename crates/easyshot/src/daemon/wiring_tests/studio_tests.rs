@@ -11,6 +11,7 @@ use es_studio_ui::window::Answer;
 use std::os::unix::fs::PermissionsExt;
 
 mod projects;
+mod start;
 
 fn video(rig: &Rig, name: &str) -> PathBuf {
     let out = rig.dir.path().join(name);

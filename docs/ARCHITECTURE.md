@@ -105,6 +105,10 @@ arguments (`capture/region`, `capture/fullscreen`, `capture/window`, `capture/sc
 `record`, `ocr`, `color-picker`, `home`, `settings`). `home`, `gallery` and `settings`
 open the one Home window (`es-shell::home`) on its tab. D-Bus `Command` rejects anything outside the
 closed `Route`; `open <path>` canonicalises the path and requires a regular image or video file of an accepted type. `share <path>` takes the same checks (or a `.easyshotrec` folder holding its video) and is not in the URL allowlist; the daemon prepares the file off the GPUI thread (`es-app::share::prepare`: an image over the target's cap is re-encoded once as JPEG through `es-render`, a video by `share_plan` and `export_share`) and answers the job with the page link.
+`studio` opens the Studio's start window (`es-shell::studio_start`); `studio <path>` opens the
+Studio on a video, or on a `.easyshotrec` folder holding a `capture.json`. It is not in the URL
+allowlist, and a build without the `studio` feature answers it as unsupported. The binary started
+under the name `estudio` is `easyshot studio`: every word after it is that command's.
 
 Every recorder helper runs in its own process group beside a `/bin/sh` watcher in that
 group. The watcher reads a pipe only the daemon writes: a newline after the helper is reaped
@@ -157,7 +161,7 @@ Layer 3  GPUI
                StudioWindow: canvas, toolbar, playing, closing                           → es-app, es-ui, es-engine, es-project, es-studio, es-whisper, es-media, es-store, es-protocol
   es-overlays  selector, window mode, loupe, countdown, scroll UI, deck, pins, bars,
                recording UI, trim player                                                 → es-app, es-ui, es-render, es-scroll, es-store
-  es-shell     settings, gallery, onboarding, tray model                                 → es-app, es-ui
+  es-shell     settings, gallery, onboarding, tray model, the Studio's start window      → es-app, es-ui
   easyshot     bin: clap → cli::run (no GPUI) | daemon::run                              → all of layer 3
   es-testkit   dev-only: shared headless-window test helper; never a normal dependency  → gpui, es-geom
 ```
@@ -378,8 +382,8 @@ as a missing wallpaper. `es_store::wallpapers::read` reads only a regular file o
   `invalid_arguments` "busy". A recording holds the coordinator through its start delay
   and releases it once the recorder runs, so screenshots run during a recording, and
   `Recordings::admit` still refuses a second start. Window
-  routes go to the `Windows` registry, which focuses an existing settings, gallery or
-  editor window instead of opening a second; `Jobs` owns `job_id -> (Task, cancel)`.
+  routes go to the `Windows` registry, which focuses an existing settings, gallery,
+  editor or Studio start window instead of opening a second; `Jobs` owns `job_id -> (Task, cancel)`.
 - es-app defines the seam traits and registries. Higher crates register implementations at
   daemon start.
 - After capture, `es_model::after_capture_plan(variant, &Config) -> Vec<Step>` is pure;

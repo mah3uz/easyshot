@@ -148,7 +148,7 @@ crop-aspect-3-2 = 3:2
 coming-soon-badge = Coming soon
 coming-soon-close = Close
 coming-soon-a11y = { $feature }, coming soon
-coming-soon-video-studio = Video Studio
+coming-soon-video-studio = Easy Studio
 coming-soon-video-studio-line = Edit recordings: cut, zoom, captions and backgrounds, then export.
 
 ## Share popover

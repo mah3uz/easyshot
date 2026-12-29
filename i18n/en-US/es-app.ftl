@@ -120,6 +120,8 @@ toast-settings-save-failed-message = { $error }
 picker-folder-title = Choose a folder
 picker-open-title = Open an image or video
 picker-open-filter = Images and videos
+picker-video-title = Open a video
+picker-video-filter = Videos
 
 ## Sharing
 share-failed-not-configured = Set up your bucket in Settings before sharing to it.

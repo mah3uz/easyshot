@@ -62,7 +62,9 @@ static URL_ROUTES: &[(&str, Route)] = &[
 const URL_SCHEME: &str = "easyshot";
 const RECORDING_SUFFIX: &str = ".easyshotrec";
 const RECORDING_VIDEOS: [&str; 2] = ["screen.mkv", "screen.mp4"];
+const RECORDING_CAPTURE: &str = "capture.json";
 const OPEN_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "mp4", "webm", "mkv", "mov", "gif"];
+const VIDEO_EXTENSIONS: &[&str] = &["mp4", "webm", "mkv", "mov", "gif"];
 const PNG_MAGIC: &[u8] = &[0x89, b'P', b'N', b'G'];
 const JPEG_MAGIC: &[u8] = &[0xFF, 0xD8, 0xFF];
 const GIF_MAGIC: &[u8] = b"GIF8";
@@ -109,6 +111,9 @@ impl Route {
         }
         if route == "share" {
             return Route::share_from_args(args);
+        }
+        if route == "studio" {
+            return Route::studio_from_args(args);
         }
         if let Some(mode) = TimedMode::from_route_name(route) {
             return Route::timed_from_args(route, mode, args);
@@ -172,6 +177,8 @@ impl Route {
             days: Some(7),
             title: Some("Title".to_owned()),
         });
+        all.push(Route::Studio(None));
+        all.push(Route::Studio(Some(PathBuf::from("video.mp4"))));
         all.extend(TimedMode::ALL.map(|mode| Route::timed(mode, Some(3))));
         all.push(Route::Settings(None));
         all.extend(SettingsPage::ALL.map(|p| Route::Settings(Some(p))));
@@ -183,6 +190,7 @@ impl Route {
         match self {
             Route::Open(_) => Cow::Borrowed("open"),
             Route::Share { .. } => Cow::Borrowed("share"),
+            Route::Studio(_) => Cow::Borrowed("studio"),
             Route::Timed { mode, .. } => Cow::Borrowed(mode.route_name()),
             Route::Settings(None) => Cow::Borrowed("settings"),
             Route::Settings(Some(page)) => Cow::Owned(format!("settings/{}", page.as_str())),
@@ -210,6 +218,7 @@ impl Route {
             Route::Home => vec![],
             Route::Open(_) => vec!["open"],
             Route::Share { .. } => vec!["share"],
+            Route::Studio(_) => vec!["studio"],
             Route::Timed { mode, .. } => vec!["capture", mode.word(), "--timed"],
             Route::Agent(a) => a.command_args(),
             other => PLAIN
@@ -225,7 +234,7 @@ impl Route {
         let mut args = RouteArgs::default();
         match self {
             Route::Agent(a) => return a.args(),
-            Route::Open(path) => {
+            Route::Open(path) | Route::Studio(Some(path)) => {
                 args.0
                     .insert(PATH_ARG.to_owned(), ArgValue::Path(path.clone()));
             }
@@ -258,7 +267,7 @@ impl Route {
             return Err(bad("expected exactly one argument: path"));
         }
         let canonical = canonical_path("open", args)?;
-        if !has_openable_extension(&canonical) {
+        if !has_extension(&canonical, OPEN_EXTENSIONS) {
             return Err(bad("not a PNG or JPEG image or a video"));
         }
         check_media_file("open", &canonical)?;
@@ -276,11 +285,11 @@ impl Route {
         }
         let path = canonical_path("share", args)?;
         if path.is_dir() {
-            if !is_recording_folder(&path) {
+            if !is_recording_folder(&path, &RECORDING_VIDEOS) {
                 return Err(bad("not a recording folder"));
             }
         } else {
-            if !has_openable_extension(&path) {
+            if !has_extension(&path, OPEN_EXTENSIONS) {
                 return Err(bad("not a PNG or JPEG image or a video"));
             }
             check_media_file("share", &path)?;
@@ -304,6 +313,27 @@ impl Route {
             Some(_) => return Err(bad("title must be a string")),
         };
         Ok(Route::Share { path, days, title })
+    }
+
+    fn studio_from_args(args: &RouteArgs) -> Result<Route> {
+        if args.0.is_empty() {
+            return Ok(Route::Studio(None));
+        }
+        let bad = |reason: &str| invalid("studio", reason);
+        if args.0.len() != 1 {
+            return Err(bad("expected at most one argument: path"));
+        }
+        let path = canonical_path("studio", args)?;
+        let will_do = if path.is_dir() {
+            is_recording_folder(&path, &[RECORDING_CAPTURE])
+        } else {
+            has_extension(&path, VIDEO_EXTENSIONS)
+                && open_regular(&path).is_some_and(|mut file| has_video_magic(&head(&mut file)))
+        };
+        if !will_do {
+            return Err(bad("not a video or a recording folder"));
+        }
+        Ok(Route::Studio(Some(path)))
     }
 }
 
@@ -329,20 +359,20 @@ fn canonical_path(route: &str, args: &RouteArgs) -> Result<PathBuf> {
 
 fn check_media_file(route: &str, path: &Path) -> Result<()> {
     let mut file = open_regular(path).ok_or_else(|| invalid(route, "not a regular file"))?;
-    if has_openable_magic(&mut file) {
+    if has_openable_magic(&head(&mut file)) {
         Ok(())
     } else {
         Err(invalid(route, "not a PNG or JPEG image or a video"))
     }
 }
 
-fn is_recording_folder(dir: &Path) -> bool {
+fn is_recording_folder(dir: &Path, holding: &[&str]) -> bool {
     dir.file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|n| n.ends_with(RECORDING_SUFFIX))
-        && RECORDING_VIDEOS
+        && holding
             .iter()
-            .any(|v| open_regular(&dir.join(v)).is_some())
+            .any(|name| open_regular(&dir.join(name)).is_some())
 }
 
 /// Non-blocking and no-follow, so a FIFO or link swapped in after `canonicalize` cannot hang us.
@@ -360,19 +390,24 @@ impl fmt::Display for Route {
     }
 }
 
-fn has_openable_extension(path: &Path) -> bool {
+fn has_extension(path: &Path, known: &[&str]) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| OPEN_EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
+        .is_some_and(|e| known.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
-fn has_openable_magic(file: &mut std::fs::File) -> bool {
+fn head(file: &mut std::fs::File) -> Vec<u8> {
     let mut head = [0u8; 8];
     let n = file.read(&mut head).unwrap_or(0);
-    let head = &head[..n];
-    head.starts_with(PNG_MAGIC)
-        || head.starts_with(JPEG_MAGIC)
-        || head.starts_with(GIF_MAGIC)
+    head[..n].to_vec()
+}
+
+fn has_openable_magic(head: &[u8]) -> bool {
+    head.starts_with(PNG_MAGIC) || head.starts_with(JPEG_MAGIC) || has_video_magic(head)
+}
+
+fn has_video_magic(head: &[u8]) -> bool {
+    head.starts_with(GIF_MAGIC)
         || head.starts_with(MATROSKA_MAGIC)
         || head
             .get(ISO_BASE_BRAND_AT..)

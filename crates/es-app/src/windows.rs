@@ -13,6 +13,7 @@ pub enum WindowKind {
     Onboarding,
     Preview,
     Studio,
+    StudioStart,
 }
 
 impl WindowKind {

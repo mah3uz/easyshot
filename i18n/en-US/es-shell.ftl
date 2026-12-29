@@ -673,6 +673,33 @@ home-window-settings = Settings
 home-window-open = Open…
 home-window-open-tip = Open an image or video from your computer
 
+## The Studio's start window
+studio-start-title = Easy Studio
+studio-start-recent = Recent
+studio-start-open = Open Video…
+studio-start-open-tip = Open a video from your computer (Ctrl+O)
+studio-start-record = Record Screen
+studio-start-record-tip = Choose what to record, then edit it here
+studio-start-empty-title = No videos yet
+studio-start-empty-body = Record the screen, or open a video. You can also drop one here.
+studio-start-empty-body-no-chooser = Record the screen, or drop a video here.
+studio-start-age-now = Just now
+studio-start-age-minutes =
+    { $minutes ->
+        [one] { $minutes } minute ago
+       *[other] { $minutes } minutes ago
+    }
+studio-start-age-hours =
+    { $hours ->
+        [one] { $hours } hour ago
+       *[other] { $hours } hours ago
+    }
+studio-start-age-days =
+    { $days ->
+        [one] { $days } day ago
+       *[other] { $days } days ago
+    }
+
 ## Onboarding
 onboarding-step1-title = Capture anything on your screen
 onboarding-step1-subtitle = Screenshots and recordings, polished and ready to share.
