@@ -301,7 +301,12 @@ impl Rig {
 
 #[test]
 fn the_latest_videos_are_listed_once_with_their_length_and_a_mark_on_the_edited() {
-    let (mut rig, files) = rig(some, Setup::default());
+    let with_a_gif = |paths: &Paths| {
+        let files = some(paths);
+        std::fs::copy(&files[2], files[2].with_extension("GIF")).unwrap();
+        files
+    };
+    let (mut rig, files) = rig(with_a_gif, Setup::default());
     let listed = rig.read(|s| {
         let recent = s.recent().unwrap();
         let of = |i: &es_shell::gallery::Item| (i.file.clone(), s.is_edited(i));
@@ -316,7 +321,7 @@ fn the_latest_videos_are_listed_once_with_their_length_and_a_mark_on_the_edited(
             (saved.clone(), false),
             (imported, false),
         ],
-        "newest first, and holiday.mp4 only as its project"
+        "newest first, holiday.mp4 only as its project, and no GIF, which cannot be edited"
     );
     rig.until("the length of a saved video", |s| {
         let saved = s.recent().unwrap().iter().find(|i| i.file == saved);

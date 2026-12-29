@@ -122,7 +122,7 @@ pub fn imports(paths: &Paths) -> Vec<Item> {
     media::imports(paths).into_iter().map(Item::from).collect()
 }
 
-/// The newest videos, each once: a project stands in for the video it was made from.
+/// The newest videos the Studio can edit, each once: a project stands in for the video it was made from.
 pub fn recent_videos(paths: &Paths, most: usize) -> Vec<Item> {
     let mut recent = imports(paths);
     let linked: HashSet<PathBuf> = recent
@@ -130,7 +130,12 @@ pub fn recent_videos(paths: &Paths, most: usize) -> Vec<Item> {
         .filter_map(|i| media::pictured(&i.file)?.canonicalize().ok())
         .collect();
     let videos = local(paths, &[]).into_iter();
-    recent.extend(videos.filter(|v| v.file.canonicalize().is_ok_and(|f| !linked.contains(&f))));
+    let is_gif = |file: &PathBuf| {
+        file.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("gif"))
+    };
+    let is_new = |file: &PathBuf| file.canonicalize().is_ok_and(|f| !linked.contains(&f));
+    recent.extend(videos.filter(|v| !is_gif(&v.file) && is_new(&v.file)));
     recent.sort_by_key(|i| std::cmp::Reverse(i.created_at));
     recent.truncate(most);
     recent

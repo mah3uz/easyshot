@@ -296,7 +296,7 @@ easyshot record stop     # stop; the recording lands as a deck card" />
           <p>When a trim is not enough, use Easy Studio, the video editor inside easyshot. It never changes the recording: your edits are kept beside it and save by themselves, and Export makes a new file.</p>
 
           <h3 class="text-xl text-fg">Open a recording</h3>
-          <p>Press <strong>Open in Studio</strong> on the recording's card, in the trim viewer beside Export, or in the gallery's menu for a video. Once you have edited a video, that menu reads <strong>Continue Editing</strong>. The settings are on the left, the picture is in the middle and the timeline is at the bottom, with a track for each kind of thing.</p>
+          <p>Start <strong>Easy Studio</strong> from your application menu, or run <code>estudio</code>, and pick one of your latest videos. Or press <strong>Open in Studio</strong> on the recording's card, in the trim viewer beside Export, or in the gallery's menu for a video. Once you have edited a video, that menu reads <strong>Continue Editing</strong>. The settings are on the left, the picture is in the middle and the timeline is at the bottom, with a track for each kind of thing.</p>
 
           <h3 class="text-xl text-fg">Cut</h3>
           <p>Go to the place with <kbd>Space</kbd> or a click on the ruler and press <kbd>Ctrl</kbd> <kbd>B</kbd> to split the clip there. Select the part you do not want and press <kbd>Delete</kbd>; the rest closes up. Drag a clip's edge to trim it, or the clip itself to move it. <strong>Speed</strong> in the clip's menu makes it faster or slower. In the Audio tab, <strong>Find Silences…</strong> lists the quiet parts and removes the ones you leave ticked.</p>

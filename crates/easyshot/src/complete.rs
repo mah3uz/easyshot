@@ -11,7 +11,7 @@ use std::time::Duration;
 const WINDOW_LIST_TIMEOUT: Duration = Duration::from_millis(1500);
 
 const OPEN_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "mp4", "webm", "mkv", "mov", "gif"];
-const VIDEO_EXTENSIONS: &[&str] = &["mp4", "webm", "mkv", "mov", "gif"];
+const STUDIO_EXTENSIONS: &[&str] = &["mp4", "webm", "mkv", "mov"];
 
 pub fn open_target(current: &OsStr) -> Vec<CompletionCandidate> {
     let Some(current) = current.to_str() else {
@@ -36,7 +36,7 @@ pub fn share_target(current: &OsStr) -> Vec<CompletionCandidate> {
 }
 
 pub fn studio_target(current: &OsStr) -> Vec<CompletionCandidate> {
-    file_target(current, VIDEO_EXTENSIONS)
+    file_target(current, STUDIO_EXTENSIONS)
 }
 
 fn file_target(current: &OsStr, extensions: &[&str]) -> Vec<CompletionCandidate> {
@@ -358,7 +358,7 @@ mod tests {
     #[test]
     fn studio_offers_only_videos_and_directories() {
         let dir = tempfile::tempdir().unwrap();
-        for f in ["a.png", "b.MP4", "c.txt", "d.webm"] {
+        for f in ["a.png", "b.MP4", "c.txt", "d.webm", "e.gif"] {
             std::fs::write(dir.path().join(f), b"x").unwrap();
         }
         std::fs::create_dir(dir.path().join("rec.easyshotrec")).unwrap();

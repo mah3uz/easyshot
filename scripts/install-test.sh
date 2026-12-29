@@ -59,10 +59,12 @@ want="./opt/es/bin/easyshot
 ./opt/es/share/applications/$app_id.open.desktop
 ./opt/es/share/applications/$app_id.studio.desktop
 ./opt/es/share/bash-completion/completions/easyshot
+./opt/es/share/bash-completion/completions/estudio
 ./opt/es/share/dbus-1/services/$app_id.service
 ./opt/es/share/doc/easyshot/CHANGELOG.md
 ./opt/es/share/doc/easyshot/MANUAL.md
 ./opt/es/share/fish/vendor_completions.d/easyshot.fish
+./opt/es/share/fish/vendor_completions.d/estudio.fish
 ./opt/es/share/licenses/easyshot/LICENSE
 ./opt/es/share/metainfo/$app_id.metainfo.xml
 ./opt/es/share/zsh/site-functions/_easyshot"

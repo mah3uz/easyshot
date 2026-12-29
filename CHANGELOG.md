@@ -6,6 +6,7 @@
 
 - Show or hide the cursor in any recording, from the recording panel, Settings or `agent record start --no-cursor`.
 - Easy Studio, a video editor: Open in Studio is on a recording's deck card, in the trim viewer and in a video's gallery menu.
+- Easy Studio is in your application menu with its own icon, and `estudio` opens it from a terminal, on a start window with your latest videos.
 - Cut, trim, move and speed up clips, add more videos and set markers that become chapters.
 - Zoom in where you choose, or at your clicks in recordings made with Keystrokes on.
 - Adjust the microphone and system sound, add music and sounds, and reduce noise.

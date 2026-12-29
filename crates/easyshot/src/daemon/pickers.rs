@@ -77,7 +77,7 @@ pub fn folder_picker() -> FolderPicker {
     })
 }
 
-/// The first two are the still images, which the Studio does not open.
+/// The first three are the pictures and the GIF, which the Studio does not open.
 const OPEN_MIME_TYPES: [&str; 7] = [
     "image/png",
     "image/jpeg",
@@ -100,7 +100,7 @@ pub fn install(w: &Wiring, backend: &Arc<Backend>) {
     w.studios.picker.replace(Some(picker(
         "picker-video-title",
         "picker-video-filter",
-        &OPEN_MIME_TYPES[2..],
+        &OPEN_MIME_TYPES[3..],
     )));
 }
 

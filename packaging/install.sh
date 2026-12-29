@@ -43,8 +43,10 @@ manifest() {
   for f in "$here"/dbus/*.service; do echo "644 dbus/${f##*/} $share/dbus-1/services/${f##*/}"; done
   for f in "$here"/metainfo/*.xml; do echo "644 metainfo/${f##*/} $share/metainfo/${f##*/}"; done
   echo "644 completions/easyshot.bash $share/bash-completion/completions/easyshot"
+  echo "644 completions/easyshot.bash $share/bash-completion/completions/estudio"
   echo "644 completions/easyshot.zsh $share/zsh/site-functions/_easyshot"
   echo "644 completions/easyshot.fish $share/fish/vendor_completions.d/easyshot.fish"
+  echo "644 completions/easyshot.fish $share/fish/vendor_completions.d/estudio.fish"
   echo "644 MANUAL.md $share/doc/easyshot/MANUAL.md"
   echo "644 CHANGELOG.md $share/doc/easyshot/CHANGELOG.md"
   echo "644 LICENSE $share/licenses/easyshot/LICENSE"

@@ -16,7 +16,7 @@ More in the manual: [What it needs](MANUAL.md#what-it-needs).
 - Installs on Arch Linux from two AUR packages: one builds from source, one is prebuilt. On other distributions, one command installs the signed prebuilt release, for all users or just you.
 - Starts by itself with each graphical session once the package is installed, and an update restarts it.
 - Runs as one background program that every `easyshot` command talks to, and starts it if it is not running.
-- Adds Easyshot to your application menu, where it opens the Home window.
+- Adds Easyshot to your application menu, where it opens the Home window, and Easy Studio, where it opens the video editor.
 - Opens `easyshot://` links.
 - Lets you stop it starting for your user only.
 - Sets no global keys until you choose them, so nothing clashes with your own.
@@ -281,6 +281,7 @@ More in the manual: [Recording](MANUAL.md#recording).
 ## Easy Studio
 
 - Edits videos: cut, zoom, add sound, pictures, text and captions, then export.
+- Opens from your application menu or with `estudio`, on a start window with your latest videos, Open Video… and Record Screen; `estudio FILE` opens a video right away.
 - Never changes the recording: edits are kept beside it, and Export makes a new file.
 - Opens a recording or another video, but not a GIF; a video it exported opens its project again while the file is unchanged.
 - Marks an edited video Edited in the gallery, where the menu reads Continue Editing.
@@ -343,6 +344,7 @@ More in the manual: [Settings](MANUAL.md#settings).
 - Starts the daemon when it is not running, or tells you how.
 - Shares an image, a video or a recording from the command line with `easyshot share FILE` and prints the link.
 - Opens a link, an image or a video with `easyshot open`: a PNG or JPEG in the editor, an MP4, WebM, MKV, MOV or GIF in the trim viewer.
+- Opens Easy Studio, on a video if you name one, with `easyshot studio [FILE]` or `estudio [FILE]`.
 - Exits 0 when done, 1 on error, 2 when cancelled and 3 when the daemon is not running.
 - Prints the version, with the commit for a git build, from `easyshot --version`.
 - Prints a completion script for bash, zsh and fish, which completes subcommands, flags, modes, settings pages, links, image and video files, and, for the agent commands' `--window`, the ids and titles of the open windows.

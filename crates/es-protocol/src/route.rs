@@ -64,7 +64,7 @@ const RECORDING_SUFFIX: &str = ".easyshotrec";
 const RECORDING_VIDEOS: [&str; 2] = ["screen.mkv", "screen.mp4"];
 const RECORDING_CAPTURE: &str = "capture.json";
 const OPEN_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "mp4", "webm", "mkv", "mov", "gif"];
-const VIDEO_EXTENSIONS: &[&str] = &["mp4", "webm", "mkv", "mov", "gif"];
+const STUDIO_EXTENSIONS: &[&str] = &["mp4", "webm", "mkv", "mov"];
 const PNG_MAGIC: &[u8] = &[0x89, b'P', b'N', b'G'];
 const JPEG_MAGIC: &[u8] = &[0xFF, 0xD8, 0xFF];
 const GIF_MAGIC: &[u8] = b"GIF8";
@@ -324,10 +324,13 @@ impl Route {
             return Err(bad("expected at most one argument: path"));
         }
         let path = canonical_path("studio", args)?;
+        if has_extension(&path, &["gif"]) {
+            return Err(bad("a GIF cannot be edited"));
+        }
         let will_do = if path.is_dir() {
             is_recording_folder(&path, &[RECORDING_CAPTURE])
         } else {
-            has_extension(&path, VIDEO_EXTENSIONS)
+            has_extension(&path, STUDIO_EXTENSIONS)
                 && open_regular(&path).is_some_and(|mut file| has_video_magic(&head(&mut file)))
         };
         if !will_do {

@@ -248,6 +248,8 @@ fn studio_takes_a_video_or_a_recording_folder_and_nothing_else() {
             "{bad:?}: {said}"
         );
     }
+    let gif = Route::parse("studio", &path_args(&write("a.gif", b"GIF89a"))).unwrap_err();
+    assert!(gif.to_string().ends_with("a GIF cannot be edited"), "{gif}");
     assert!(Route::parse("studio", &path_args(&dir.path().join("gone.mp4"))).is_err());
     let mut two = path_args(&video);
     two.0.insert("other".into(), ArgValue::Bool(true));

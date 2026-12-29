@@ -114,8 +114,10 @@ starting for your user only, run `systemctl --user mask --now easyshot.service`;
 `disable` does not override the package's enable for all users. `systemctl --user unmask
 easyshot.service` undoes it. Without the package, the first command you run starts the daemon
 through D-Bus activation, and `systemctl --user enable --now easyshot.service` keeps it
-running for the whole session. The package installs a desktop entry (Easyshot in your application menu opens the Home window, and your file manager offers it for PNG, JPEG, GIF, MP4, WebM, MKV and MOV files) and registers
-`easyshot://` links, which open through `easyshot open`.
+running for the whole session. The package adds two entries to your application menu: Easyshot
+opens the Home window, and your file manager offers it for PNG, JPEG, GIF, MP4, WebM, MKV and MOV
+files; Easy Studio opens the [video editor](#easy-studio), and is offered for MP4, WebM, MKV and MOV
+files. It also registers `easyshot://` links, which open through `easyshot open`.
 
 easyshot cannot register global keyboard shortcuts for you on Hyprland or wlroots
 compositors. You bind keys in your own compositor config to call `easyshot <command>`.
@@ -701,6 +703,17 @@ Easy Studio is the video editor. You cut a recording, zoom in on it, add sound, 
 and captions, and export the result. It never changes the recording: your changes are kept
 beside it, and Export makes a new file.
 
+### Opening it
+
+Easy Studio in your application menu, or `estudio` in a terminal, opens its start window. It has
+Open Video… (Ctrl+O), Record Screen, and your 24 latest videos with their length and age; those
+you have edited are marked Edited. Click one to open it, or use the arrow keys and Enter. You can
+also drop a video on the window. It closes when a video opens, or with Esc or Ctrl+W. After Record
+Screen it stays open, and the new recording comes first in it.
+
+`estudio <file>` opens an MP4, WebM, MKV or MOV, or a recording's `.easyshotrec` folder, right
+away. `easyshot studio` is the same command.
+
 ### Opening a recording
 
 Open in Studio is on a recording's deck card, in the trim viewer beside Export, and in the
@@ -1142,7 +1155,8 @@ it tells you to run `easyshot daemon` or `systemctl --user start easyshot.servic
 JPEG in the editor and an MP4, WebM, MKV, MOV or GIF in the trim viewer, and fails for any
 other file; `easyshot open` alone opens the Home window. `easyshot share <file> [--days 1|3|7] [--title TEXT]`
 uploads a PNG, JPEG, video or recording folder, makes it fit what the service takes, and prints
-the link; it needs sharing to be set up in Settings › Sharing first.
+the link; it needs sharing to be set up in Settings › Sharing first. `easyshot studio [file]`, or
+`estudio [file]`, opens [Easy Studio](#easy-studio), on a video when you name one.
 
 Exit codes: 0 done, 1 error, 2 cancelled, 3 the daemon is not running or went away.
 
@@ -1155,7 +1169,8 @@ it offers follows what you have typed: the subcommands; the flags of each comman
 include some that a particular mode then refuses; the modes of `capture`, the actions of
 `record` and `deck`, the eight pages of `settings`, the shells for `completions`; and for
 `open` the `easyshot://` links and the image and video files it opens (PNG, JPEG, MP4, WebM,
-MKV, MOV and GIF) and folders under the path you have typed. In bash a link completes across its colon. After `--window` of `agent capture`,
+MKV, MOV and GIF) and folders under the path you have typed; and for `studio` and `estudio` the
+videos they open. In bash a link completes across its colon. After `--window` of `agent capture`,
 `agent ocr` and `agent record start`, Tab lists the open windows' ids with their titles, as
 long as the daemon is running, agent access is on, and you have already allowed agents (a
 grant is in force, or the consent setting is `always-allow`); otherwise it offers nothing, and
