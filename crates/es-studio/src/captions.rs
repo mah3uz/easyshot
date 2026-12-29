@@ -120,6 +120,12 @@ fn pieces(
         let word = &words[now.word];
         apart |= before.is_none_or(|before| goes_on_elsewhere(&words, before, now));
         before = Some(now);
+        if word.joined
+            && !apart
+            && let Some(last) = pieces.last_mut()
+        {
+            last.word.end = last.word.end.max(now.end);
+        }
         let parts = parts(texts.get(&word.id).copied().unwrap_or_default(), longest);
         // Its microphone offset can move a word out of its source.
         if parts.is_empty() || word.start == word.end {

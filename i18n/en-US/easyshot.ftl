@@ -10,6 +10,7 @@ studio-transcript-more = { $words } more words were left out. Ask again with --f
 agent-hint-no-transcript = Make one with --build.
 studio-pieces-not-heard = Only the sound tied to the video is heard here, not the sound pieces placed on their own.
 studio-nothing-to-cut = There is nothing to cut.
+studio-correct-none = Nothing was found, so nothing was changed.
 studio-cuts-more = { $cuts } more cuts are not listed.
 studio-fillers-need-list = The built-in filler words are English only. Give the words of this language with --list.
 agent-hint-corrected = Give --replace to make it again and lose the corrections.

@@ -2,6 +2,8 @@
 
 #[cfg(feature = "gui")]
 mod captions;
+#[cfg(feature = "gui")]
+mod correct;
 mod history;
 pub(crate) mod live;
 #[cfg(feature = "gui")]

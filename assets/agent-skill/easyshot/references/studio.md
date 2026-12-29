@@ -95,6 +95,7 @@ and prints its progress on standard error.
 | Cut the silence | `remove-silence` |
 | Cut um and uh | `remove-fillers` |
 | Cut what is said | `cut-words` |
+| Fix a misheard word | `correct` |
 | Cut or trim a part | `cut`, `trim` |
 | Zoom in | `zoom_add`, `zoom_set`, `zoom_remove` |
 | Speed up or slow down | `speed` |
@@ -111,6 +112,7 @@ and prints its progress on standard error.
 easyshot agent studio remove-silence $REC --threshold -35 --min 0.6 --keep 0.12 --dry-run
 easyshot agent studio remove-fillers $REC --list um,"you know" --dry-run
 easyshot agent studio cut-words $REC --words w_3-w_7 --dry-run
+easyshot agent studio correct $REC --find "easy shot" --with easyshot --dry-run
 easyshot agent studio captions $REC --format srt --out /tmp/short.srt
 easyshot agent studio chapters $REC
 ```

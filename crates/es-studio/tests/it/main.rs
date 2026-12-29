@@ -1,5 +1,6 @@
 mod captions;
 mod clips;
+mod correct;
 mod follow;
 mod frame_plan;
 mod frame_plan_images;

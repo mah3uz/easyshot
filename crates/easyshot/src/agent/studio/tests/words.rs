@@ -103,7 +103,7 @@ impl Fixture {
         (code, out, String::from_utf8(err).unwrap())
     }
 
-    fn words(&self, redact: bool, more: &[&str]) -> Value {
+    pub(super) fn words(&self, redact: bool, more: &[&str]) -> Value {
         let dir = self.dir.to_str().unwrap();
         let args = [&["transcript", dir], more].concat();
         let (code, reply, _) = self.ask(&self.teller(redact, ""), &args);
@@ -118,7 +118,7 @@ impl Fixture {
         (code, reply)
     }
 
-    fn texts(&self, redact: bool) -> Vec<String> {
+    pub(super) fn texts(&self, redact: bool) -> Vec<String> {
         let reply = self.words(redact, &["--words"]);
         let runs = reply["runs"].as_array().unwrap().iter();
         let words = runs.flat_map(|r| r["words"].as_array().unwrap());

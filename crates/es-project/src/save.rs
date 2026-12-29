@@ -1,8 +1,9 @@
 use crate::error::{Error, Result, reading};
 use crate::music;
 use crate::transcribe::Heard;
-use es_model::studio::EditDocument;
+use es_model::studio::{EditDocument, Transcript};
 use es_store::edit::{EDIT, EditLock, HeldBy, LockAttempt};
+use es_store::transcript::TRANSCRIPT;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
@@ -67,6 +68,13 @@ impl ProjectFile {
 
     pub fn save_transcript(&self, heard: &Heard) -> Result<()> {
         heard.save(self.lock.as_ref().ok_or(Error::NotLocked)?, &self.dir)
+    }
+
+    /// The transcript must have been read after the lock was taken.
+    pub fn write_transcript(&self, transcript: &Transcript) -> Result<()> {
+        let lock = self.held()?;
+        lock.write_transcript(transcript)
+            .map_err(reading(TRANSCRIPT))
     }
 
     pub fn save(&mut self, document: &EditDocument) -> Result<()> {

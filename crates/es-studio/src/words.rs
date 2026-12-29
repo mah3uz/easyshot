@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 const PAD: Ticks = Ticks::from_millis(80);
+const JOINED: Ticks = Ticks::from_millis(1000);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Spoken {
@@ -11,6 +12,8 @@ pub struct Spoken {
     pub source: SourceId,
     pub start: Ticks,
     pub end: Ticks,
+    /// It has no text of its own, so it is cut and captioned with the word before it.
+    pub joined: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,11 +40,17 @@ pub fn spoken(doc: &EditDocument, transcript: &Transcript) -> Vec<Spoken> {
         };
         let place = |t: Ticks| (t + source.offsets.mic).clamp(Ticks::ZERO, source.duration);
         let words = said.segments.iter().flat_map(|s| &s.words);
-        all.extend(words.map(|w| Spoken {
-            id: w.id,
-            source: source.id,
-            start: place(w.start),
-            end: place(w.end),
+        let mut until = None;
+        all.extend(words.map(|w| {
+            let near = until.is_some_and(|end| w.start - end <= JOINED);
+            until = Some(w.end);
+            Spoken {
+                id: w.id,
+                source: source.id,
+                start: place(w.start),
+                end: place(w.end),
+                joined: near && w.text.trim().is_empty(),
+            }
         }));
     }
     all
@@ -145,6 +154,12 @@ pub fn plan_cut(doc: &EditDocument, words: &[Spoken], chosen: &HashSet<WordId>) 
         .iter()
         .map(|w| map.clips().iter().any(|c| holds(c, w)))
         .collect();
+    let mut chosen = chosen.clone();
+    for pair in words.windows(2) {
+        if pair[1].joined && chosen.contains(&pair[0].id) {
+            chosen.insert(pair[1].id);
+        }
+    }
     let kept = |i: usize| visible[i] && !chosen.contains(&words[i].id);
 
     let mut plan = CutPlan::default();

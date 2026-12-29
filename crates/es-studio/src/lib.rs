@@ -1,5 +1,6 @@
 mod captions;
 mod clips;
+mod correct;
 mod follow;
 mod frame_plan;
 pub mod motion;
@@ -14,6 +15,7 @@ pub use captions::{Cue, CueWord, cues, srt, vtt};
 pub use clips::{
     ClipEditError, append_clip, cut, delete_clip, move_clip, set_speed, split, trim_end, trim_start,
 };
+pub use correct::{FindOptions, Match, Undo, correct, find, replace, take_back};
 pub use frame_plan::{Planner, frame_ratio, frame_size, image_frames, image_rect, set_image_file};
 pub use silence::{Part, Silence, SoundLevels, plan_silence, review};
 pub use sound_plan::{

@@ -81,6 +81,7 @@ pub(super) fn read(host: &Host, dir: &Path, asked: &Asked) -> Result<Output, Fai
         let said: Vec<&str> = run
             .iter()
             .map(|l| text[&words[l.word].id].as_str())
+            .filter(|t| !t.is_empty())
             .collect();
         let said = said.join(" ");
         let mut value = json!({
@@ -219,7 +220,8 @@ pub(super) fn texts(
         // Looked for in the whole of what was said, as a secret can take several words.
         let mut said = String::new();
         let mut places = Vec::new();
-        for word in source.segments.iter().flat_map(|s| &s.words) {
+        let words = source.segments.iter().flat_map(|s| &s.words);
+        for word in words.filter(|w| !w.text.is_empty()) {
             if !said.is_empty() {
                 said.push(' ');
             }

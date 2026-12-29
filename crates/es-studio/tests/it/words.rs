@@ -12,6 +12,7 @@ fn word(n: u64, start: i64, end: i64) -> Spoken {
         source: source(),
         start: ms(start),
         end: ms(end),
+        joined: false,
     }
 }
 
