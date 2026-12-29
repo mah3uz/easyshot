@@ -48,7 +48,7 @@ use es_desktop::dbus::Endpoint;
 use es_desktop::{Labels, Notification, NotificationId, Notifier};
 use es_model::platform::OutputId;
 use es_overlays::capture::{FlowOptions, LayerShellSelectionFlow};
-use es_overlays::deck::view::{DeckSettings, DeckSurface};
+use es_overlays::deck::view::DeckSurface;
 use es_overlays::pin::Pins;
 use es_shell::gallery::DesktopFiles;
 use es_store::{ConfigFile, Paths};
@@ -319,7 +319,7 @@ fn start(
     let deck_surface = DeckSurface::attach(
         surfaces.clone(),
         &deck,
-        DeckSettings::from_settings(&cfg.overlay),
+        live_settings::deck_settings(&cfg.overlay),
         cx,
     );
     let pins = Rc::new(Pins::new(

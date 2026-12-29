@@ -72,12 +72,13 @@ pub enum DeckAction {
     Edit,
     Share,
     ShowInFolder,
+    OpenStudio,
     Preview,
     Delete,
 }
 
 impl DeckAction {
-    /// The actions a layout places; Show in folder only ever stands in for Save.
+    /// The actions a layout places; Show in folder and Open in Studio only ever stand in for another.
     pub const ALL: [DeckAction; 8] = [
         DeckAction::Pin,
         DeckAction::Dismiss,
@@ -273,10 +274,13 @@ impl Deck {
             DeckAction::Copy => Some(Removal::Copied),
             DeckAction::Edit => Some(Removal::Edited),
             DeckAction::Pin => Some(Removal::Pinned),
+            // A recording's files are never the card's to trash.
+            DeckAction::Delete if item.video => None,
             DeckAction::Delete => Some(Removal::Deleted),
             DeckAction::Save
             | DeckAction::Share
             | DeckAction::ShowInFolder
+            | DeckAction::OpenStudio
             | DeckAction::Preview => None,
         };
         if action == DeckAction::Save {

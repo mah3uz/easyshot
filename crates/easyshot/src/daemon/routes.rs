@@ -189,6 +189,11 @@ pub fn deck_events(
             item,
             action: DeckAction::Share,
         } => super::share::open_from_deck(item, cx),
+        #[cfg(feature = "studio")]
+        DeckEvent::Requested {
+            item,
+            action: DeckAction::OpenStudio,
+        } => super::windows::studio::open(&item.file, cx),
         DeckEvent::Requested { item, .. } if item.video => {}
         DeckEvent::Requested { item, action } => match action {
             DeckAction::Copy => copy_card(&item.file, &clipboard, cx),
@@ -231,8 +236,7 @@ pub fn deck_events(
                 }
             }
             DeckAction::Delete => delete_card(&deletion, item.clone(), cx),
-            DeckAction::Share => {}
-            DeckAction::Dismiss => {}
+            DeckAction::Share | DeckAction::OpenStudio | DeckAction::Dismiss => {}
         },
     })
 }

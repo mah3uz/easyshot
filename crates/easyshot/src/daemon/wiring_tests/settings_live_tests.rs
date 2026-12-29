@@ -123,7 +123,7 @@ fn overlay_and_keep_previews_changes_reach_the_live_deck(cx: &mut TestAppContext
         assert_eq!(policy.delay, Some(std::time::Duration::from_secs(9)));
         assert_eq!(
             rig.deck_surface.settings(),
-            DeckSettings::from_settings(&cfg.overlay)
+            crate::daemon::live_settings::deck_settings(&cfg.overlay)
         );
         assert_ne!(rig.deck_surface.settings(), DeckSettings::default());
     });

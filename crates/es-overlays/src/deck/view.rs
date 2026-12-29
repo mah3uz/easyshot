@@ -36,6 +36,8 @@ pub struct DeckSettings {
     pub always_show_actions: bool,
     /// Whether Cloud Share is drawn.
     pub share: bool,
+    /// Whether this build has the Studio.
+    pub studio: bool,
     pub actions: CardActions,
 }
 
@@ -48,6 +50,7 @@ impl Default for DeckSettings {
             layout: ToolLayout::standard(),
             always_show_actions: false,
             share: false,
+            studio: false,
             actions: CardActions::default(),
         }
     }
@@ -62,6 +65,7 @@ impl DeckSettings {
             layout: ToolLayout::parse(&overlay.layout),
             always_show_actions: overlay.always_show_actions,
             share: true,
+            studio: false,
             actions: overlay.actions.or_default(),
         }
     }
@@ -393,6 +397,7 @@ impl Render for DeckView {
                     )
                     .tools(show)
                     .share(self.settings.share)
+                    .studio(self.settings.studio)
                     .shared(shared[i])
                     .actions(self.settings.actions),
                 )

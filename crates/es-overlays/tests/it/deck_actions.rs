@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used)]
-use crate::deck::rig_with;
-use es_app::deck::DeckAction;
+use crate::deck::{Rig, rig_with};
+use es_app::deck::{DeckAction, DeckItem};
 use es_model::config::CardActions;
+use es_overlays::deck::layout::{LayoutPreset, ToolLayout};
 use es_overlays::deck::view::DeckSettings;
 
 fn every_action() -> CardActions {
@@ -74,5 +75,94 @@ fn pictures_of_a_card_with_the_default_and_with_every_action() {
             r.next_frame();
             r.s.app.screenshot(&format!("deck-card-{name}-{theme}"));
         }
+    }
+}
+
+fn make_recording(r: &mut Rig) {
+    let deck = r.deck.clone();
+    r.s.app.cx.update(|cx| {
+        deck.update(cx, |d, cx| {
+            let item = d.items().next().unwrap().clone();
+            d.show(
+                DeckItem {
+                    video: true,
+                    ..item
+                },
+                cx,
+            );
+        })
+    });
+    r.next_frame();
+}
+
+#[test]
+fn a_recordings_pin_slot_opens_it_in_the_studio() {
+    let studio = |actions, layout| DeckSettings {
+        studio: true,
+        actions,
+        layout,
+        ..DeckSettings::default()
+    };
+    let standard = studio(every_action(), ToolLayout::standard());
+    let unpinned = CardActions {
+        pin: false,
+        ..CardActions::default()
+    };
+    let minimal = LayoutPreset::Minimal.layout().unwrap();
+    for (name, settings, video, expected) in [
+        ("a recording", standard, true, DeckAction::OpenStudio),
+        ("a screenshot", standard, false, DeckAction::Pin),
+        ("no Studio", DeckSettings::default(), true, DeckAction::Pin),
+        (
+            "a layout without Pin",
+            studio(every_action(), minimal),
+            true,
+            DeckAction::Edit,
+        ),
+        (
+            "Pin unticked",
+            studio(unpinned, ToolLayout::standard()),
+            true,
+            DeckAction::Edit,
+        ),
+    ] {
+        let mut r = rig_with(1, false, settings, None);
+        if video {
+            make_recording(&mut r);
+        }
+        let c = r.card(0);
+        r.click((c.x0 + 19.) as f32, (c.y0 + 19.) as f32);
+        assert_eq!(r.requested(), [("shot1".into(), expected)], "{name}");
+        if expected == DeckAction::OpenStudio {
+            assert_eq!(r.names(), ["shot1"], "the card stays");
+        }
+    }
+
+    let mut r = rig_with(1, false, standard, None);
+    make_recording(&mut r);
+    let c = r.card(0);
+    r.click(c.center().x as f32, (c.y1 - 19.) as f32);
+    assert_eq!(
+        r.requested(),
+        [("shot1".into(), DeckAction::Edit)],
+        "a recording's card has no Delete"
+    );
+}
+
+#[test]
+fn pictures_of_a_recordings_card_with_the_studio() {
+    for dark in [false, true] {
+        let settings = DeckSettings {
+            studio: true,
+            share: true,
+            always_show_actions: true,
+            ..DeckSettings::default()
+        };
+        let mut r = rig_with(1, dark, settings, None);
+        make_recording(&mut r);
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        r.next_frame();
+        let theme = if dark { "dark" } else { "light" };
+        r.s.app.screenshot(&format!("deck-card-recording-{theme}"));
     }
 }

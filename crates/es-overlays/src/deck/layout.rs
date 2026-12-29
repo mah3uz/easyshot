@@ -122,6 +122,7 @@ pub fn action_name(action: DeckAction) -> &'static str {
         DeckAction::Edit => "edit",
         DeckAction::Share => "share",
         DeckAction::ShowInFolder => "show-in-folder",
+        DeckAction::OpenStudio => "open-studio",
         DeckAction::Preview => "preview",
         DeckAction::Delete => "delete",
     }
@@ -134,7 +135,7 @@ pub fn chosen(actions: &CardActions, action: DeckAction) -> bool {
         DeckAction::Copy => actions.copy,
         DeckAction::Save | DeckAction::ShowInFolder => actions.save,
         DeckAction::Edit => actions.edit,
-        DeckAction::Pin => actions.pin,
+        DeckAction::Pin | DeckAction::OpenStudio => actions.pin,
         DeckAction::Share => actions.share,
         DeckAction::Preview => actions.preview,
         DeckAction::Delete => actions.delete,

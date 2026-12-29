@@ -2,9 +2,17 @@ use es_app::deck::{Deck, DeckPolicy};
 use es_app::history::History;
 use es_app::settings_model::{SectionMask, SettingsEvent, SettingsModel, unknown_keys_toast};
 use es_app::toast::{Toast, show_toast};
+use es_model::config::Overlay;
 use es_overlays::deck::view::{DeckSettings, DeckSurface};
 use gpui::{App, Entity, Subscription};
 use std::rc::Rc;
+
+pub(super) fn deck_settings(overlay: &Overlay) -> DeckSettings {
+    DeckSettings {
+        studio: cfg!(feature = "studio"),
+        ..DeckSettings::from_settings(overlay)
+    }
+}
 
 pub(super) fn install(
     settings: &Entity<SettingsModel>,
@@ -23,7 +31,7 @@ pub(super) fn install(
                 });
             }
             if mask.contains(SectionMask::OVERLAY) {
-                deck_surface.set_settings(DeckSettings::from_settings(&cfg.overlay), cx);
+                deck_surface.set_settings(deck_settings(&cfg.overlay), cx);
             }
             if mask.contains(SectionMask::GENERAL) {
                 let limit = cfg.general.history_limit as usize;

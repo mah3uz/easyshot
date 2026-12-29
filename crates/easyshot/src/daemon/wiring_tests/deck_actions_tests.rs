@@ -33,7 +33,7 @@ impl DirTrash {
         })
     }
 
-    fn trashed(&self) -> Vec<PathBuf> {
+    pub(super) fn trashed(&self) -> Vec<PathBuf> {
         self.moved
             .lock()
             .unwrap()

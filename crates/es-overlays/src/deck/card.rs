@@ -58,6 +58,7 @@ pub fn action_label(action: DeckAction) -> String {
         DeckAction::Edit => fl!("deck-tool-edit"),
         DeckAction::Share => fl!("deck-tool-cloud-share"),
         DeckAction::ShowInFolder => fl!("deck-tool-show-in-folder"),
+        DeckAction::OpenStudio => fl!("deck-tool-open-studio"),
         DeckAction::Preview => fl!("deck-tool-preview"),
         DeckAction::Delete => fl!("deck-tool-delete"),
     }
@@ -72,6 +73,7 @@ fn action_icon(action: DeckAction) -> IconName {
         DeckAction::Edit => IconName::Pencil,
         DeckAction::Share => IconName::CloudUpload,
         DeckAction::ShowInFolder => IconName::FolderOpen,
+        DeckAction::OpenStudio => IconName::Film,
         DeckAction::Preview => IconName::Eye,
         DeckAction::Delete => IconName::Trash,
     }
@@ -129,6 +131,7 @@ pub struct Card {
     tools: bool,
     share: bool,
     shared: bool,
+    studio: bool,
     actions: CardActions,
     focus: FocusHandle,
     on_action: ActionHandler,
@@ -154,6 +157,7 @@ impl Card {
             tools: false,
             share: false,
             shared: false,
+            studio: false,
             actions: CardActions::default(),
             focus,
             on_action,
@@ -176,6 +180,12 @@ impl Card {
         self
     }
 
+    /// A recording's Pin slot then opens it in the Studio.
+    pub fn studio(mut self, available: bool) -> Self {
+        self.studio = available;
+        self
+    }
+
     pub fn actions(mut self, actions: CardActions) -> Self {
         self.actions = actions;
         self
@@ -194,7 +204,10 @@ impl Card {
     }
 
     fn tool(&self, slot: Slot, action: DeckAction) -> AnyElement {
-        let action = self.item.offered(action);
+        let action = match self.item.offered(action) {
+            DeckAction::Pin if self.studio && self.item.video => DeckAction::OpenStudio,
+            other => other,
+        };
         let s = self.scale;
         let handler = self.on_action.clone();
         let label = action_label(action);

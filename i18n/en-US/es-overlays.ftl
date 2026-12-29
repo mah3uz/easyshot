@@ -24,6 +24,7 @@ deck-tool-save = Save
 deck-tool-edit = Edit
 deck-tool-cloud-share = Cloud Share
 deck-tool-show-in-folder = Show in Folder
+deck-tool-open-studio = Open in Studio
 deck-tool-preview = Preview
 deck-tool-delete = Delete
 deck-card-a11y-screenshot = Screenshot preview

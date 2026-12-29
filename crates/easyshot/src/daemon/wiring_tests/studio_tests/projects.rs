@@ -1,5 +1,7 @@
 use super::*;
 use crate::daemon::wiring_tests::deck_actions_tests::DirTrash;
+use es_app::deck::{DeckAction, DeckItem, Removal};
+use es_app::toast::{MemorySink, install_toasts};
 use es_shell::gallery::{DesktopFiles, Gallery, Item};
 
 fn gallery(rig: &Rig, cx: &mut TestAppContext) -> Entity<Gallery> {
@@ -112,4 +114,99 @@ fn a_linked_original_survives_the_studio_projects_trash_and_its_emptying() {
     assert_eq!(std::fs::read(&clip).unwrap(), before);
     std::fs::remove_dir_all(&bin).unwrap();
     assert_eq!(std::fs::read(&clip).unwrap(), before);
+}
+
+#[gpui::test]
+fn a_recordings_card_opens_its_studio_and_never_takes_the_files(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let bin = tempfile::tempdir().unwrap();
+    let trash = DirTrash::new(bin.path());
+    let rig = rig_files(cx, None, trash.clone());
+    let sink = MemorySink::new();
+    let _events = cx.update(|cx| {
+        install_toasts(sink.clone(), Arc::new(Silent), cx);
+        let surfaces = Rc::new(LayerShellSurfaces::new(Arc::new(NoOutputs), None));
+        let pins = Rc::new(es_overlays::pin::Pins::new(surfaces, Rc::new(|_, _| {})));
+        crate::daemon::routes::deck_events(
+            &rig.deck,
+            &rig.history,
+            &rig.wiring,
+            &pins,
+            &rig.paths,
+            Rc::new(NoClipboard),
+            cx,
+        )
+    });
+    let recording = rig.paths.recordings_dir().join("rec.easyshotrec");
+    std::fs::create_dir_all(&recording).unwrap();
+    let clip = video(&rig, recording.join("video.mp4").to_str().unwrap());
+    let capture = es_model::recording::RecordingCapture {
+        video_file: "video.mp4".into(),
+        ..Default::default()
+    };
+    es_store::recording::write(&recording, &capture).unwrap();
+    let card = DeckItem {
+        id: uuid::Uuid::from_u128(7),
+        name: "rec".into(),
+        file: clip.clone(),
+        thumb: clip.clone(),
+        kind: es_model::CaptureKind::Region,
+        video: true,
+        staged: false,
+        status: es_app::deck::ItemStatus::Idle,
+        auto_dismiss: true,
+        saved: None,
+    };
+    let id = card.id;
+    let show = |cx: &mut TestAppContext| {
+        cx.update(|cx| rig.deck.update(cx, |d, cx| d.show(card.clone(), cx)));
+    };
+    let act = |action, cx: &mut TestAppContext| {
+        cx.update(|cx| rig.deck.update(cx, |d, cx| d.act(id, action, cx)));
+        cx.run_until_parked();
+    };
+    show(cx);
+    act(DeckAction::OpenStudio, cx);
+    assert_eq!(showing::<StudioWindow>(cx), 1);
+    let made = projects(&rig);
+    assert_eq!(made, std::slice::from_ref(&recording), "no second project");
+    let view = cx.update(|_| rig.wiring.studios.views().pop().expect("a Studio window"));
+    assert_eq!(project_of(&view, &rig, cx), recording);
+    drop(view);
+    act(DeckAction::OpenStudio, cx);
+    assert_eq!(showing::<StudioWindow>(cx), 1, "the same window");
+
+    let before = std::fs::read(&clip).unwrap();
+    let kept = |why: &str| {
+        assert_eq!(std::fs::read(&clip).unwrap(), before, "{why}");
+        assert_eq!(projects(&rig), made, "{why}");
+        assert_eq!(trash.trashed(), Vec::<PathBuf>::new(), "{why}");
+    };
+    act(DeckAction::Delete, cx);
+    assert_eq!(cx.update(|cx| rig.deck.read(cx).len()), 1, "the card stays");
+    kept("delete");
+    for why in [
+        Removal::Dismissed,
+        Removal::Expired,
+        Removal::Evicted,
+        Removal::Cleared,
+        Removal::Copied,
+        Removal::Saved,
+        Removal::Edited,
+        Removal::Deleted,
+    ] {
+        show(cx);
+        cx.update(|cx| rig.deck.update(cx, |d, cx| d.remove(id, why, cx)));
+        cx.run_until_parked();
+        kept(&format!("{why:?}"));
+    }
+
+    assert!(quit(&rig, cx));
+    show(cx);
+    act(DeckAction::OpenStudio, cx);
+    assert_eq!(showing::<StudioWindow>(cx), 1, "opens again");
+    assert!(quit(&rig, cx));
+    act(DeckAction::Dismiss, cx);
+    assert_eq!(cx.update(|cx| rig.deck.read(cx).len()), 0);
+    kept("closed");
 }
