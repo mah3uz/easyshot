@@ -75,7 +75,7 @@ pub fn file(path: PathBuf, at: i64, length: i64) -> Op {
     .into()
 }
 
-fn full() -> (Recording, Studio) {
+pub fn full() -> (Recording, Studio) {
     let recording = long(8);
     let bell = tone(&recording, "bell.wav", 1.);
     let rain = tone(&recording, "rain.wav", 2.);
@@ -354,12 +354,20 @@ fn tab_reaches_every_track_and_the_ruler_and_both_menu_keys_open_theirs() {
     let (_recording, mut studio) = full();
     let video = on_track(&mut studio, "Zoom");
     studio.click(video, NONE);
-    let first_rows = ["Add Zoom", "Add Video", "Mute", "Mute", "Add Marker"];
-    for (i, first) in first_rows.into_iter().enumerate() {
+    studio.key("shift-tab");
+    studio.key("tab");
+    let first_rows = [
+        ("Add Zoom", "down"),
+        ("Add Video", "down"),
+        ("Mute", "down"),
+        ("Mute", "tab"),
+        ("Add Marker", "tab"),
+    ];
+    for (i, (first, next)) in first_rows.into_iter().enumerate() {
         studio.key(["menu", "shift-f10"][i % 2]);
         assert_eq!(rows(&mut studio)[0], first, "stop {i}");
         studio.key("escape");
-        studio.key("tab");
+        studio.key(next);
     }
     studio.key("menu");
     assert_eq!(rows(&mut studio)[1], "Duplicate", "on to the zooms");
@@ -369,7 +377,7 @@ fn tab_reaches_every_track_and_the_ruler_and_both_menu_keys_open_theirs() {
     studio.key("menu");
     studio.pick("Mute");
     assert_eq!(undo_label(&mut studio).as_deref(), Some("Mute 2 Sounds"));
-    studio.key("shift-tab");
+    studio.key("up");
     studio.key("menu");
     studio.pick("Mute");
     assert!(document(&mut studio).audio.tracks[0].mute);

@@ -32,16 +32,17 @@ impl Piece {
         self.places.first().map_or(0, |p| p.start)
     }
 
-    fn is_in(&self, view: &Range<i64>) -> bool {
+    pub fn is_in(&self, view: &Range<i64>) -> bool {
         let mut places = self.places.iter();
         places.any(|p| p.start < view.end && p.end > view.start)
     }
 }
 
-/// What the timeline keeps for a kind: Tab stops once in each.
+/// What the timeline keeps for a kind: Tab stops once on each of its tracks.
 pub struct Stop {
     pub focus: FocusHandle,
     pub current: Option<Item>,
+    pub before: Vec<Item>,
     pub pieces: Vec<Piece>,
 }
 
@@ -50,6 +51,7 @@ impl Stop {
         Stop {
             focus: cx.focus_handle().tab_stop(true),
             current: None,
+            before: Vec::new(),
             pieces: Vec::new(),
         }
     }
@@ -60,14 +62,6 @@ pub struct Nudged {
     was: Item,
     now: Item,
     rev: u64,
-}
-
-pub fn leave(by: isize, window: &mut Window, cx: &mut gpui::App) {
-    if by > 0 {
-        window.focus_next(cx);
-    } else {
-        window.focus_prev(cx);
-    }
 }
 
 impl Timeline {
@@ -91,14 +85,17 @@ impl Timeline {
 
     pub(crate) fn set_current(&mut self, item: Item) {
         if let Some(kind) = PieceKind::of(item) {
-            self.stops[kind as usize].current = Some(item);
+            let stop = &mut self.stops[kind as usize];
+            let was = stop.current.replace(item).filter(|was| *was != item);
+            stop.before.retain(|i| *i != item && Some(*i) != was);
+            stop.before.extend(was);
         }
     }
 
     pub(crate) fn focus_piece(&mut self, item: Item, window: &mut Window, cx: &mut Context<Self>) {
         self.set_current(item);
         if let Some(kind) = PieceKind::of(item) {
-            window.focus(self.focus_of(kind), cx);
+            self.take_focus(&self.focus_of(kind).clone(), window, cx);
         }
     }
 
@@ -119,22 +116,17 @@ impl Timeline {
         self.stop(self.focused_kind(window)?)
     }
 
-    pub(crate) fn focus_next_piece(
-        &mut self,
-        kind: PieceKind,
-        by: isize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let (stop, pieces) = (self.stop(kind), self.pieces(kind));
-        let at = pieces.iter().position(|p| Some(p.item) == stop);
-        let next = at.and_then(|at| pieces.get(at.checked_add_signed(by)?));
+    pub(crate) fn focus_next_piece(&mut self, kind: PieceKind, by: isize, cx: &mut Context<Self>) {
+        let next = self.stop(kind).and_then(|stop| {
+            let track = self.track_with(kind, stop)?;
+            let at = track.iter().position(|p| p.item == stop)?;
+            track.get(at.checked_add_signed(by)?)
+        });
         if let Some((item, first)) = next.map(|p| (p.item, p.first_frame())) {
             self.set_current(item);
             self.scale.bring(first);
+            self.bring_row_of(item, cx);
             self.redraw(cx);
-        } else {
-            leave(by, window, cx);
         }
     }
 

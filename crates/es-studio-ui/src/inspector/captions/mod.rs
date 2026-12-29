@@ -199,11 +199,22 @@ impl Inspector {
         .into_any_element()
     }
 
-    /// It scrolls by itself, so it takes the place of all the rows.
-    pub(super) fn script_pane(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn has_words_open(&self, cx: &App) -> bool {
         let captions = &self.captions;
         let is_open = self.tab == Tab::Captions && captions.shows_words;
-        if !is_open || captions.is_making_again || self.transcript(cx).is_none() {
+        is_open && !captions.is_making_again && self.transcript(cx).is_some()
+    }
+
+    pub(crate) fn find_words(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.has_words_open(cx) {
+            let script = &self.captions.script;
+            script.update(cx, |script, cx| script.start_finding(window, cx));
+        }
+    }
+
+    /// It scrolls by itself, so it takes the place of all the rows.
+    pub(super) fn script_pane(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.has_words_open(cx) {
             return None;
         }
         let head = column(rows::GAP)
@@ -212,7 +223,7 @@ impl Inspector {
             .child(self.look_or_words(cx))
             .children(self.why_not(cx).map(|why| reason(why, t)));
         let pane = column(gpui::px(0.)).flex_1().min_h_0().child(head);
-        Some(pane.child(captions.script.clone()).into_any_element())
+        Some(pane.child(self.script().clone()).into_any_element())
     }
 
     pub(super) fn transcript<'a>(&self, cx: &'a App) -> Option<&'a Transcript> {

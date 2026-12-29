@@ -2,10 +2,12 @@ use super::{PickedKnob, buttons, header, mute_name, named};
 use crate::Item;
 use crate::inspector::rows::{column, reason};
 use crate::inspector::{Inspector, What};
+use crate::keys::{Command, Run};
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use crate::timeline::kinds::{Parts, PieceKind, clips};
 use es_model::studio::{ClipId, EditDocument, SourceKind, Speed};
+use es_ui::components::tooltip::with_key;
 use es_ui::components::{ButtonKind, EditorButton};
 use es_ui::icons::IconName;
 use es_ui::tokens::Tokens;
@@ -147,10 +149,12 @@ impl Inspector {
                 .into_any_element(),
         ]);
         let duplicate = (count == 1).then(|| {
+            let name = fl!("studio-menu-duplicate");
             EditorButton::new("picked-duplicate")
                 .kind(ButtonKind::Bordered)
                 .icon(IconName::Copy)
-                .label(fl!("studio-menu-duplicate"))
+                .tip(with_key(name.clone(), &Run(Command::Duplicate), cx))
+                .label(name)
                 .disabled(!self.can_edit(cx))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.timeline.update(cx, |t, cx| t.duplicate((clip, 0), cx));

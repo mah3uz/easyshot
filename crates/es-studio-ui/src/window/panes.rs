@@ -1,4 +1,4 @@
-use super::{MIN_SIZE, StudioWindow, TITLE_BAR_HEIGHT, TRANSPORT_HEIGHT};
+use super::{MIN_SIZE, Part, StudioWindow, TITLE_BAR_HEIGHT, TRANSPORT_HEIGHT};
 use crate::keys::CHOICE;
 use crate::strings::fl;
 use es_ui::a11y::{Accessible, Range, Role};
@@ -25,7 +25,7 @@ pub enum Place {
 
 pub(super) struct Pane {
     open: bool,
-    focus: FocusHandle,
+    pub focus: FocusHandle,
     view: Option<AnyView>,
     /// Drawing a cached view again draws every view inside it again.
     holds_views: bool,
@@ -129,11 +129,9 @@ impl StudioWindow {
     ) -> Option<AnyElement> {
         let t = tokens(cx).clone();
         self.inspector.open.then(|| {
-            div()
+            self.group(Part::Panel)
                 .id("inspector")
                 .accessible(Role::Pane, fl!("studio-inspector-a11y"))
-                .track_focus(&self.inspector.focus)
-                .flex_none()
                 .w(INSPECTOR_WIDTH)
                 .h_full()
                 .bg(t.inspector)
@@ -152,12 +150,10 @@ impl StudioWindow {
         let t = tokens(cx).clone();
         self.timeline.open.then(|| {
             let height = self.timeline_height(window);
-            div()
+            self.group(Part::Timeline)
                 .id("timeline")
                 .accessible(Role::Pane, fl!("studio-timeline-a11y"))
-                .track_focus(&self.timeline.focus)
                 .relative()
-                .flex_none()
                 .w_full()
                 .h(height)
                 .bg(t.window)

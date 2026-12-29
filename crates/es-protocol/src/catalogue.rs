@@ -131,6 +131,16 @@ pub static CATALOGUE: &[ShortcutEntry] = &[
     editor!("video-crop", Some("Shift+C")),
     editor!("video-inspector", Some("Ctrl+I")),
     editor!("video-add-zoom", Some("Z")),
+    editor!("video-add-blur", Some("B")),
+    editor!("video-add-highlight", Some("H")),
+    editor!("video-add-menu", Some("A")),
+    editor!("video-duplicate", Some("Ctrl+D")),
+    editor!("video-rename", Some("F2")),
+    editor!("video-find-words", Some("Ctrl+F")),
+    editor!("video-timeline", Some("Ctrl+T")),
+    editor!("video-next-part", Some("F6")),
+    editor!("video-previous-part", Some("Shift+F6")),
+    editor!("video-close", Some("Ctrl+W")),
 ];
 
 pub fn entry_by_id(id: &str) -> Option<&'static ShortcutEntry> {
@@ -179,7 +189,7 @@ mod tests {
             .filter(|e| e.scope == Scope::Global)
             .count();
         assert_eq!(global, 30);
-        assert_eq!(CATALOGUE.len() - global, 70);
+        assert_eq!(CATALOGUE.len() - global, 80);
     }
 
     #[test]

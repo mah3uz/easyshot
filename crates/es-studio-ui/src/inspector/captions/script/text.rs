@@ -200,10 +200,6 @@ impl Text {
         after.saturating_sub(1)
     }
 
-    pub fn is_one_paragraph(&self, words: &Range<usize>) -> bool {
-        self.paragraph_of(words.start) == self.paragraph_of(words.end.saturating_sub(1))
-    }
-
     pub fn spoken_at(&self, now: Ticks) -> Option<usize> {
         let after = self.words.partition_point(|w| w.start <= now);
         let word = after.checked_sub(1)?;

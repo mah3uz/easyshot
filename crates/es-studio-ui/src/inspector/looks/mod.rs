@@ -282,6 +282,16 @@ impl Inspector {
         });
     }
 
+    pub(crate) fn rename_the_look(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let is_on_it = self.looks.button.is_focused(window);
+        let document = self.document(cx).filter(|_| is_on_it);
+        let look = document.and_then(|document| self.look_in_use(&document, cx));
+        if let Some(look) = look.map(|named| named.id).filter(|id| !id.is_nil()) {
+            self.rename_look(look, window, cx);
+        }
+        is_on_it
+    }
+
     fn rename_look(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         let renamed = self.looks.named(id);
         self.name_look(renamed, window, cx);

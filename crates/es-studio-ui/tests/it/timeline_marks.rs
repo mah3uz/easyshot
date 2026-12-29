@@ -247,16 +247,20 @@ fn flags_have_a_menu_and_the_keyboard() {
     assert_eq!(flags(&mut studio)[0], flag(60, "c"));
 
     assert_eq!(focused(&mut studio), Some(60));
+    studio.key("shift-tab");
     studio.key("tab");
+    assert_eq!(focused(&mut studio), Some(60), "the one last used");
+    studio.key("right");
     assert_eq!(focused(&mut studio), Some(150));
     studio.key("enter");
     assert!(is_naming(&mut studio), "Enter");
     studio.key("escape");
     assert_eq!(focused(&mut studio), Some(150));
     studio.key("tab");
-    assert_eq!(focused(&mut studio), None, "Tab goes on after the last");
+    assert_eq!(focused(&mut studio), None, "all flags are one stop");
     studio.key("shift-tab");
-    studio.key("shift-tab");
+    assert_eq!(focused(&mut studio), Some(150));
+    studio.key("left");
     assert_eq!(focused(&mut studio), Some(60));
     studio.key("shift-f10");
     for key in ["down", "down", "enter"] {

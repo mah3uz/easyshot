@@ -1,6 +1,7 @@
 use crate::inspector::{last_step, undo_steps};
 use crate::recording::Recording;
 use crate::studio::{Studio, gpu, marker_at};
+use crate::timeline::{NONE, on_clip, selected};
 use es_model::studio::{
     SourceId, SourceTranscript, Ticks, Transcript, TranscriptSegment, TranscriptWord,
 };
@@ -9,6 +10,7 @@ use es_studio::SoundLevels;
 use es_studio::ops::{Batch, Trim};
 use es_studio_ui::inspector::{FoundPlace, LevelReader, SilenceKnob, Sought, Tab};
 use es_studio_ui::playback::Playback;
+use es_studio_ui::window::Part;
 use es_ui::tokens::ThemeMode;
 use gpui::point;
 use std::ops::{ControlFlow, Range};
@@ -395,6 +397,41 @@ fn filler_words_need_captions_and_are_then_found_and_removed() {
         [],
         "the words of another language are not known"
     );
+    studio.end();
+}
+
+#[test]
+fn escape_closes_the_list_and_gives_the_keyboard_to_its_tab() {
+    needs_gpu!("escape_closes_the_list_and_gives_the_keyboard_to_its_tab");
+    let recording = speaking(8, "1");
+    let mut studio = open(&recording, Some(knows(TWO)));
+    let is_open = |s: &mut Studio| s.inspector(|i, _, _| i.sought().is_some());
+    studio.find(Sought::Silences);
+    let clip = on_clip(&mut studio, 60);
+    studio.click(clip, NONE);
+    assert!(is_open(&mut studio));
+    studio.key("escape");
+    assert!(!is_open(&mut studio), "from anywhere in the window");
+    assert_eq!(selected(&mut studio).len(), 1, "one step back at a time");
+
+    studio.find(Sought::Silences);
+    studio.inspector(|i, _, cx| i.show(Tab::Cursor, cx));
+    studio.key("escape");
+    assert_eq!(selected(&mut studio), [], "the list is not seen");
+    assert!(is_open(&mut studio));
+
+    studio.inspector(|i, window, cx| {
+        i.show(Tab::Audio, cx);
+        window.focus(i.tab_focus(Tab::Audio), cx);
+    });
+    for _ in 0..2 {
+        studio.key("tab");
+        let part = studio.update(|this, window, cx| this.part_with_focus(window, cx));
+        assert_eq!(part, Part::Panel, "Tab goes on to the list");
+    }
+    studio.key("escape");
+    assert!(!is_open(&mut studio));
+    assert!(studio.inspector(|i, window, _| i.tab_focus(Tab::Audio).is_focused(window)));
     studio.end();
 }
 

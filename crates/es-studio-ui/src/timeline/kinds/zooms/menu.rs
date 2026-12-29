@@ -1,8 +1,9 @@
 use super::zoom_of;
+use crate::keys::Command;
 use crate::strings::fl;
 use crate::timeline::Timeline;
 use crate::timeline::kinds::At;
-use crate::timeline::menu::Choices;
+use crate::timeline::menu::{Choices, keyed};
 use es_studio::ops::{Op, Ref, ZoomAdd, ZoomSet};
 use es_ui::components::MenuEntry;
 use es_ui::icons::IconName;
@@ -33,8 +34,8 @@ pub fn add(timeline: &Timeline, here: Option<i64>, cx: &mut Context<Timeline>) -
     } else {
         fl!("studio-menu-add-zoom")
     };
-    MenuEntry::new(words)
-        .icon(IconName::ZoomIn)
+    let row = MenuEntry::new(words).icon(IconName::ZoomIn);
+    keyed(row, Command::AddZoom, here.is_some())
         .disabled(!timeline.can_edit(cx) || !timeline.has_clips())
         .on_click(cx.listener(move |t, _, window, cx| {
             t.add_zoom(here.unwrap_or_else(|| t.now(cx)), window, cx);

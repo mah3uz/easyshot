@@ -188,8 +188,9 @@ fn a_click_on_a_caption_brings_the_playhead_and_chooses_its_words_in_an_open_tab
     let last = on_caption(&mut studio, 2);
     studio.click(last, NONE);
     assert_eq!(chosen(&mut studio).as_deref(), Some("And a last one."));
-    studio.key("shift-tab");
-    studio.key("menu");
+    for key in ["shift-tab", "tab", "left", "menu"] {
+        studio.key(key);
+    }
     studio.pick("Go To");
     assert_eq!(selected(&mut studio), [item(&mut studio, 1)]);
     assert_eq!(chosen(&mut studio).as_deref(), Some(SENTENCES[1].0));

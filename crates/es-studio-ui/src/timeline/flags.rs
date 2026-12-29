@@ -3,7 +3,7 @@ use super::points::{Flag, Points};
 use super::rows::{RULER, TICKS};
 use super::scale::Scale;
 use super::slide::Mark;
-use crate::keys::MARKERS;
+use crate::keys::{MARKERS, MARKERS_ALONG};
 use crate::strings::fl;
 use crate::window::clock;
 use es_model::studio::FrameRate;
@@ -86,6 +86,7 @@ pub struct Shown<'a> {
     pub focus: &'a FocusHandle,
     pub is_focused: bool,
     pub has_ring: bool,
+    pub arrows_go_along: bool,
     pub can_edit: bool,
 }
 
@@ -136,7 +137,13 @@ pub fn flags(shown: &Shown, t: &Tokens) -> (Vec<AnyElement>, Vec<AnyElement>) {
                     .overflow_hidden()
                     .cursor(CursorStyle::PointingHand)
                     .hover(move |s| s.bg(hover))
-                    .when(is_stop, |d| d.key_context(MARKERS).track_focus(shown.focus))
+                    .when(is_stop, |d| {
+                        let context = match shown.arrows_go_along {
+                            true => MARKERS_ALONG,
+                            false => MARKERS,
+                        };
+                        d.key_context(context).track_focus(shown.focus)
+                    })
                     .when(is_chosen, |d| d.bg(t.accent_tint))
                     .when(is_chosen && shown.has_ring, |d| {
                         d.border(px(1.)).border_color(t.text)

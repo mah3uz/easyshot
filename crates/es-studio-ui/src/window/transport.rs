@@ -1,4 +1,4 @@
-use super::{Place, StudioWindow};
+use super::StudioWindow;
 use crate::frame::Frames;
 use crate::keys::{CHOICE, Command, Run};
 use crate::playback::{Playback, PlaybackEvent, SPEEDS, SoundState};
@@ -294,17 +294,19 @@ impl Transport {
             .child(fit)
     }
 
-    fn timeline_toggle(&self) -> IconButton {
+    fn timeline_toggle(&self, cx: &Context<Self>) -> IconButton {
         let studio = self.studio.clone();
         let label = if self.timeline_open {
             fl!("studio-timeline-hide")
         } else {
             fl!("studio-timeline-show")
         };
+        let help = with_key(label.clone(), &Run(Command::ToggleTimeline), cx);
         IconButton::new("timeline-toggle", IconName::PanelBottom, label)
+            .help(help)
             .size(px(28.), px(16.))
             .on_click(move |_, window, cx| {
-                let _ = studio.update(cx, |s, cx| s.toggle(Place::Timeline, window, cx));
+                let _ = studio.update(cx, |s, cx| s.run(Command::ToggleTimeline, window, cx));
             })
     }
 
@@ -444,7 +446,7 @@ impl Render for Transport {
                             .when(self.timeline_open, |d| d.child(self.zoom(cx)))
                             .child(self.speed(cx))
                             .child(self.frames.clone())
-                            .child(self.timeline_toggle()),
+                            .child(self.timeline_toggle(cx)),
                     ),
             )
             .child(self.position_bar(window, cx))

@@ -28,6 +28,7 @@ studio-timeline-show = Show timeline
 studio-timeline-hide = Hide timeline
 studio-timeline-edge-a11y = Timeline height
 studio-preview-a11y = Video preview
+studio-picture-a11y = Picture
 
 ## Toolbar
 studio-history-a11y = Undo and redo

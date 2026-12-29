@@ -1,5 +1,4 @@
 use super::Timeline;
-use super::piece::leave;
 use super::points::{self, Flag, Points};
 use super::rows::TICKS;
 use crate::field;
@@ -172,12 +171,12 @@ impl Timeline {
         cx: &mut Context<Self>,
     ) {
         self.current_flag = Some((id, clip));
-        window.focus(&self.flag_focus, cx);
+        self.take_focus(&self.flag_focus.clone(), window, cx);
         self.session.update(cx, |s, cx| s.select([], cx));
         self.redraw(cx);
     }
 
-    pub(super) fn go_to_flag(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn go_to_flag(&mut self, by: isize, cx: &mut Context<Self>) {
         let flags = &self.points.flags;
         let at = flags.iter().position(|f| Some(f) == self.flag_stop());
         let next = at.and_then(|at| flags.get(at.checked_add_signed(by)?));
@@ -188,8 +187,6 @@ impl Timeline {
             self.current_flag = Some((id, clip));
             self.scale.bring(frame);
             self.redraw(cx);
-        } else {
-            leave(by, window, cx);
         }
     }
 
@@ -221,6 +218,7 @@ impl Timeline {
             return;
         };
         self.current_flag = Some((id, clip));
+        self.arrows_go_along &= self.flag_focus.is_focused(window);
         self.scale.bring(flag.frame);
         let (field, typed) = field::open(flag.name, window, cx, |this, has_entered, window, cx| {
             if has_entered {
@@ -235,6 +233,16 @@ impl Timeline {
             _typed: typed,
         });
         self.redraw(cx);
+    }
+
+    pub(crate) fn rename_marker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = self.now(cx);
+        let mut flags = self.points.flags.iter();
+        let flag = self.focused_flag(window);
+        let flag = flag.or_else(|| flags.find(|f| f.frame == now));
+        if let Some((id, clip)) = flag.map(|f| (f.id, f.clip)) {
+            self.start_naming(id, clip, window, cx);
+        }
     }
 
     fn keep_name(&mut self, cx: &mut Context<Self>) {

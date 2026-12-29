@@ -117,6 +117,13 @@ impl Script {
         };
         let has_keys = self.focus.is_focused(window) && window.last_input_was_keyboard();
         let typed = self.typing.as_ref().map(|typing| typing.words.clone());
+        let is_drawn = |word: &usize| match &typed {
+            Some(typed) => *word == typed.start || !typed.contains(word),
+            None => true,
+        };
+        let Some(first) = paragraph.words.clone().find(is_drawn) else {
+            return div().into_any_element();
+        };
         let mut drawn = Vec::new();
         let mut parts = Vec::new();
         let is_last = paragraph.words.end == self.text.words.len();
@@ -156,7 +163,7 @@ impl Script {
                 let words = words.filter_map(|(word, bounds)| Some(((*word)?, bounds)));
                 places.borrow_mut().extend(words);
             });
-        let start = self.text.words[paragraph.words.start].start;
+        let start = self.text.words[first].start;
         column(px(2.))
             .px(t.metrics.inspector_padding)
             .pb(px(12.))

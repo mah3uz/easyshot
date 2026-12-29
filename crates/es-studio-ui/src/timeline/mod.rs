@@ -16,6 +16,7 @@ mod rows;
 mod ruler;
 mod scale;
 mod slide;
+mod stops;
 mod tracks;
 
 pub use captions::Captioned;
@@ -106,6 +107,8 @@ pub struct Timeline {
     pulling: Option<Task<()>>,
     menu: Option<OpenMenu>,
     stops: [Stop; PieceKind::ALL.len()],
+    /// Not after a click, which leaves them to the video.
+    arrows_go_along: bool,
     nudged: Option<Nudged>,
     images: Vec<Image>,
     zooms: Vec<Zoomed>,
@@ -184,6 +187,7 @@ impl Timeline {
             pulling: None,
             menu: None,
             stops: PieceKind::ALL.map(|_| Stop::new(cx)),
+            arrows_go_along: false,
             nudged: None,
             images: Vec::new(),
             zooms: Vec::new(),

@@ -9,7 +9,10 @@ use es_store::edit::{EditLock, HeldBy, LockAttempt};
 use es_studio::ops::ClipAdd;
 use es_studio_ui::inspector::{Script, Tab};
 use es_ui::tokens::ThemeMode;
-use gpui::{Context, Entity, Modifiers, MouseButton, MouseDownEvent, Pixels, PlatformInput, Point};
+use gpui::{
+    Context, Entity, Focusable, Modifiers, MouseButton, MouseDownEvent, Pixels, PlatformInput,
+    Point,
+};
 use gpui::{Window, point, px};
 use gpui_component::input::InputState;
 use std::ops::Range;
@@ -339,6 +342,66 @@ fn a_correction_is_kept_with_enter_left_with_escape_and_undone_in_its_turn() {
         studio.key("ctrl-shift-z");
     }
     assert_eq!(studio.read_words(), end);
+    studio.end();
+}
+
+#[test]
+fn words_over_two_paragraphs_are_one_correction() {
+    needs_gpu!("words_over_two_paragraphs_are_one_correction");
+    let video = ["-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=6"];
+    let sound = ["-f", "lavfi", "-i", "sine=d=6"];
+    let recording = Recording::made_of("demo.easyshot", &[video, sound].concat());
+    let said = [
+        ("one", 100, 300),
+        ("two", 350, 550),
+        ("three", 2600, 2800),
+        ("four", 4900, 5100),
+        ("five", 5150, 5350),
+    ];
+    say(&recording, &said);
+    let mut studio = Studio::with_words(&recording);
+    let paragraphs = |s: &mut Studio| s.script(|s, _, _| s.text().paragraphs.len());
+    assert_eq!(paragraphs(&mut studio), 3);
+    studio.click_word(1, Modifiers::default());
+    studio.click_word(3, Modifiers::shift());
+    studio.key("enter");
+    let field = studio.script(|s, _, cx| Some(s.typing()?.read(cx).value().to_string()));
+    assert_eq!(field.as_deref(), Some("two three four"));
+    assert!(
+        studio.script(|s, _, _| s.place_of(4).is_some()),
+        "the rest stays"
+    );
+    studio.fill(|s| s.typing().unwrap().clone(), "zwei drei vier");
+    studio.key("enter");
+    assert_eq!(studio.read_words(), "one zwei drei vier five");
+    assert_eq!(last_step(&mut studio).as_deref(), Some("Correct 3 Words"));
+    assert_eq!(undo_steps(&mut studio), 1);
+    studio.key("ctrl-z");
+    assert_eq!(studio.read_words(), "one two three four five");
+    studio.end();
+}
+
+#[test]
+fn ctrl_f_goes_to_find_while_the_words_are_shown() {
+    needs_gpu!("ctrl_f_goes_to_find_while_the_words_are_shown");
+    let recording = ten_words();
+    let mut studio = Studio::with_words(&recording);
+    let is_there = |s: &mut Studio| {
+        s.script(|s, window, cx| s.find_field().focus_handle(cx).is_focused(window))
+    };
+    studio.key("ctrl-f");
+    assert!(is_there(&mut studio), "from the picture");
+    studio.type_key("ctrl-f");
+    assert!(is_there(&mut studio), "from the field itself");
+    for key in ["s", "i", "x"] {
+        studio.type_key(key);
+    }
+    assert_eq!(studio.matches_found().1, 1);
+
+    studio.key("f6");
+    studio.inspector(|i, _, cx| i.show_words(false, cx));
+    studio.key("ctrl-f");
+    assert!(!is_there(&mut studio), "the words are not shown");
     studio.end();
 }
 

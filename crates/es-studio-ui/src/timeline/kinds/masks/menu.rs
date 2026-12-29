@@ -1,6 +1,7 @@
 use super::{EFFECTS, icon, is_same, name};
+use crate::keys::Command;
 use crate::timeline::Timeline;
-use crate::timeline::menu::Choices;
+use crate::timeline::menu::{Choices, keyed};
 use es_model::studio::{Mask, MaskEffect};
 use es_ui::components::{Menu, MenuEntry};
 use es_ui::icons::IconName;
@@ -30,11 +31,15 @@ pub fn add_row(
     cx: &mut Context<Timeline>,
 ) -> MenuEntry {
     let effects = EFFECTS.map(|effect| {
-        MenuEntry::new(name(effect))
-            .icon(icon(effect))
-            .on_click(cx.listener(move |t, _, window, cx| {
-                t.add_mask(effect, here.unwrap_or_else(|| t.now(cx)), window, cx);
-            }))
+        let row = MenuEntry::new(name(effect)).icon(icon(effect));
+        let row = match effect {
+            MaskEffect::Blur { .. } => keyed(row, Command::AddBlur, here.is_some()),
+            MaskEffect::Highlight { .. } => keyed(row, Command::AddHighlight, here.is_some()),
+            MaskEffect::Pixelate { .. } => row,
+        };
+        row.on_click(cx.listener(move |t, _, window, cx| {
+            t.add_mask(effect, here.unwrap_or_else(|| t.now(cx)), window, cx);
+        }))
     });
     MenuEntry::submenu(words, Menu::new().items(effects))
         .icon(IconName::Droplet)

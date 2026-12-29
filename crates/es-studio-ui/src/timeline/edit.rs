@@ -1,7 +1,6 @@
 use super::Timeline;
 use super::kinds::PieceKind;
 use super::layout::same_picture;
-use super::piece::leave;
 use crate::strings::fl;
 use crate::{EditError, Item};
 use es_engine::player::Seek;
@@ -199,7 +198,7 @@ impl Timeline {
         }
     }
 
-    pub(super) fn delete_label(&self, cx: &gpui::App) -> String {
+    pub(crate) fn delete_label(&self, cx: &gpui::App) -> String {
         let chosen = PieceKind::ALL.map(|kind| (kind, self.selected(kind, cx).len()));
         let mut chosen = chosen.into_iter().filter(|(_, pieces)| *pieces > 0);
         match (chosen.next(), chosen.next()) {
@@ -272,13 +271,11 @@ impl Timeline {
         self.session.update(cx, |s, cx| s.select(all, cx));
     }
 
-    pub(crate) fn step_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.cancel_gesture(cx)
-            || self.cancel_naming(window, cx)
-            || self.cancel_typing(window, cx)
-        {
-            return;
-        }
+    pub(crate) fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.cancel_gesture(cx) || self.cancel_naming(window, cx) || self.cancel_typing(window, cx)
+    }
+
+    pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) {
         // What was drawn last stays selected, now with its frame to change it by.
         let is_drawing = matches!(self.tool, Tool::Draw(_));
         if is_drawing || self.session.read(cx).selection().is_empty() {
@@ -305,20 +302,17 @@ impl Timeline {
         self.session.update(cx, |s, cx| s.select([], cx));
     }
 
-    pub(crate) fn go_to_clip(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn go_to_clip(&mut self, by: isize, window: &Window, cx: &mut Context<Self>) {
         if self.focused_flag(window).is_some() {
-            self.go_to_flag(by, window, cx);
+            self.go_to_flag(by, cx);
             return;
         }
         if self.focused_track(window, cx).is_some() {
-            self.focus_next_track(by, window, cx);
+            self.focus_next_track(by, cx);
             return;
         }
-        if self.ruler_focus.is_focused(window) {
-            leave(by, window, cx);
-            return;
+        if let Some(kind) = self.focused_kind(window) {
+            self.focus_next_piece(kind, by, cx);
         }
-        let kind = self.focused_kind(window).unwrap_or(PieceKind::Clips);
-        self.focus_next_piece(kind, by, window, cx);
     }
 }

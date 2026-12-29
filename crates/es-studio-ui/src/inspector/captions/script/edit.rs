@@ -13,11 +13,9 @@ pub(super) struct Typing {
 }
 
 impl Script {
-    /// The field stands in the place of the words, so they have to be beside each other.
     pub(super) fn can_correct(&self, cx: &App) -> bool {
         let words = self.chosen().unwrap_or(self.head..self.head + 1);
-        let is_there = words.end <= self.text.words.len();
-        self.can_edit(cx) && is_there && self.text.is_one_paragraph(&words)
+        self.can_edit(cx) && words.end <= self.text.words.len()
     }
 
     pub fn typing(&self) -> Option<&Entity<InputState>> {

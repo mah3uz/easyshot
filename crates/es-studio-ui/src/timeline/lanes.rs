@@ -32,7 +32,7 @@ pub struct Drawn {
     pub is_waiting: bool,
 }
 
-/// The one piece of a kind that Tab reaches.
+/// The one piece of a kind that has the kind's focus, or would get it.
 pub struct Stopped {
     pub item: Option<Item>,
     pub focus: FocusHandle,
@@ -47,6 +47,7 @@ pub struct View {
     pub density: f32,
     pub selection: BTreeSet<Item>,
     pub stops: [Stopped; PieceKind::ALL.len()],
+    pub arrows_go_along: bool,
     pub has_handles: bool,
     pub lifted: HashSet<ClipId>,
     pub lifted_scale: Scale,
@@ -83,6 +84,7 @@ impl View {
             density: window.scale_factor(),
             selection: timeline.session.read(cx).selection().clone(),
             stops: PieceKind::ALL.map(stop),
+            arrows_go_along: timeline.arrows_go_along,
             has_handles: can_edit && timeline.moving().is_none(),
             lifted: lifted.iter().copied().collect(),
             lifted_scale: timeline.scale.shifted(by),
@@ -208,6 +210,7 @@ impl Render for Lanes {
             focus: &flag_focus,
             is_focused: flag_focus.is_focused(window) || timeline.is_about_a_flag(),
             has_ring: flag_focus.is_focused(window) && window.last_input_was_keyboard(),
+            arrows_go_along: timeline.arrows_go_along,
             can_edit: timeline.can_edit(cx),
         };
         let (flags, chosen_flag) = flags::flags(&marked, &t);

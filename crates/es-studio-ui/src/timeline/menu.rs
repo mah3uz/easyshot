@@ -46,6 +46,14 @@ impl Choices {
     }
 }
 
+/// A key acts at the playhead, so a row about another place does not name it.
+pub fn keyed(row: MenuEntry, command: Command, is_elsewhere: bool) -> MenuEntry {
+    match is_elsewhere {
+        true => row,
+        false => row.key(Run(command)),
+    }
+}
+
 pub struct Asked {
     pub at: At,
     pub frame: i64,
@@ -114,18 +122,14 @@ impl Timeline {
             let row = MenuEntry::new(words)
                 .icon(IconName::Scissors)
                 .disabled(!can_edit);
-            // The key splits at the playhead, which is not what "here" says.
-            let row = if asked.is_here {
-                row
-            } else {
-                row.key(Run(Command::Split))
-            };
+            let row = keyed(row, Command::Split, asked.is_here);
             row.on_click(cx.listener(move |t, _, _, cx| kind.parts().split(t, &[item], frame, cx)))
         });
         let is_alone = self.selected(kind, cx).len() == 1;
         let duplicate = (is_alone && parts.can_be_copied()).then(|| {
             MenuEntry::new(fl!("studio-menu-duplicate"))
                 .icon(IconName::Copy)
+                .key(Run(Command::Duplicate))
                 .disabled(!can_edit || parts.copy(self, (item, place), cx).is_none())
                 .on_click(cx.listener(move |t, _, _, cx| t.duplicate((item, place), cx)))
         });
@@ -186,6 +190,7 @@ impl Timeline {
         let can_edit = self.can_edit(cx);
         let rename = MenuEntry::new(fl!("studio-menu-rename"))
             .icon(IconName::Pencil)
+            .key(Run(Command::Rename))
             .disabled(!can_edit)
             .on_click(cx.listener(move |t, _, window, cx| t.start_naming(id, clip, window, cx)));
         let delete = MenuEntry::removing(fl!("studio-step-marker-delete"))
@@ -216,11 +221,7 @@ impl Timeline {
             None => (below(self.now(cx)), self.now(cx)),
         };
         let can_edit = self.can_edit(cx) && self.has_clips();
-        // A key acts at the playhead, so only a menu opened there names it.
-        let keyed = |row: MenuEntry, command| match pointer {
-            Some(_) => row,
-            None => row.key(Run(command)),
-        };
+        let keyed = |row, command| keyed(row, command, pointer.is_some());
         let marker = MenuEntry::new(fl!("studio-step-marker-add"))
             .icon(IconName::Flag)
             .disabled(!can_edit)

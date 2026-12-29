@@ -1,5 +1,5 @@
 use super::bar::{Edge, Grip};
-use crate::keys::PIECES;
+use crate::keys::{PIECES, PIECES_ALONG};
 use crate::strings::fl;
 use crate::timeline::kinds::{At, PieceKind};
 use crate::timeline::lanes::View;
@@ -275,7 +275,11 @@ impl Look {
             })
             .when_some(self.tip, |d, tip| d.tip(tip))
             .when_some(stop, |d, stop| {
-                d.key_context(PIECES).track_focus(&stop.focus)
+                let context = match view.arrows_go_along {
+                    true => PIECES_ALONG,
+                    false => PIECES,
+                };
+                d.key_context(context).track_focus(&stop.focus)
             })
             .children(self.under)
             .child(over(width, is_selected, has_ring, t))

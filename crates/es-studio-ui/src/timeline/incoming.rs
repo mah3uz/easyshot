@@ -18,6 +18,7 @@ use es_studio::ops::{
     Batch, ClipAdd, DuckingChange, ImageAdd, Op, Ref, SoundAdd, SoundSet, SourceAdd, Span, Split,
 };
 use es_studio::{TimeMap, frame_ratio, music_as_piece};
+use es_ui::components::tooltip::with_key;
 use es_ui::components::{EditorButton, Menu, MenuEntry};
 use es_ui::icons::IconName;
 use gpui::{
@@ -546,12 +547,13 @@ impl Timeline {
 
     pub(super) fn add_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let why = self.why_no_more.clone();
+        let help = || with_key(fl!("studio-add-help"), &Run(Command::AddMenu), cx);
         EditorButton::new("add")
             .icon(IconName::Plus)
             .label(fl!("studio-add"))
             .height(px(28.))
             .disabled(why.is_some())
-            .tip(why.unwrap_or_else(|| fl!("studio-add-help").into()))
+            .tip(why.unwrap_or_else(help))
             .on_click(cx.listener(|this, _, window, cx| this.open_add_menu(window, cx)))
     }
 }

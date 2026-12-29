@@ -34,14 +34,18 @@ fn typed_keys() -> Vec<(String, &'static str)> {
 fn untouched(studio: &mut Studio) -> String {
     let document = studio.session(|s, _| {
         let doc = s.document().unwrap();
-        format!("{:?} {:?} {:?}", doc.clips, doc.markers, doc.range)
+        format!(
+            "{:?} {:?} {:?} {:?}",
+            doc.clips, doc.markers, doc.range, doc.masks
+        )
     });
     let playback = studio.playback(|p, _| (p.frame(), p.is_playing(), p.speed()));
     studio.update(|this, _, cx| {
         let timeline = this.timeline().read(cx);
         format!(
-            "{document} {playback:?} {:?} {} {} {} {}",
+            "{document} {playback:?} {:?} {} {} {} {} {}",
             timeline.tool(cx),
+            timeline.has_menu(),
             timeline.snaps(),
             timeline.zoom_level(),
             this.is_open(Place::Inspector),
@@ -53,8 +57,17 @@ fn untouched(studio: &mut Studio) -> String {
 fn type_the_whole_catalogue(studio: &mut Studio, field: &str) {
     let before = untouched(studio);
     let defaults = CATALOGUE.iter().filter(|e| {
-        // These three are for the project and the window, and are heard from a field too.
-        let anywhere = ["video-save", "video-export", "video-inspector"];
+        // These are for the project and the window, and are heard from a field too.
+        let anywhere = [
+            "video-save",
+            "video-export",
+            "video-inspector",
+            "video-timeline",
+            "video-find-words",
+            "video-next-part",
+            "video-previous-part",
+            "video-close",
+        ];
         e.id.starts_with("video-") && !anywhere.contains(&e.id)
     });
     for entry in defaults {

@@ -79,9 +79,7 @@ pub fn first_control(studio: &mut Studio, tab: Tab) {
         studio.key("right");
     }
     assert_eq!(studio.inspector(|i, _, _| i.tab()), tab);
-    for _ in along..tabs.len() {
-        studio.key("tab");
-    }
+    studio.key("tab");
 }
 
 #[test]

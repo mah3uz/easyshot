@@ -1,8 +1,14 @@
+use crate::canvas_drawings::{card, drawn, words};
+use crate::canvas_placed::{mask_over, rect};
+use crate::inspector::picture;
 use crate::recording::Recording;
 use crate::studio::{Studio, gpu};
-use es_model::studio::{ClipId, Ticks};
+use crate::timeline_images::shows;
+use es_model::TextProps;
+use es_model::studio::{ClipId, MaskEffect, Ticks};
 use es_studio::TimeMap;
 use es_studio::ops::{Op, Split};
+use es_studio_ui::inspector::Tab;
 use es_studio_ui::timeline::Tool;
 use es_studio_ui::{Item, State};
 use gpui::{Modifiers, Pixels, Point, point, px};
@@ -245,10 +251,36 @@ fn clips_are_selected_with_the_pointer() {
 #[test]
 fn clips_are_reached_and_selected_with_the_keyboard() {
     needs_gpu!("clips_are_reached_and_selected_with_the_keyboard");
-    let recording = long(6);
+    let recording = long(8);
     let mut studio = Studio::open(&recording);
-    studio.apply([split(60, 30), split(120, 30)]);
+    let picture = picture(&recording, "logo.png");
+    let (over, blur) = (rect(0.2, 0.2, 0.2, 0.2), MaskEffect::BLUR);
+    studio.apply([
+        split(60, 30),
+        split(120, 30),
+        shows(picture, 0, 30),
+        mask_over(0..30, over, blur),
+        drawn(&words(20., 20., "Look", 12.)),
+        card(TextProps::default()),
+    ]);
     let clips: Vec<Item> = ids(&mut studio).into_iter().map(Item::Clip).collect();
+    studio.session(|s, cx| {
+        let doc = s.document().unwrap();
+        let one_of_each = [
+            clips[2],
+            Item::Image(doc.images[0].id),
+            Item::Mask(doc.masks[0].id),
+            Item::Annotation(doc.annotations[0].id),
+            Item::TitleCard(doc.title_cards[0].id),
+        ];
+        s.select(one_of_each, cx);
+    });
+    studio.inspector(|i, _, cx| i.show(Tab::Background, cx));
+    let tabs = studio.inspector(|i, _, cx| i.tabs_shown(cx).len());
+    assert_eq!(
+        tabs, 10,
+        "every one but that of the crop, which has no timeline"
+    );
     let is_there = |studio: &mut Studio| {
         studio.update(|this, window, cx| this.timeline().read(cx).is_focused(window))
     };
@@ -256,18 +288,20 @@ fn clips_are_reached_and_selected_with_the_keyboard() {
     while !is_there(&mut studio) {
         studio.key("tab");
         presses += 1;
-        assert!(presses < 80, "Tab never reaches the clips");
+        assert!(presses <= 41, "Tab never reaches the clips");
     }
     for clip in &clips {
         assert!(is_there(&mut studio));
         studio.key("enter");
         assert_eq!(selected(&mut studio), [*clip]);
-        studio.key("tab");
+        studio.key("right");
     }
-    assert!(!is_there(&mut studio), "Tab goes on after the last clip");
+    assert!(is_there(&mut studio), "the arrows stay on the track");
+    studio.key("tab");
+    assert!(!is_there(&mut studio), "all clips are one stop");
     studio.key("shift-tab");
     assert!(is_there(&mut studio));
-    studio.key("shift-tab");
+    studio.key("left");
     studio.key("enter");
     assert_eq!(selected(&mut studio), [clips[1]]);
     studio.end();
@@ -398,7 +432,10 @@ fn an_hour_of_three_hundred_clips_draws_only_what_is_in_view() {
             "ultrafast",
         ],
     );
+    // The hour of sound would be mixed before the test goes on, and only its waveform is looked at.
+    fs::create_dir_all(recording.dir.join("cache/sound.lock")).unwrap();
     let mut studio = Studio::open(&recording);
+    studio.wait_for_lanes();
     studio.apply((1..300).map(|i| split(i * 120, 10)));
     let whole = studio.timeline(|t, cx| t.drawn(cx));
     assert_eq!(whole.clips, 300);

@@ -74,6 +74,25 @@ impl Inspector {
         }
     }
 
+    fn shows_review(&self) -> bool {
+        self.tidy.review.is_some() && self.tab == Tab::Audio
+    }
+
+    pub(crate) fn step_back(
+        &mut self,
+        has_focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let shows_review = self.shows_review();
+        if shows_review && has_focus {
+            self.leave_review(window, cx);
+        } else if shows_review {
+            self.close_review(cx);
+        }
+        shows_review
+    }
+
     fn leave_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_review(cx);
         if window.last_input_was_keyboard() {
@@ -122,10 +141,8 @@ impl Inspector {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let review = self.tidy.review.as_ref()?;
-        if self.tab != Tab::Audio {
-            return None;
-        }
+        let review = self.tidy.review.as_ref();
+        let review = review.filter(|_| self.shows_review())?;
         let has_ring = self.tidy.focus.is_focused(window) && window.last_input_was_keyboard();
         let items = list(
             self.tidy.list.clone(),

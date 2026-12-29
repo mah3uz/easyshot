@@ -4,6 +4,7 @@ use crate::recording::Recording;
 use crate::studio::{Studio, gpu};
 use crate::timeline::{ALT, CTRL, NONE, beside, frame, ids, long, on_clip, seek, selected, split};
 use crate::timeline_marks::{at_speed, refused, undo_label, without};
+use crate::timeline_menus::full;
 use crate::timeline_zooms::cut;
 use es_model::studio::{EditDocument, SoundPiece, SpedAudio};
 use es_studio::ops::{ClipSet, Op};
@@ -376,9 +377,17 @@ fn the_keyboard_goes_from_sound_to_sound_and_moves_one() {
     let (first, second) = (tied(&mut studio, 0), tied(&mut studio, 1));
     let at = on_sound(&mut studio, first, 60);
     studio.click(at, NONE);
-    studio.key("tab");
+    studio.key("right");
+    assert_eq!(
+        focused(&mut studio),
+        Some(first),
+        "the video's after a click"
+    );
+    for key in ["shift-tab", "tab", "right"] {
+        studio.key(key);
+    }
     assert_eq!(focused(&mut studio), Some(second));
-    studio.key("shift-tab");
+    studio.key("left");
     assert_eq!(focused(&mut studio), Some(first));
     for key in ["alt-right", "alt-right", "alt-right", "alt-left"] {
         studio.key(key);
@@ -401,6 +410,32 @@ fn the_keyboard_goes_from_sound_to_sound_and_moves_one() {
         studio.key(key);
     }
     assert_eq!(shown(&mut studio).len(), 1);
+    studio.end();
+}
+
+#[test]
+fn each_track_of_sounds_is_one_stop_of_the_tab_key() {
+    needs_gpu!("each_track_of_sounds_is_one_stop_of_the_tab_key");
+    let (_recording, mut studio) = full();
+    let focused = |s: &mut Studio| {
+        s.update(|this, window, cx| this.timeline().read(cx).focused_sound(window))
+    };
+    let (own, files) = (tied(&mut studio, 1), [0, 1].map(|i| free(&mut studio, i)));
+    let at = on_sound(&mut studio, own, 200);
+    studio.click(at, NONE);
+    for (key, expected) in [
+        ("tab", Some(files[0])),
+        ("right", Some(files[1])),
+        ("right", Some(files[1])),
+        ("tab", None),
+        ("shift-tab", Some(files[1])),
+        ("shift-tab", Some(own)),
+        ("shift-tab", None),
+        ("tab", Some(own)),
+    ] {
+        studio.key(key);
+        assert_eq!(focused(&mut studio), expected, "after {key}");
+    }
     studio.end();
 }
 

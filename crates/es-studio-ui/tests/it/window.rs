@@ -97,17 +97,18 @@ fn every_command_has_a_key_of_its_own() {
     let bound = bindings(&BTreeMap::new());
     let keys: BTreeSet<_> = bound.iter().map(|(key, _)| key).collect();
     assert_eq!(bound.len(), known + EXTRAS.len());
-    assert_eq!(keys.len(), bound.len(), "{bound:?}");
+    let on_a_lane = [Command::NextClip, Command::PreviousClip];
+    let arrows = bound.iter().filter(|(_, c)| on_a_lane.contains(c)).count();
+    assert_eq!(keys.len(), bound.len() - arrows, "{bound:?}");
 }
 
 // Only the keys that move about a window are fixed: Settings can change every other one.
 #[test]
 fn no_key_is_bound_outside_the_catalogue() {
     let fixed: Vec<&str> = EXTRAS.iter().map(|(key, _)| *key).collect();
-    assert_eq!(
-        fixed,
-        ["escape", "tab", "shift-tab", "menu", "shift-f10", "enter"]
-    );
+    let moving = ["escape", "tab", "shift-tab", "right", "left", "down", "up"];
+    assert_eq!(fixed[..7], moving);
+    assert_eq!(fixed[7..], ["menu", "shift-f10", "enter"]);
     let dead: Vec<&str> = CATALOGUE
         .iter()
         .filter(|e| e.id.starts_with("video-") && command_for(e.id).is_none())

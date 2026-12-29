@@ -10,6 +10,7 @@ mod zoom;
 use super::audio::row_of_track;
 use super::rows::{column, note, title};
 use super::{Inspector, Knob, Tab, What, follow};
+use crate::keys::{Command, Run};
 use crate::strings::fl;
 use crate::timeline::kinds::sounds::freed;
 use crate::timeline::kinds::titles::STRENGTH;
@@ -21,12 +22,13 @@ use es_model::studio::{
     ClipId, Ducking, EditDocument, ImagePiece, SoundTrack, Speed, Ticks, ZoomCue,
 };
 use es_studio::ops::Op;
+use es_ui::components::tooltip::with_key;
 use es_ui::components::{ButtonKind, EditorButton, InspectorSlider, Tip, ValueFormat};
 use es_ui::icons::IconName;
 use es_ui::tokens::Tokens;
 use gpui::{
     AnyElement, Context, Entity, EventEmitter, InteractiveElement, IntoElement, ParentElement,
-    Styled, Subscription, Window, div, px,
+    Styled, Subscription, Window, div, prelude::FluentBuilder, px,
 };
 use std::ops::RangeInclusive;
 use std::path::Path;
@@ -559,6 +561,9 @@ impl Inspector {
         EditorButton::new("picked-remove")
             .kind(ButtonKind::Bordered)
             .icon(IconName::Trash)
+            .when(self.timeline.read(cx).delete_label(cx) == name, |button| {
+                button.tip(with_key(name.clone(), &Run(Command::DeleteClips), cx))
+            })
             .label(name)
             .disabled(!self.can_edit(cx))
     }

@@ -16,6 +16,17 @@ fn middle(seen: UnitRect) -> UnitRect {
 }
 
 impl Timeline {
+    pub(crate) fn add_mask_here(
+        &mut self,
+        effect: MaskEffect,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.has_clips() {
+            self.add_mask(effect, self.now(cx), window, cx);
+        }
+    }
+
     pub(super) fn add_mask(
         &mut self,
         effect: MaskEffect,

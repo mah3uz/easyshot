@@ -368,6 +368,16 @@ shortcut-video-fit-also = Fit Timeline, Second Key
 shortcut-video-crop = Crop Video
 shortcut-video-inspector = Show Inspector
 shortcut-video-add-zoom = Add Zoom
+shortcut-video-add-blur = Add Blur
+shortcut-video-add-highlight = Add Highlight
+shortcut-video-add-menu = Open Add Menu
+shortcut-video-duplicate = Duplicate
+shortcut-video-rename = Rename
+shortcut-video-find-words = Find in Words
+shortcut-video-timeline = Show Timeline
+shortcut-video-next-part = Next Part of the Window
+shortcut-video-previous-part = Previous Part of the Window
+shortcut-video-close = Close Window
 
 ## Settings: window and Home additions
 settings-window-title = Settings

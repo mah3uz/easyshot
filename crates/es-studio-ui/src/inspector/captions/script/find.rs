@@ -167,6 +167,17 @@ impl Script {
         self.read_again(cx);
     }
 
+    pub(in crate::inspector) fn start_finding(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.find.field.update(cx, |field, cx| {
+            field.focus(window, cx);
+            field.select_all(window, cx);
+        });
+    }
+
     pub(super) fn stop_finding(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.find
             .field

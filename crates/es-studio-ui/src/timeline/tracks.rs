@@ -1,10 +1,9 @@
 use super::kinds::PieceKind;
 use super::menu::Choices;
-use super::piece::leave;
 use super::rows::{Kind, RULER, Row};
 use super::{NAMES, SettingsWanted, Timeline};
 use crate::Item;
-use crate::keys::TRACKS;
+use crate::keys::{TRACKS, TRACKS_DOWN};
 use crate::strings::fl;
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::{MenuEntry, Tip, focus_ring};
@@ -67,16 +66,11 @@ impl Timeline {
 
     fn focus_track(&mut self, track: Kind, window: &mut Window, cx: &mut Context<Self>) {
         self.current_track = Some(track);
-        window.focus(&self.track_focus, cx);
+        self.take_focus(&self.track_focus.clone(), window, cx);
         cx.notify();
     }
 
-    pub(super) fn focus_next_track(
-        &mut self,
-        by: isize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn focus_next_track(&mut self, by: isize, cx: &mut Context<Self>) {
         let (rows, stop) = (self.rows(cx), self.track_stop(cx));
         let at = rows.iter().position(|row| Some(row.kind) == stop);
         let next = at.and_then(|at| rows.get(at.checked_add_signed(by)?));
@@ -84,8 +78,6 @@ impl Timeline {
             self.current_track = Some(row.kind);
             self.bring_row(row.kind, cx);
             self.redraw(cx);
-        } else {
-            leave(by, window, cx);
         }
     }
 
@@ -160,6 +152,10 @@ impl Timeline {
         let stop = self.track_stop(cx);
         let has_ring = self.track_focus.is_focused(window) && window.last_input_was_keyboard();
         let has_menu = self.has_menu_about(&self.track_focus);
+        let context = match self.arrows_go_along {
+            true => TRACKS_DOWN,
+            false => TRACKS,
+        };
         let names = rows.iter().enumerate().map(|(i, row)| {
             let kind = row.kind;
             let is_stop = Some(kind) == stop;
@@ -194,7 +190,7 @@ impl Timeline {
                 .typeset(t.type_scale.label)
                 .tip(row.name.clone())
                 .when(is_stop, |d| {
-                    d.key_context(TRACKS).track_focus(&self.track_focus)
+                    d.key_context(context).track_focus(&self.track_focus)
                 })
                 .when(is_stop && has_menu, |d| d.bg(t.hover_fill))
                 .child(match is_more {

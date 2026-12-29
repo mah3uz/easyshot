@@ -5,6 +5,7 @@ mod cropping;
 mod draw;
 mod drawing;
 mod panes;
+mod parts;
 mod pin;
 mod placed;
 mod placed_frame;
@@ -37,9 +38,10 @@ use crate::timeline::{CaptionsWanted, SettingsWanted, Timeline, TypingWanted};
 use crate::{StudioEvent, StudioSession};
 use close::Asking;
 use es_engine::player::Output;
+use es_model::studio::MaskEffect;
 use es_store::Paths;
 use es_ui::a11y::{Accessible, Role};
-use es_ui::components::DotGridBackground;
+use es_ui::components::{DotGridBackground, focus_ring};
 use es_ui::theme::{UI_FONT, tokens};
 use gpui::{
     AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
@@ -47,6 +49,8 @@ use gpui::{
     Subscription, Task, Window, div, prelude::FluentBuilder, px, size,
 };
 use panes::Pane;
+pub use parts::Part;
+use parts::Parts;
 use std::path::PathBuf;
 use transport::TRANSPORT_HEIGHT;
 
@@ -69,6 +73,7 @@ pub struct StudioWindow {
     focus: FocusHandle,
     inspector: Pane,
     timeline: Pane,
+    parts: Parts,
     /// Chosen by dragging the timeline's edge; until then it is a share of the window.
     timeline_height: Option<Pixels>,
     resizing: bool,
@@ -203,6 +208,7 @@ impl StudioWindow {
                         .update(cx, |i, cx| i.do_for_captions(wanted, window, cx));
                 },
             ),
+            cx.observe_keystrokes(|this, event, window, cx| this.after_tab(event, window, cx)),
             cx.on_focus_lost(window, |this, window, cx| {
                 // The panel and its share popover have the focus a frame before they are drawn.
                 let export = this.export.read(cx);
@@ -227,6 +233,7 @@ impl StudioWindow {
             focus,
             inspector: Pane::new(false, cx),
             timeline: Pane::new(true, cx),
+            parts: Parts::new(timeline.read(cx).clips_focus(), cx),
             timeline_height: None,
             resizing: false,
             problem: None,
@@ -322,6 +329,13 @@ impl StudioWindow {
             }
             Command::Save => self.session.update(cx, |s, cx| s.save_now(cx)),
             Command::ToggleInspector => self.toggle(Place::Inspector, window, cx),
+            Command::ToggleTimeline => self.toggle(Place::Timeline, window, cx),
+            Command::NextStop | Command::PreviousStop => {
+                self.go_to_track(command, window, cx);
+            }
+            Command::NextPart => self.go_to_part(1, window, cx),
+            Command::PreviousPart => self.go_to_part(-1, window, cx),
+            Command::Close => self.close(window, cx),
             Command::CopyFrame => self.frames.update(cx, |f, cx| f.copy(cx)),
             Command::Export => self.export.update(cx, |e, cx| e.toggle(window, cx)),
             Command::StartExport => self.export.update(cx, |e, cx| e.start(cx)),
@@ -332,7 +346,9 @@ impl StudioWindow {
                 self.cropping.update(cx, |c, cx| c.step_back(cx));
             }
             Command::StepBack if self.pin.update(cx, |pin, cx| pin.step_back(cx)) => {}
-            Command::StepBack => timeline.update(cx, |t, cx| t.step_back(window, cx)),
+            Command::StepBack if timeline.update(cx, |t, cx| t.cancel(window, cx)) => {}
+            Command::StepBack if self.leave_review(window, cx) => {}
+            Command::StepBack => timeline.update(cx, |t, cx| t.step_back(cx)),
             Command::Split => timeline.update(cx, |t, cx| t.split_here(cx)),
             Command::ToggleSplitTool => timeline.update(cx, |t, cx| t.toggle_split_tool(cx)),
             Command::DeleteClips => timeline.update(cx, |t, cx| t.delete(window, cx)),
@@ -352,6 +368,20 @@ impl StudioWindow {
                 timeline.update(cx, |t, cx| t.add_or_name_marker(t.now(cx), window, cx))
             }
             Command::AddZoom => timeline.update(cx, |t, cx| t.add_zoom_here(window, cx)),
+            Command::AddBlur => {
+                timeline.update(cx, |t, cx| t.add_mask_here(MaskEffect::BLUR, window, cx))
+            }
+            Command::AddHighlight => timeline.update(cx, |t, cx| {
+                t.add_mask_here(MaskEffect::HIGHLIGHT, window, cx)
+            }),
+            Command::AddMenu => self.open_add_menu(window, cx),
+            Command::Duplicate => timeline.update(cx, |t, cx| t.duplicate_chosen(window, cx)),
+            Command::Rename => self.rename(window, cx),
+            Command::FindWords if self.is_open(Place::Inspector) => {
+                self.inspector_view
+                    .update(cx, |i, cx| i.find_words(window, cx));
+            }
+            Command::FindWords => {}
             Command::Crop => self.crop(window, cx),
             Command::PreviousEdit => timeline.update(cx, |t, cx| t.go_to_edit(false, cx)),
             Command::NextEdit => timeline.update(cx, |t, cx| t.go_to_edit(true, cx)),
@@ -359,6 +389,33 @@ impl StudioWindow {
                 timeline.update(cx, |t, cx| t.open_menu_with_a_key(window, cx));
             }
         }
+    }
+
+    fn open_add_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session.read(cx).document().is_none() {
+            return;
+        }
+        if !self.is_open(Place::Timeline) {
+            self.toggle(Place::Timeline, window, cx);
+        }
+        self.timeline_view
+            .update(cx, |t, cx| t.open_add_menu(window, cx));
+    }
+
+    fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let inspector = self.inspector_view.clone();
+        if !inspector.update(cx, |i, cx| i.rename_the_look(window, cx)) {
+            self.timeline_view
+                .update(cx, |t, cx| t.rename_marker(window, cx));
+        }
+    }
+
+    fn leave_review(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let has_focus = self.whole(Part::Panel).contains_focused(window, cx);
+        self.is_open(Place::Inspector)
+            && self
+                .inspector_view
+                .update(cx, |i, cx| i.step_back(has_focus, window, cx))
     }
 
     fn crop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -375,8 +432,9 @@ impl StudioWindow {
     }
 
     fn enter(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let is_on_the_video =
-            self.focus.is_focused(window) || self.cropping.read(cx).has_focus(window);
+        let is_on_the_video = self.focus.is_focused(window)
+            || self.whole(Part::Picture).is_focused(window)
+            || self.cropping.read(cx).has_focus(window);
         let is_enter = event.keystroke.key == "enter" && !event.is_held;
         if is_enter && is_on_the_video && self.cropping.read(cx).is_cropping() {
             self.cropping.update(cx, |cropping, cx| cropping.done(cx));
@@ -394,11 +452,16 @@ impl StudioWindow {
 
 impl Render for StudioWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.remember_focus(window, cx);
         let t = tokens(cx).clone();
         let full_width = StyleRefinement::default().w_full().flex_none();
         let message = self.message(cx);
-        let workspace = div()
+        let picture = self.whole(Part::Picture);
+        let picture_ring = picture.is_focused(window) && window.last_input_was_keyboard();
+        let workspace = self
+            .part(Part::Picture, cx)
             .id("workspace")
+            .accessible(Role::Group, fl!("studio-picture-a11y"))
             .relative()
             .flex_1()
             .min_h_0()
@@ -411,7 +474,8 @@ impl Render for StudioWindow {
             .child(self.pin.clone())
             .child(self.cropping.clone())
             .children(message)
-            .child(self.sources.clone());
+            .child(self.sources.clone())
+            .when(picture_ring, |d| d.child(focus_ring(&t, px(0.))));
         let stage = div()
             .flex()
             .flex_col()
@@ -424,9 +488,9 @@ impl Render for StudioWindow {
         let inspector = (!has_failed).then(|| self.inspector_pane(window, cx));
         let timeline = (!has_failed).then(|| self.timeline_pane(window, cx));
         let transport = (!has_failed).then(|| {
-            self.transport
-                .clone()
-                .cached(full_width.clone().h(TRANSPORT_HEIGHT))
+            let size = full_width.clone().h(TRANSPORT_HEIGHT);
+            self.part(Part::Controls, cx)
+                .child(self.transport.clone().cached(size))
         });
         div()
             .id("studio-window")
@@ -448,7 +512,10 @@ impl Render for StudioWindow {
             .text_color(t.text)
             .font_family(UI_FONT)
             .child(self.watch_button(cx))
-            .child(self.toolbar.clone().cached(full_width.h(TITLE_BAR_HEIGHT)))
+            .child(
+                self.part(Part::Toolbar, cx)
+                    .child(self.toolbar.clone().cached(full_width.h(TITLE_BAR_HEIGHT))),
+            )
             .child(
                 div()
                     .flex()

@@ -154,6 +154,24 @@ fn a_chosen_look_is_one_step_named_after_it_and_undo_brings_back_what_was() {
 }
 
 #[test]
+fn f2_is_the_key_that_renames_the_look_in_use() {
+    needs_gpu!("f2_is_the_key_that_renames_the_look_in_use");
+    let recording = Recording::new();
+    keep(&recording, "Talks", talks());
+    let mut studio = tall(&recording);
+    studio.inspector(|i, window, cx| window.focus(i.looks_button(), cx));
+    studio.key("f2");
+    assert!(!is_naming(&mut studio), "the built-in one keeps its name");
+    choose(&mut studio, 1, None);
+    studio.inspector(|i, window, cx| window.focus(i.looks_button(), cx));
+    studio.key("f2");
+    assert!(is_naming(&mut studio));
+    type_name(&mut studio, "Lessons");
+    assert_eq!(name(&mut studio).as_deref(), Some("Lessons"));
+    studio.end();
+}
+
+#[test]
 fn one_change_makes_a_look_custom_and_undo_gives_its_name_back() {
     needs_gpu!("one_change_makes_a_look_custom_and_undo_gives_its_name_back");
     let recording = Recording::new();

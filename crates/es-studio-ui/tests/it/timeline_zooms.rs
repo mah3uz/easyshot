@@ -297,11 +297,15 @@ fn the_keyboard_goes_from_zoom_to_zoom_and_moves_one() {
     assert_eq!(spans(&mut studio)[0], 60..90, "a run of presses is one");
     assert_eq!(undo_label(&mut studio), None);
     studio.key("tab");
-    assert_eq!(focused(&mut studio), Some(1));
-    studio.key("tab");
     assert_eq!(focused(&mut studio), None, "on to the clips");
     studio.key("shift-tab");
+    assert_eq!(focused(&mut studio), Some(0));
+    studio.key("right");
     assert_eq!(focused(&mut studio), Some(1));
+    for key in ["tab", "shift-tab"] {
+        studio.key(key);
+    }
+    assert_eq!(focused(&mut studio), Some(1), "the one last used");
     studio.key("shift-f10");
     studio.pick("Lock Zoom");
     assert!(cues(&mut studio)[1].locked);

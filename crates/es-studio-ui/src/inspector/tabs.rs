@@ -154,7 +154,7 @@ impl Inspector {
                 .id(i)
                 .accessible(Role::Tab, tab.label())
                 .aria_selected(is_open)
-                .track_focus(&self.tabs[i])
+                .track_focus(&self.tabs[i].clone().tab_stop(is_open))
                 .flex()
                 .flex_col()
                 .items_center()

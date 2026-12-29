@@ -12,6 +12,11 @@ pub(crate) const PIECES: &str = "StudioPieces";
 pub(crate) const MARKERS: &str = "StudioMarkers";
 pub(crate) const TRACKS: &str = "StudioTracks";
 pub(crate) const PANEL: &str = "StudioPanel";
+pub(crate) const PIECES_ALONG: &str = "StudioPieces StudioAlong";
+pub(crate) const MARKERS_ALONG: &str = "StudioMarkers StudioAlong";
+pub(crate) const TRACKS_DOWN: &str = "StudioTracks StudioDown";
+const ALONG: &str = "StudioAlong";
+const DOWN: &str = "StudioDown";
 const ANY_LANE: &str = "StudioPieces || StudioMarkers || StudioTracks";
 const NOT_IN_A_FIELD: &str = "StudioWindow && !Input";
 const NOT_IN_A_PANEL: &str = "StudioWindow && !StudioPanel && !Input";
@@ -53,12 +58,24 @@ pub enum Command {
     ClearRange,
     Marker,
     AddZoom,
+    AddBlur,
+    AddHighlight,
+    AddMenu,
+    Duplicate,
+    Rename,
+    FindWords,
     Crop,
     PreviousEdit,
     NextEdit,
     Export,
     StartExport,
     CopyFrame,
+    ToggleTimeline,
+    NextStop,
+    PreviousStop,
+    NextPart,
+    PreviousPart,
+    Close,
 }
 
 impl Command {
@@ -80,6 +97,10 @@ impl Command {
                 | Self::PreviousClip
                 | Self::MoveClipEarlier
                 | Self::MoveClipLater
+                | Self::NextStop
+                | Self::PreviousStop
+                | Self::NextPart
+                | Self::PreviousPart
         )
     }
 
@@ -93,6 +114,10 @@ impl Command {
                 | Self::MoveClipEarlier
                 | Self::MoveClipLater
                 | Self::AddZoom
+                | Self::AddBlur
+                | Self::AddHighlight
+                | Self::Duplicate
+                | Self::Rename
                 | Self::Marker
                 | Self::Export
         )
@@ -106,16 +131,23 @@ impl Command {
             }
             Self::BackOne | Self::ForwardOne => NOT_ON_THE_PLACED,
             Self::MoveClipEarlier | Self::MoveClipLater => PIECES,
-            Self::NextClip | Self::PreviousClip | Self::ClipMenu => ANY_LANE,
+            Self::NextClip | Self::PreviousClip if matches!(key, "up" | "down") => DOWN,
+            Self::NextClip | Self::PreviousClip => ALONG,
+            Self::ClipMenu | Self::NextStop | Self::PreviousStop => ANY_LANE,
             Self::StartExport => PANEL,
-            Self::Export | Self::Undo | Self::Redo | Self::Save | Self::ToggleInspector
-                if !is_typed(key) =>
-            {
-                CONTEXT
-            }
-            Self::Export | Self::Undo | Self::Redo | Self::Save | Self::ToggleInspector => {
-                NOT_IN_A_FIELD
-            }
+            Self::Export
+            | Self::Undo
+            | Self::Redo
+            | Self::Save
+            | Self::ToggleInspector
+            | Self::ToggleTimeline
+            | Self::FindWords
+            | Self::NextPart
+            | Self::PreviousPart
+            | Self::Close => match is_typed(key) {
+                true => NOT_IN_A_FIELD,
+                false => CONTEXT,
+            },
             Self::StepBack => CONTEXT,
             _ => NOT_IN_A_PANEL,
         }
@@ -164,11 +196,21 @@ pub fn command_for(id: &str) -> Option<Command> {
         "video-clear-range" => Command::ClearRange,
         "video-marker" => Command::Marker,
         "video-add-zoom" => Command::AddZoom,
+        "video-add-blur" => Command::AddBlur,
+        "video-add-highlight" => Command::AddHighlight,
+        "video-add-menu" => Command::AddMenu,
+        "video-duplicate" => Command::Duplicate,
+        "video-rename" => Command::Rename,
+        "video-find-words" => Command::FindWords,
         "video-crop" => Command::Crop,
         "video-previous-edit" => Command::PreviousEdit,
         "video-next-edit" => Command::NextEdit,
         "video-export" => Command::Export,
         "video-copy-frame" => Command::CopyFrame,
+        "video-timeline" => Command::ToggleTimeline,
+        "video-next-part" => Command::NextPart,
+        "video-previous-part" => Command::PreviousPart,
+        "video-close" => Command::Close,
         _ => return None,
     })
 }
@@ -176,8 +218,12 @@ pub fn command_for(id: &str) -> Option<Command> {
 /// Before the catalogue's keys, so that one the user chose wins.
 pub const EXTRAS: &[(&str, Command)] = &[
     ("escape", Command::StepBack),
-    ("tab", Command::NextClip),
-    ("shift-tab", Command::PreviousClip),
+    ("tab", Command::NextStop),
+    ("shift-tab", Command::PreviousStop),
+    ("right", Command::NextClip),
+    ("left", Command::PreviousClip),
+    ("down", Command::NextClip),
+    ("up", Command::PreviousClip),
     ("menu", Command::ClipMenu),
     ("shift-f10", Command::ClipMenu),
     ("enter", Command::StartExport),
@@ -245,6 +291,9 @@ impl StudioWindow {
         }
         if self.timeline().read(cx).keeps_keys(command) {
             return true;
+        }
+        if let Command::NextStop | Command::PreviousStop = command {
+            return self.go_to_track(command, window, cx);
         }
         let repeat = self.held.replace(command) == Some(command);
         if !repeat || command.repeats() {
