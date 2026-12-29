@@ -4,6 +4,7 @@ mod frame_plan;
 mod frame_plan_images;
 mod motion;
 mod motion_cursor;
+mod motion_follow;
 mod motion_zoom;
 mod ops;
 mod random;

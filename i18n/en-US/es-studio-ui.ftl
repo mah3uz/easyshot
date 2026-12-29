@@ -466,6 +466,9 @@ studio-fit-fit = Fit
 studio-fit-fit-help = Show the whole video
 studio-fit-fill = Fill
 studio-fit-fill-help = Fill the shape and cut off what is outside it
+studio-fit-follow = Follow Pointer
+studio-fit-follow-help = Fill the shape and keep the pointer in view
+studio-fit-auto = With Shape on Auto, this makes little difference.
 studio-watermark = Watermark
 studio-watermark-add = Add Image…
 studio-watermark-change = Change…
@@ -492,6 +495,7 @@ studio-keys-place = Place
 
 ## Inspector: zooms
 studio-no-pointer-zoom = The cursor's movements were not recorded, so there are no clicks to zoom in on.
+studio-no-pointer-follow = The cursor's movements were not recorded, so there is no pointer to follow.
 studio-zoom-show = Show zooms
 studio-zooms-none = This video has no zooms.
 studio-zooms = { $zooms ->

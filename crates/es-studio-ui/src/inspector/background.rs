@@ -1,8 +1,9 @@
-use super::rows::{DIMMED, beside, choice_row, column, group};
+use super::rows::{DIMMED, beside, choice_row, column, group, reason};
 use super::thumbs::{Source, Thumb};
 use super::{Inspector, Knob, Wanted, What};
 use crate::strings::fl;
 use es_geom::Rgba;
+use es_model::PointerLevel;
 use es_model::studio::{EditDocument, VideoAspect, VideoFit, VideoStyle};
 use es_model::{BackgroundColor, BackgroundGradient, BackgroundStyle};
 use es_render::beautify::gradients::{PRESETS, render_gradient};
@@ -17,8 +18,8 @@ use es_ui::icons::IconName;
 use es_ui::motion::{FILL_SWITCH, since_change};
 use es_ui::tokens::Tokens;
 use gpui::{
-    AnyElement, AppContext, Context, Entity, Hsla, Img, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Pixels, RenderImage, SharedString, StatefulInteractiveElement, Styled,
+    AnyElement, App, AppContext, Context, Entity, Hsla, Img, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, RenderImage, SharedString, StatefulInteractiveElement, Styled,
     StyledImage, Subscription, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::Icon;
@@ -30,7 +31,6 @@ const GRADIENT_PIXELS: u32 = 64;
 const WALLPAPER_COLUMNS: u16 = 3;
 const WALLPAPER_ASPECT: f32 = 1.35;
 const SHOWN_RECENT: usize = 5;
-const FIT_WIDTH: Pixels = px(132.);
 
 const ASPECTS: [VideoAspect; 6] = [
     VideoAspect::Auto,
@@ -40,7 +40,7 @@ const ASPECTS: [VideoAspect; 6] = [
     VideoAspect::FourFive,
     VideoAspect::FourThree,
 ];
-const FITS: [VideoFit; 2] = [VideoFit::Fit, VideoFit::Fill];
+const FITS: [VideoFit; 3] = [VideoFit::Fit, VideoFit::Fill, VideoFit::FollowPointer];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Library {
@@ -492,15 +492,29 @@ impl Inspector {
         choice_row(choice, t).into_any_element()
     }
 
+    /// Why following the pointer cannot be picked, or why the choice of fit hardly matters.
+    pub fn fit_note(&self, cx: &App) -> Option<SharedString> {
+        if self.session.read(cx).pointer() == PointerLevel::None {
+            return Some(fl!("studio-no-pointer-follow").into());
+        }
+        let auto = self.document(cx)?.style.aspect == VideoAspect::Auto;
+        auto.then(|| fl!("studio-fit-auto").into())
+    }
+
     fn fit(&self, style: &VideoStyle, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let follow = Segment::text(fl!("studio-fit-follow"));
+        let follow = match self.session.read(cx).pointer() {
+            PointerLevel::None => follow.disabled(fl!("studio-no-pointer-follow")),
+            _ => follow.help(fl!("studio-fit-follow-help")),
+        };
         let segments = [
             Segment::text(fl!("studio-fit-fit")).help(fl!("studio-fit-fit-help")),
             Segment::text(fl!("studio-fit-fill")).help(fl!("studio-fit-fill-help")),
+            follow,
         ];
-        // Following the pointer fills the shape too.
-        let chosen = usize::from(style.fit != VideoFit::Fit);
+        let chosen = FITS.iter().position(|f| *f == style.fit);
         let choice = Segmented::new("fit", fl!("studio-fit"), segments)
-            .selected(chosen)
+            .selected(chosen.unwrap_or(0))
             .disabled(!self.can_edit(cx))
             .on_select(cx.processor(|this, i: usize, _, cx| {
                 let op = StyleSet {
@@ -509,7 +523,8 @@ impl Inspector {
                 };
                 this.change(fl!("studio-step-fit"), op, cx);
             }));
-        beside(fl!("studio-fit"), div().w(FIT_WIDTH).child(choice), t).into_any_element()
+        let note = self.fit_note(cx).map(|why| reason(why, t));
+        choice_row(choice, t).children(note).into_any_element()
     }
 
     pub(super) fn background_rows(

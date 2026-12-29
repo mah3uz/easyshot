@@ -100,8 +100,13 @@ fn target_in(path: &Path, t: Ticks) -> [f64; 2] {
         .map_or([0.5, 0.5], |p| p.1)
 }
 
-fn snap(f: f64) -> f64 {
-    ((f - EDGE_SNAP) / (1.0 - 2.0 * EDGE_SNAP)).clamp(0.0, 1.0)
+/// A view narrowed by another shape needs a smaller edge margin, or `f` would fall outside it.
+fn snap(f: f64, base: f64, zoom: f64) -> f64 {
+    let edge = match base < 1.0 {
+        true => EDGE_SNAP.min(base / zoom / 2.0),
+        false => EDGE_SNAP,
+    };
+    ((f - edge) / (1.0 - 2.0 * edge)).clamp(0.0, 1.0)
 }
 
 fn travel(centre: f64, size: f64) -> f64 {
@@ -147,7 +152,8 @@ impl World {
 
     fn target(&self, source: usize, at: Ticks, cue: Option<usize>, held: [f64; 2]) -> [f64; 2] {
         let s = &self.sources[source];
-        let snapped = |p: [f64; 2]| [snap(p[0]), snap(p[1])];
+        let zoom = cue.map_or(1.0, |i| self.cues[i].cue.scale);
+        let snapped = |p: [f64; 2]| [snap(p[0], s.base.0, zoom), snap(p[1], s.base.1, zoom)];
         let Some(cue) = cue.map(|i| &self.cues[i]) else {
             return match self.no_cue {
                 NoCue::Hold => held,
