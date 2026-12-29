@@ -1,119 +1,51 @@
 use super::canvas::Canvas;
-use crate::keys::CHOICE;
+use super::placed::{self, Grip, Lines, Placed};
+use super::shot::{On, Planned, Shot};
 use crate::playback::{Playback, PlaybackEvent};
-use crate::strings::fl;
 use crate::{Item, State, StudioEvent, StudioSession};
-use es_engine::player::Records;
-use es_geom::Rect;
-use es_model::studio::{EditDocument, SourceId, UnitRect, ZoomFocus, ZoomId};
-use es_studio::ops::{Batch, ZoomSet};
-use es_studio::{Planner, frame_size};
-use es_ui::a11y::{Accessible, Role};
-use es_ui::theme::tokens;
+use es_model::studio::UnitRect;
+use es_studio::ops::{Batch, Op};
 use gpui::{
-    AppContext, Bounds, Context, CursorStyle, DispatchPhase, Entity, FocusHandle,
-    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Point, Render, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, canvas, div, point, prelude::FluentBuilder, px,
+    App, AppContext, Bounds, Context, DispatchPhase, Entity, FocusHandle, IntoElement,
+    KeyDownEvent, Modifiers, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    Point, Render, Styled, Subscription, Task, Window, canvas, div, px,
 };
-use std::path::Path;
 use std::sync::Arc;
 
-const SHORT_SIDE: u32 = 1080;
-const HANDLE: Pixels = px(28.);
-const DOT: Pixels = px(8.);
-const LINE: Pixels = px(2.);
+pub(super) const LINE: Pixels = px(2.);
 const DRAG_FROM: f64 = 3.;
-const KEY_STEP: f64 = 0.01;
-const OUT_OF_VIEW: f32 = 0.5;
 
-struct Pinned {
-    zoom: ZoomId,
-    source: SourceId,
-    at: [f64; 2],
-    crop: UnitRect,
+pub(super) enum Holding {
+    ZoomPlace { on_handle: bool },
+    Placed { grip: Grip, start: UnitRect },
 }
 
-struct Held {
-    from: Point<Pixels>,
-    to: Point<Pixels>,
-    on_handle: bool,
-    is_moved: bool,
+pub(super) struct Held {
+    pub from: Point<Pixels>,
+    pub to: Point<Pixels>,
+    pub what: Holding,
+    pub is_moved: bool,
+    pub lines: Lines,
 }
 
-struct Planned {
-    document: Arc<EditDocument>,
-    planner: Planner,
-    size: (u32, u32),
-}
-
-#[derive(Debug, Clone, Copy)]
-struct Shot {
-    clip: Bounds<Pixels>,
-    part: UnitRect,
-}
-
-impl Planned {
-    fn new(document: Arc<EditDocument>, records: &Records, folder: &Path) -> Self {
-        let size = frame_size(&document, SHORT_SIDE);
-        Planned {
-            planner: Planner::new(&document, &records.borrowed(), size, folder),
-            document,
-            size,
-        }
-    }
-
-    fn shot(&self, frame: i64, source: SourceId, picture: Bounds<Pixels>) -> Option<Shot> {
-        let plan = self.planner.plan(frame);
-        let layer = plan.screen.first().filter(|l| l.source == source)?;
-        let Rect { x0, y0, x1, y1 } = layer.place;
-        let corner = |x: f64, y: f64| {
-            let across = (x / f64::from(self.size.0)) as f32;
-            let down = (y / f64::from(self.size.1)) as f32;
-            picture.origin + point(picture.size.width * across, picture.size.height * down)
-        };
-        Some(Shot {
-            clip: Bounds::from_corners(corner(x0, y0), corner(x1, y1)),
-            part: layer.crop,
-        })
-    }
-}
-
-impl Shot {
-    fn on_screen(&self, [x, y]: [f64; 2]) -> Point<Pixels> {
-        let across = (x - self.part.x) / self.part.w;
-        let down = (y - self.part.y) / self.part.h;
-        let size = self.clip.size;
-        self.clip.origin + point(size.width * across as f32, size.height * down as f32)
-    }
-
-    fn in_clip(&self, at: Point<Pixels>) -> [f64; 2] {
-        let from = at - self.clip.origin;
-        let across = f64::from(from.x / self.clip.size.width).clamp(0., 1.);
-        let down = f64::from(from.y / self.clip.size.height).clamp(0., 1.);
-        [
-            self.part.x + across * self.part.w,
-            self.part.y + down * self.part.h,
-        ]
-    }
-
-    fn shows(&self, [x, y]: [f64; 2]) -> bool {
-        let part = self.part;
-        (part.x..=part.x + part.w).contains(&x) && (part.y..=part.y + part.h).contains(&y)
-    }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum How {
+    AtOnce,
+    WithTheDrag,
+    ByAKey,
 }
 
 pub struct Pin {
-    session: Entity<StudioSession>,
-    playback: Entity<Playback>,
-    canvas: Entity<Canvas>,
-    focus: FocusHandle,
+    pub(super) session: Entity<StudioSession>,
+    pub(super) playback: Entity<Playback>,
+    pub(super) canvas: Entity<Canvas>,
+    pub(super) focus: FocusHandle,
     planned: Option<Planned>,
     planning: Option<Task<()>>,
-    held: Option<Held>,
-    was_on_handle: bool,
-    is_moved_by_keys: bool,
-    nudged: Option<(ZoomId, u64)>,
+    pub(super) held: Option<Held>,
+    pub(super) was_on_handle: bool,
+    pub(super) is_zoom_moved_by_keys: bool,
+    nudged: Option<(Item, u64)>,
     _subscriptions: [Subscription; 5],
 }
 
@@ -128,6 +60,8 @@ impl Pin {
         let focus = cx.focus_handle().tab_stop(true);
         let subscriptions = [
             cx.subscribe(&session, |this, _, event: &StudioEvent, cx| match event {
+                // The press that selects a placed thing holds it too.
+                StudioEvent::SelectionChanged if this.holds_the_selected(cx) => cx.notify(),
                 StudioEvent::SelectionChanged | StudioEvent::StateChanged => this.let_go(cx),
                 StudioEvent::DocumentChanged(_) => this.plan(cx),
                 StudioEvent::SaveStateChanged | StudioEvent::Problem(_) => {}
@@ -147,7 +81,7 @@ impl Pin {
                 }
             }),
             cx.on_blur(&focus, window, |this, _, cx| {
-                this.is_moved_by_keys = false;
+                this.is_zoom_moved_by_keys = false;
                 this.show_whole_or_not(cx);
             }),
         ];
@@ -160,38 +94,43 @@ impl Pin {
             planning: None,
             held: None,
             was_on_handle: false,
-            is_moved_by_keys: false,
+            is_zoom_moved_by_keys: false,
             nudged: None,
             _subscriptions: subscriptions,
         }
     }
 
-    fn pinned(&self, cx: &gpui::App) -> Option<Pinned> {
-        let session = self.session.read(cx);
-        let document = session.document().filter(|doc| doc.zoom.enabled)?;
-        let mut zooms = session.selection().iter().filter_map(|item| match item {
-            Item::Zoom(id) => Some(*id),
-            _ => None,
-        });
-        let zoom = zooms.next().filter(|_| zooms.next().is_none())?;
-        let cue = document.zoom.cues.iter().find(|cue| cue.id == zoom)?;
-        match cue.focus {
-            ZoomFocus::Pinned { x, y } => Some(Pinned {
-                zoom,
-                source: cue.span.source,
-                at: [x, y],
-                crop: document.crop.unwrap_or(UnitRect::FULL),
-            }),
-            ZoomFocus::Smart | ZoomFocus::Pointer => None,
-        }
+    pub(super) fn selected(&self, cx: &App) -> Option<Item> {
+        let mut selection = self.session.read(cx).selection().iter();
+        selection
+            .next()
+            .copied()
+            .filter(|_| selection.next().is_none())
     }
 
-    fn can_edit(&self, cx: &gpui::App) -> bool {
+    fn holds_the_selected(&self, cx: &App) -> bool {
+        let is_placed = |held: &Held| matches!(held.what, Holding::Placed { .. });
+        self.held.as_ref().is_some_and(is_placed) && self.selected_placed(cx).is_some()
+    }
+
+    pub(super) fn can_edit(&self, cx: &App) -> bool {
         *self.session.read(cx).state() == State::Ready
     }
 
+    pub(super) fn placed(&self, cx: &App) -> Vec<Placed> {
+        let document = self.session.read(cx).document();
+        let shown = self.playback.read(cx).shown();
+        match (document, &self.planned, shown) {
+            (Some(document), Some(planned), Some(shown)) => {
+                placed::placed(document, &planned.map, shown.frame)
+            }
+            _ => Vec::new(),
+        }
+    }
+
     fn plan(&mut self, cx: &mut Context<Self>) {
-        if self.pinned(cx).is_none() {
+        let document = self.session.read(cx).document();
+        if !document.is_some_and(|doc| placed::has_any(doc)) && self.pinned(cx).is_none() {
             self.planned = None;
             self.planning = None;
             cx.notify();
@@ -218,98 +157,86 @@ impl Pin {
         }));
     }
 
-    fn shot(&self, pinned: &Pinned, cx: &gpui::App) -> Option<Shot> {
+    pub(super) fn shot(&self, on: On, cx: &App) -> Option<Shot> {
         let playback = self.playback.read(cx);
         let frame = playback.shown().filter(|_| !playback.is_playing())?.frame;
         let picture = self.canvas.read(cx).place()?;
-        self.planned.as_ref()?.shot(frame, pinned.source, picture)
+        self.planned.as_ref()?.shot(frame, on, picture)
     }
 
-    pub fn handle(&self, cx: &gpui::App) -> Option<Point<Pixels>> {
-        let pinned = self.pinned(cx)?;
-        let shot = self.shot(&pinned, cx)?;
-        let held = self.held.as_ref().filter(|held| held.is_moved);
-        let at = held.map_or(pinned.at, |held| shot.in_clip(held.to));
-        let clip = shot.clip;
-        let at = shot.on_screen(at);
-        Some(at.max(&clip.origin).min(&clip.bottom_right()))
-    }
-
-    fn show_whole_or_not(&mut self, cx: &mut Context<Self>) {
-        let is_dragged = self.held.as_ref().is_some_and(|held| held.is_moved);
-        let whole = is_dragged || self.is_moved_by_keys;
+    pub(super) fn show_whole_or_not(&mut self, cx: &mut Context<Self>) {
+        let is_dragged = self
+            .held
+            .as_ref()
+            .is_some_and(|held| held.is_moved && matches!(held.what, Holding::ZoomPlace { .. }));
+        let whole = is_dragged || self.is_zoom_moved_by_keys;
         self.playback.update(cx, |p, cx| p.show_whole(whole, cx));
         cx.notify();
     }
 
     fn let_go(&mut self, cx: &mut Context<Self>) {
         self.held = None;
-        self.is_moved_by_keys = false;
+        self.is_zoom_moved_by_keys = false;
         self.show_whole_or_not(cx);
         self.plan(cx);
     }
 
     pub(crate) fn step_back(&mut self, cx: &mut Context<Self>) -> bool {
-        let was_setting = self.held.is_some() || self.is_moved_by_keys;
+        let is_dragged = |held: &Held| held.is_moved && matches!(held.what, Holding::Placed { .. });
+        if self.held.as_ref().is_some_and(is_dragged) {
+            self.session
+                .update(cx, |session, cx| session.cancel_drag(cx));
+        }
+        let was_setting = self.held.is_some() || self.is_zoom_moved_by_keys;
         if was_setting {
             self.let_go(cx);
         }
         was_setting
     }
 
-    fn put(&mut self, zoom: ZoomId, [x, y]: [f64; 2], by_a_key: bool, cx: &mut Context<Self>) {
-        let set = ZoomSet {
-            focus: Some(ZoomFocus::Pinned { x, y }),
-            ..ZoomSet::new(zoom)
-        };
+    pub(super) fn put(
+        &mut self,
+        (item, op): (Item, Op),
+        label: String,
+        how: How,
+        cx: &mut Context<Self>,
+    ) {
         let batch = Batch {
-            label: Some(fl!("studio-step-zoom-place")),
-            ..Batch::new([set.into()])
+            label: Some(label),
+            ..Batch::new([op])
         };
         let nudged = self.nudged.take();
         let done = self.session.update(cx, |session, cx| {
-            if !by_a_key {
+            if how == How::AtOnce {
                 return session.apply(&batch, cx).map(|_| None);
             }
             let rev = session.document().map(|doc| doc.rev);
-            if nudged != rev.map(|rev| (zoom, rev)) {
+            if how == How::ByAKey && nudged != rev.map(|rev| (item, rev)) {
                 session.end_drag();
             }
-            session.drag(&batch, cx).map(|answer| Some(answer.rev))
+            let answer = session.drag(&batch, cx)?;
+            Ok((how == How::ByAKey).then_some(answer.rev))
         });
         match done {
-            Ok(rev) => self.nudged = rev.map(|rev| (zoom, rev)),
-            Err(error) => tracing::warn!(%error, "the place of the zoom was not changed"),
+            Ok(rev) => self.nudged = rev.map(|rev| (item, rev)),
+            Err(error) => tracing::warn!(%error, "nothing was moved on the picture"),
         }
     }
 
-    fn pressed(
-        &mut self,
-        event: &MouseDownEvent,
-        on_handle: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        cx.stop_propagation();
-        window.focus(&self.focus, cx);
-        let was_on_handle = std::mem::replace(&mut self.was_on_handle, on_handle);
-        if event.click_count == 2 && on_handle && was_on_handle {
-            if let Some(Pinned { zoom, crop, .. }) = self.pinned(cx) {
-                let middle = [crop.x + crop.w / 2., crop.y + crop.h / 2.];
-                self.put(zoom, middle, false, cx);
-            }
-            return;
-        }
+    pub(super) fn hold(&mut self, what: Holding, at: Point<Pixels>, cx: &mut Context<Self>) {
+        self.nudged = None;
+        self.session.update(cx, |session, _| session.end_drag());
         self.held = Some(Held {
-            from: event.position,
-            to: event.position,
-            on_handle,
+            from: at,
+            to: at,
+            what,
             is_moved: false,
+            lines: Lines::default(),
         });
         cx.notify();
     }
 
-    fn dragged(&mut self, to: Point<Pixels>, cx: &mut Context<Self>) {
+    fn dragged(&mut self, to: Point<Pixels>, keys: Modifiers, cx: &mut Context<Self>) {
         let Some(held) = &mut self.held else {
             return;
         };
@@ -318,6 +245,7 @@ impl Pin {
             held.is_moved = true;
             self.show_whole_or_not(cx);
         }
+        self.drag_placed(keys, cx);
         cx.notify();
     }
 
@@ -325,123 +253,67 @@ impl Pin {
         let Some(held) = self.held.take() else {
             return;
         };
-        if (held.is_moved || !held.on_handle)
-            && let Some(pinned) = self.pinned(cx)
-            && let Some(shot) = self.shot(&pinned, cx)
-        {
-            self.put(pinned.zoom, shot.in_clip(held.to), false, cx);
+        match held.what {
+            Holding::ZoomPlace { on_handle } => {
+                if held.is_moved || !on_handle {
+                    self.put_zoom_place(held.to, cx);
+                }
+            }
+            Holding::Placed { grip, .. } => {
+                self.session.update(cx, |session, _| session.end_drag());
+                if !held.is_moved && grip == Grip::INSIDE {
+                    self.select_at(held.to, cx);
+                }
+            }
         }
         self.show_whole_or_not(cx);
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
-        let (across, down) = match event.keystroke.key.as_str() {
-            "left" => (-1., 0.),
-            "right" => (1., 0.),
-            "up" => (0., -1.),
-            "down" => (0., 1.),
+    pub(super) fn on_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let by = match event.keystroke.key.as_str() {
+            "left" => [-1., 0.],
+            "right" => [1., 0.],
+            "up" => [0., -1.],
+            "down" => [0., 1.],
             "enter" if self.step_back(cx) => return cx.stop_propagation(),
             _ => return,
         };
-        let Some(Pinned { zoom, at, crop, .. }) = self.pinned(cx) else {
+        if let Some(pinned) = self.pinned(cx) {
+            self.nudge_zoom_place(&pinned, by, cx);
+        } else if let Some(placed) = self.selected_placed(cx) {
+            self.nudge_placed(&placed, by, event.keystroke.modifiers, cx);
+        } else {
             return;
-        };
+        }
         cx.stop_propagation();
-        let x = at[0] + across * KEY_STEP * crop.w;
-        let y = at[1] + down * KEY_STEP * crop.h;
-        let to = [
-            x.clamp(crop.x, crop.x + crop.w),
-            y.clamp(crop.y, crop.y + crop.h),
-        ];
-        self.is_moved_by_keys = true;
-        self.show_whole_or_not(cx);
-        if to != at {
-            self.put(zoom, to, true, cx);
+    }
+
+    pub(super) fn in_view(&self, bounds: Bounds<Pixels>, cx: &App) -> Bounds<Pixels> {
+        Bounds {
+            origin: bounds.origin - self.canvas.read(cx).corner(),
+            ..bounds
         }
     }
 }
 
 impl Render for Pin {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = tokens(cx).clone();
         let over = div().absolute().inset_0();
-        let shown = self.pinned(cx).and_then(|pinned| {
-            let shot = self.shot(&pinned, cx)?;
-            Some((shot, self.handle(cx)?, pinned))
-        });
-        let Some((shot, handle, pinned)) = shown else {
-            return over;
+        let parts = match self.pinned(cx) {
+            Some(pinned) => Vec::from_iter(self.zoom_place(&pinned, window, cx)),
+            None => self.placed_parts(window, cx),
         };
-        let can_edit = self.can_edit(cx);
-        let is_moved = self.held.as_ref().is_some_and(|held| held.is_moved);
-        let is_out_of_view = !is_moved && !shot.shows(pinned.at);
-        let ring = self.focus.is_focused(window) && window.last_input_was_keyboard();
-        let corner = self.canvas.read(cx).corner();
-        let clip = shot.clip;
-        let at = handle - clip.origin - point(HANDLE / 2., HANDLE / 2.);
-        let percent = |v: f64, from: f64, size: f64| ((v - from) / size * 100.).round();
-        let crop = pinned.crop;
-        let value = fl!(
-            "studio-zoom-place-value",
-            across = percent(pinned.at[0], crop.x, crop.w),
-            down = percent(pinned.at[1], crop.y, crop.h)
-        );
-        let grip = div()
-            .id("zoom-place")
-            .accessible(Role::Slider, fl!("studio-zoom-place-a11y"))
-            .aria_value(value)
-            .aria_description(fl!("studio-zoom-place-keys"))
-            .key_context(CHOICE)
-            .absolute()
-            .left(at.x)
-            .top(at.y)
-            .size(HANDLE)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .border(LINE)
-            .border_color(t.on_accent)
-            .bg(t.accent.opacity(0.7))
-            .shadow_md()
-            .when(is_out_of_view || !can_edit, |d| d.opacity(OUT_OF_VIEW))
-            .when(ring, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .inset(-LINE * 3.)
-                        .rounded_full()
-                        .border(LINE)
-                        .border_color(t.accent),
-                )
-            })
-            .child(div().size(DOT).rounded_full().bg(t.on_accent))
-            .when(can_edit, |d| {
-                d.track_focus(&self.focus)
-                    .cursor(if is_moved {
-                        CursorStyle::ClosedHand
-                    } else {
-                        CursorStyle::OpenHand
-                    })
-                    .hover(|s| s.bg(t.accent))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, e, window, cx| this.pressed(e, true, window, cx)),
-                    )
-                    .on_key_down(cx.listener(|this, e, _, cx| this.on_key(e, cx)))
-            });
+        if self.held.is_none() {
+            return over.children(parts);
+        }
         let this = cx.entity();
-        let is_held = self.held.is_some();
         let drags = canvas(
             |_, _, _| {},
             move |_, (), window, _| {
-                if !is_held {
-                    return;
-                }
                 let moving = this.clone();
                 window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
                     if phase == DispatchPhase::Bubble {
-                        moving.update(cx, |this, cx| this.dragged(e.position, cx));
+                        moving.update(cx, |this, cx| this.dragged(e.position, e.modifiers, cx));
                     }
                 });
                 window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
@@ -451,26 +323,6 @@ impl Render for Pin {
                 });
             },
         );
-        let from = clip.origin - corner;
-        let picture = div()
-            .id("zoom-place-picture")
-            .absolute()
-            .left(from.x)
-            .top(from.y)
-            .w(clip.size.width)
-            .h(clip.size.height)
-            .when(can_edit, |d| {
-                d.cursor(if is_moved {
-                    CursorStyle::ClosedHand
-                } else {
-                    CursorStyle::Crosshair
-                })
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, e, window, cx| this.pressed(e, false, window, cx)),
-                )
-            })
-            .child(grip);
-        over.child(picture).child(drags.absolute().size_0())
+        over.children(parts).child(drags.absolute().size_0())
     }
 }

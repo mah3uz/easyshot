@@ -55,10 +55,17 @@ in `kinds/clips/edits`; only the slide of the speed is the inspector's, so that 
 Mute sets the mute of each sound tied to the clip. Which of them were heard is remembered until the
 window closes; without that, turning it off lets all of them be heard.
 
-`Pin` is the handle over the picture for a selected zoom that stays on one place. Where the handle is
-comes from the plan of the document that the player was given, so it fits the picture that is shown.
-While the place is dragged or moved with the arrow keys, `Playback` gives the player a copy of the
-document without zooms and with Fit, which shows all of each clip.
+`Pin` is what can be dragged over the picture: the place of a selected zoom that stays on one place, or
+the frame of something placed on the picture. Both share it: `shot` says where the video and the frame are
+on screen, from the plan of the document that the player was given, so a handle fits the picture that is
+shown; `pin` holds the drag, the run of keys and Escape. While the place of a zoom is dragged or moved with
+the arrow keys, `Playback` gives the player a copy of the document without zooms and with Fit, which shows
+all of each clip.
+
+A thing on the picture is a `Placed` in `placed`: its rectangle in parts of the frame or of the video,
+whether its shape is kept, what must stay inside, its least size, its name and the edit for a new rectangle.
+A new kind is one more list in `placed::placed`, and counted in `has_any`; the frame, the handles, snapping, picking with a click and
+the keys are the same for all. Masks are the first. A drag edits the document as it goes, as one step.
 
 `Sources` is the files the video is made of. Videos and sounds that are chosen or dropped are read off
 the UI thread into a copy of the document, and all that can be used come into the real one as one undo

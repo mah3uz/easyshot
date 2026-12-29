@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
 mod canvas_pin;
+mod canvas_placed;
+mod canvas_placed_looks;
 mod export;
 mod export_looks;
 mod frame;

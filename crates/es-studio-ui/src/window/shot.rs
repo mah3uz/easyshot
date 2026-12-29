@@ -1,0 +1,121 @@
+use es_engine::player::Records;
+use es_geom::{Rect, Size};
+use es_model::studio::{EditDocument, SourceId, UnitRect};
+use es_studio::{Planner, TimeMap, frame_size};
+use gpui::{Bounds, Pixels, Point, point};
+use std::path::Path;
+use std::sync::Arc;
+
+const SHORT_SIDE: u32 = 1080;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum On {
+    #[cfg_attr(not(test), expect(dead_code))]
+    Frame,
+    Video(SourceId),
+}
+
+pub(super) struct Planned {
+    pub document: Arc<EditDocument>,
+    pub map: TimeMap,
+    planner: Planner,
+    size: (u32, u32),
+}
+
+/// Where the frame, or the video in it, is on screen. `place` is in the pixels of the frame.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Shot {
+    pub picture: Bounds<Pixels>,
+    pub frame: Size,
+    pub place: Rect,
+    pub part: UnitRect,
+}
+
+impl Planned {
+    pub fn new(document: Arc<EditDocument>, records: &Records, folder: &Path) -> Self {
+        let size = frame_size(&document, SHORT_SIDE);
+        Planned {
+            planner: Planner::new(&document, &records.borrowed(), size, folder),
+            map: TimeMap::new(&document),
+            document,
+            size,
+        }
+    }
+
+    pub fn shot(&self, frame: i64, on: On, picture: Bounds<Pixels>) -> Option<Shot> {
+        let size = Size::new(self.size.0.into(), self.size.1.into());
+        let (place, part) = match on {
+            On::Frame => (size.to_rect(), UnitRect::FULL),
+            On::Video(source) => {
+                let plan = self.planner.plan(frame);
+                let layer = plan.screen.first().filter(|l| l.source == source)?;
+                (layer.place, layer.crop)
+            }
+        };
+        Some(Shot {
+            picture,
+            frame: size,
+            place,
+            part,
+        })
+    }
+}
+
+impl Shot {
+    pub fn scale(&self) -> f64 {
+        f64::from(self.picture.size.width) / self.frame.width
+    }
+
+    pub fn bounds(&self, r: Rect) -> Bounds<Pixels> {
+        let corner = |x: f64, y: f64| {
+            let across = (x / self.frame.width) as f32;
+            let down = (y / self.frame.height) as f32;
+            let size = self.picture.size;
+            self.picture.origin + point(size.width * across, size.height * down)
+        };
+        Bounds::from_corners(corner(r.x0, r.y0), corner(r.x1, r.y1))
+    }
+
+    pub fn clip(&self) -> Bounds<Pixels> {
+        self.bounds(self.place)
+    }
+
+    pub fn in_frame(&self, r: UnitRect) -> Rect {
+        let (place, part) = (self.place, self.part);
+        let x = |x: f64| place.x0 + (x - part.x) / part.w * place.width();
+        let y = |y: f64| place.y0 + (y - part.y) / part.h * place.height();
+        Rect::new(x(r.x), y(r.y), x(r.x + r.w), y(r.y + r.h))
+    }
+
+    pub fn part_at(&self, r: Rect) -> UnitRect {
+        let (place, part) = (self.place, self.part);
+        let (across, down) = (part.w / place.width(), part.h / place.height());
+        UnitRect {
+            x: part.x + (r.x0 - place.x0) * across,
+            y: part.y + (r.y0 - place.y0) * down,
+            w: r.width() * across,
+            h: r.height() * down,
+        }
+    }
+
+    pub fn on_screen(&self, [x, y]: [f64; 2]) -> Point<Pixels> {
+        self.bounds(self.in_frame(UnitRect { x, y, w: 0., h: 0. }))
+            .origin
+    }
+
+    pub fn in_clip(&self, at: Point<Pixels>) -> [f64; 2] {
+        let clip = self.clip();
+        let from = at - clip.origin;
+        let across = f64::from(from.x / clip.size.width).clamp(0., 1.);
+        let down = f64::from(from.y / clip.size.height).clamp(0., 1.);
+        [
+            self.part.x + across * self.part.w,
+            self.part.y + down * self.part.h,
+        ]
+    }
+
+    pub fn shows(&self, [x, y]: [f64; 2]) -> bool {
+        let part = self.part;
+        (part.x..=part.x + part.w).contains(&x) && (part.y..=part.y + part.h).contains(&y)
+    }
+}

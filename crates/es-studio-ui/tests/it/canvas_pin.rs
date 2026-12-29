@@ -42,13 +42,13 @@ fn pinned(x: f64, y: f64) -> (Recording, Studio) {
     (recording, studio)
 }
 
-fn go(studio: &mut Studio, frame: i64) {
+pub fn go(studio: &mut Studio, frame: i64) {
     seek(studio, frame);
     studio.until_shown(frame);
     studio.app.settle();
 }
 
-fn style(padding: f64, aspect: VideoAspect, fit: VideoFit) -> Op {
+pub fn style(padding: f64, aspect: VideoAspect, fit: VideoFit) -> Op {
     StyleSet {
         padding: Some(padding),
         aspect: Some(aspect),
@@ -58,7 +58,7 @@ fn style(padding: f64, aspect: VideoAspect, fit: VideoFit) -> Op {
     .into()
 }
 
-fn on_picture(studio: &mut Studio, across: f32, down: f32) -> Point<Pixels> {
+pub fn on_picture(studio: &mut Studio, across: f32, down: f32) -> Point<Pixels> {
     studio.app.settle();
     let picture = studio.update(|this, _, cx| this.canvas().read(cx).place().unwrap());
     picture.origin + point(picture.size.width * across, picture.size.height * down)

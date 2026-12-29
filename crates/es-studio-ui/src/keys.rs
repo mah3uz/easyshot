@@ -7,12 +7,14 @@ use std::rc::Rc;
 
 pub const CONTEXT: &str = "StudioWindow";
 pub(crate) const CHOICE: &str = "StudioChoice";
+pub(crate) const PLACED: &str = "StudioChoice StudioPlaced";
 pub(crate) const PIECES: &str = "StudioPieces";
 pub(crate) const MARKERS: &str = "StudioMarkers";
 pub(crate) const TRACKS: &str = "StudioTracks";
 pub(crate) const PANEL: &str = "StudioPanel";
 const ANY_LANE: &str = "StudioPieces || StudioMarkers || StudioTracks";
 const NOT_IN_A_PANEL: &str = "StudioWindow && !StudioPanel && !Input";
+const NOT_ON_THE_PLACED: &str = "StudioWindow && !StudioPlaced && !StudioPanel && !Input";
 const NOT_ON_A_CHOICE: &str = "StudioWindow && !StudioChoice && !StudioPanel && !Input";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +86,7 @@ impl Command {
             Self::PreviousFrame | Self::NextFrame | Self::PreviousEdit | Self::NextEdit => {
                 NOT_ON_A_CHOICE
             }
+            Self::BackOne | Self::ForwardOne => NOT_ON_THE_PLACED,
             Self::MoveClipEarlier | Self::MoveClipLater => PIECES,
             Self::NextClip | Self::PreviousClip | Self::ClipMenu => ANY_LANE,
             Self::StartExport => PANEL,

@@ -2,9 +2,13 @@ mod canvas;
 mod close;
 mod panes;
 mod pin;
+mod placed;
+mod placed_frame;
+mod shot;
 mod states;
 mod toolbar;
 mod transport;
+mod zoom_place;
 
 pub use canvas::{Canvas, CanvasEvent};
 pub use close::Answer;
