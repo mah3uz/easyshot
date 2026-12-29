@@ -9,6 +9,7 @@ mod marks;
 mod media;
 mod menu;
 mod piece;
+mod places;
 mod playhead;
 mod points;
 mod rows;
@@ -50,6 +51,7 @@ use lanes::Lanes;
 use marks::Naming;
 use menu::OpenMenu;
 use piece::{Nudged, Stop};
+use places::Place;
 use playhead::Playhead;
 pub(crate) use rows::{Kind, rows};
 use rows::{RULER, Row, TICKS};
@@ -98,6 +100,7 @@ pub struct Timeline {
     all_rows: Vec<Row>,
     clips_top: f64,
     points: Points,
+    places: Vec<Place>,
     is_range_lost: bool,
     flag_focus: FocusHandle,
     ruler_focus: FocusHandle,
@@ -160,6 +163,7 @@ impl Timeline {
             all_rows: Vec::new(),
             clips_top: 0.,
             points: Points::default(),
+            places: Vec::new(),
             is_range_lost: false,
             flag_focus: cx.focus_handle().tab_stop(true),
             ruler_focus: cx.focus_handle().tab_stop(true),

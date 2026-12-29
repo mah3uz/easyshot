@@ -108,6 +108,7 @@ impl Inspector {
             self.looks.stop_naming();
             self.row_in_view = None;
             self.scroll_to_top();
+            self.mark_places(cx);
             cx.notify();
         }
     }

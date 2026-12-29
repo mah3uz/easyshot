@@ -81,6 +81,12 @@ impl ValueFormat {
         Self::new(1., 0, unit, accepted)
     }
 
+    pub fn decibels() -> Self {
+        let unit = fl!("controls-unit-decibels");
+        let accepted = suffixes(&unit, &["decibels", "db"]);
+        Self::new(1., 0, format!(" {unit}"), accepted)
+    }
+
     /// Changes the shown precision and, with it, the step.
     pub fn digits(mut self, digits: usize) -> Self {
         self.fraction_digits = digits;

@@ -5,7 +5,7 @@ use super::media::Media;
 use super::piece::bar::Edge;
 use super::rows::{Kind, Row};
 use super::scale::{self, Scale};
-use super::{flags, layout, ruler};
+use super::{flags, layout, places, ruler};
 use crate::Item;
 use es_model::Swatch;
 use es_model::studio::{ClipId, EditDocument, SourceId};
@@ -195,6 +195,7 @@ impl Render for Lanes {
 
         let timeline = timeline.read(cx);
         let points = timeline.points().clone();
+        let found = places::over_the_lanes(timeline.marked_places(), &scale, &t);
         let flag_focus = timeline.flag_focus.clone();
         let flag_stop = timeline.flag_stop().cloned();
         let marked = flags::Shown {
@@ -245,7 +246,8 @@ impl Render for Lanes {
                         });
                     })
                     .children(lanes)
-                    .children(marks.into_iter().flatten()),
+                    .children(marks.into_iter().flatten())
+                    .children(found),
             )
             .children(flags)
             .children(flags::outside(&marked, &t))

@@ -43,6 +43,7 @@ controls-unit-points = pt
 controls-unit-degrees = °
 controls-unit-times = ×
 controls-unit-seconds = s
+controls-unit-decibels = dB
 controls-zoom-a11y = Canvas zoom, { $percent } percent
 controls-zoom-percent = { $percent }%
 controls-zoom-in = Zoom In

@@ -1,13 +1,29 @@
 use crate::time_map::{MappedClip, TimeMap};
 use crate::words::{Spoken, joined};
 use es_model::studio::*;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Silence {
     pub threshold_db: i32,
     pub min: Ticks,
     pub keep: Ticks,
+}
+
+impl Silence {
+    pub const THRESHOLDS_DB: RangeInclusive<i32> = -80..=-10;
+    pub const LENGTHS: RangeInclusive<Ticks> = Ticks::from_millis(100)..=Ticks::from_millis(60_000);
+    pub const KEPT: RangeInclusive<Ticks> = Ticks::ZERO..=Ticks::from_millis(5000);
+}
+
+impl Default for Silence {
+    fn default() -> Self {
+        Silence {
+            threshold_db: -35,
+            min: Ticks::from_millis(600),
+            keep: Ticks::from_millis(120),
+        }
+    }
 }
 
 /// One sound track of a source: the loudest sample of each `bucket`, of 32768.

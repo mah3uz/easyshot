@@ -1,7 +1,6 @@
 use super::lanes::Lanes;
 use crate::playback::CACHE;
 use es_media::{LaneError, Peaks, Thumb, Thumbs};
-use es_model::AudioTrack;
 use es_model::studio::{EditDocument, SoundMedia, SoundTrack, SourceId, Ticks};
 use es_project::Lost;
 use es_render::beautify::wallpaper::shrink;
@@ -47,12 +46,7 @@ pub struct Media {
 
 pub fn later(doc: &EditDocument, track: &SoundTrack) -> Ticks {
     let offsets = doc.source(track.source).map(|s| s.offsets);
-    let offsets = offsets.unwrap_or_default();
-    match track.role {
-        Some(AudioTrack::Mic) => offsets.mic,
-        Some(AudioTrack::System) => offsets.system,
-        None => Ticks::ZERO,
-    }
+    offsets.unwrap_or_default().of(track.role)
 }
 
 fn movie(doc: &EditDocument, source: SourceId) -> Option<Movie> {

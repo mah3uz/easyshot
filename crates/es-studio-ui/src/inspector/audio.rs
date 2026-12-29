@@ -377,6 +377,9 @@ impl Inspector {
         if has_sound(doc) || has_more {
             rows.extend(self.clean_up_rows(doc, t, cx));
         }
+        if has_sound(doc) {
+            rows.extend(self.tidy_rows(t, cx));
+        }
         rows.extend(self.music_rows(doc, t, cx));
         rows
     }

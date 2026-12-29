@@ -1,4 +1,4 @@
-use super::cells::{art, checkbox, click, draggable, item_checkbox, kind_title};
+use super::cells::{art, click, draggable, item_checkbox, kind_title};
 use super::edited;
 use super::layout::{LIST_PADDING, LIST_ROW};
 use super::menu::from_view;
@@ -7,8 +7,8 @@ use super::shared;
 use super::view::Gallery;
 use crate::strings::fl;
 use es_ui::{
-    a11y::{Accessible, Role, Toggled},
-    components::{HasMenu, Tip},
+    a11y::{Accessible, Role},
+    components::{HasMenu, Tip, checkbox, checked_of},
     icons::IconName,
     theme::tokens,
     tokens::Tokens,
@@ -79,26 +79,17 @@ fn sort_column(
 
 pub fn header(gallery: &Gallery, t: &Tokens, cx: &mut Context<Gallery>) -> impl IntoElement {
     let picked = gallery.selection.len();
-    let state = match picked {
-        0 => Toggled::False,
-        n if n == gallery.shown.len() => Toggled::True,
-        _ => Toggled::Mixed,
-    };
-    let everything = checkbox(
-        t,
-        "check-all".into(),
-        fl!("gallery-more-select-all"),
-        state,
-        None,
-    )
-    .on_click(cx.listener(|this, _, window, cx| {
-        this.focus.focus(window, cx);
-        if this.selection.len() == this.shown.len() {
-            this.clear_selection(cx);
-        } else {
-            this.select_all(cx);
-        }
-    }));
+    let state = checked_of(picked, gallery.shown.len());
+    let everything = checkbox("check-all", fl!("gallery-more-select-all"), state, t).on_click(
+        cx.listener(|this, _, window, cx| {
+            this.focus.focus(window, cx);
+            if this.selection.len() == this.shown.len() {
+                this.clear_selection(cx);
+            } else {
+                this.select_all(cx);
+            }
+        }),
+    );
     div()
         .flex()
         .flex_none()

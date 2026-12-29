@@ -1,20 +1,16 @@
 use super::cut_words::apply_cuts;
 use super::facts::{length, tell_unheard};
-use super::host::Host;
+use super::host::{Host, cancelled};
 use super::transcript::{self, LIMIT};
-use super::{Failure, Output, failed, invalid, open, project_failure};
+use super::{Failure, Output, invalid, open, project_failure};
 use crate::strings::fl;
-use es_media::{LaneError, Peaks};
-use es_model::AudioTrack;
 use es_model::studio::{EditDocument, Ticks, Transcript, WordId};
-use es_studio::{Silence, SoundLevels, Spoken, plan_cut, plan_silence, review, spoken};
+use es_project::{Error, heard_tracks, sound_levels};
+use es_studio::{Silence, Spoken, plan_cut, plan_silence, review, spoken};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::ops::Range;
+use std::ops::{ControlFlow, Range};
 use std::path::Path;
-use std::time::Duration;
-
-const POLL: Duration = Duration::from_millis(20);
 
 pub(super) fn fillers(
     host: &Host,
@@ -63,8 +59,20 @@ pub(super) fn silence(
     let transcript = es_project::transcript(dir).map_err(project_failure)?;
     let words = transcript.as_ref().map(|t| spoken(doc, t));
     let words = words.unwrap_or_default();
-    let (tracks, without) = levels(host, dir, doc)?;
-    let cuts = plan_silence(doc, &tracks, &words, ask);
+    let (tracks, without) = heard_tracks(doc);
+    if tracks.is_empty() {
+        return Err(invalid("this video has no sound to find silence in"));
+    }
+    host.stop_on_signals()?;
+    let go_on = &mut |_| match host.check() {
+        Ok(()) => ControlFlow::Continue(()),
+        Err(_) => ControlFlow::Break(()),
+    };
+    let levels = sound_levels(dir, &tracks, go_on).map_err(|e| match e {
+        Error::Cancelled => cancelled(),
+        e => project_failure(e),
+    })?;
+    let cuts = plan_silence(doc, &levels, &words, ask);
     let frames: i64 = cuts.iter().map(|c| c.end - c.start).sum();
     if !cuts.is_empty() && frames >= es_studio::TimeMap::new(doc).frames() {
         return Err(invalid(
@@ -143,65 +151,4 @@ fn told(
     }
     tell_unheard(doc, &mut done);
     Ok(done)
-}
-
-fn levels(
-    host: &Host,
-    dir: &Path,
-    doc: &EditDocument,
-) -> Result<(Vec<SoundLevels>, Vec<es_model::studio::SourceId>), Failure> {
-    host.stop_on_signals()?;
-    let mut tracks = Vec::new();
-    let mut without = Vec::new();
-    for source in &doc.sources {
-        if !doc.clips.iter().any(|c| c.span.source == source.id) {
-            continue;
-        }
-        let heard: Vec<_> = doc
-            .audio
-            .tracks
-            .iter()
-            .filter(|t| t.source == source.id && !t.mute && t.volume > 0.0)
-            .collect();
-        if heard.is_empty() {
-            without.push(source.id);
-        }
-        for track in heard {
-            let path = dir.join(&source.path);
-            let peaks = read(host, &path, track.audio_index as usize, &dir.join("cache"))?;
-            tracks.push(SoundLevels {
-                source: source.id,
-                later: match track.role {
-                    Some(AudioTrack::Mic) => source.offsets.mic,
-                    Some(AudioTrack::System) => source.offsets.system,
-                    None => Ticks::ZERO,
-                },
-                bucket: Peaks::span(0),
-                peaks,
-            });
-        }
-    }
-    if tracks.is_empty() {
-        return Err(invalid("this video has no sound to find silence in"));
-    }
-    Ok((tracks, without))
-}
-
-fn read(host: &Host, source: &Path, track: usize, cache: &Path) -> Result<Vec<u16>, Failure> {
-    let lane = |e: LaneError| match e {
-        LaneError::NotFound(path) => super::missing(&path),
-        e => failed(e.to_string()),
-    };
-    // Dropping it stops the ffmpeg behind it.
-    let peaks = Peaks::open(source, track, cache, || {}).map_err(lane)?;
-    while !peaks.is_complete() {
-        if let Some(e) = peaks.error() {
-            return Err(lane(e));
-        }
-        host.check()?;
-        std::thread::sleep(POLL);
-    }
-    let all = peaks.read(0, 0..peaks.len(0));
-    let loudest = |p: es_media::Peak| p.low.unsigned_abs().max(p.high.unsigned_abs());
-    Ok(all.into_iter().map(loudest).collect())
 }

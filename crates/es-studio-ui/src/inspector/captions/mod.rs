@@ -128,7 +128,7 @@ impl Inspector {
         cx.notify();
     }
 
-    fn transcript<'a>(&self, cx: &'a App) -> Option<&'a Transcript> {
+    pub(super) fn transcript<'a>(&self, cx: &'a App) -> Option<&'a Transcript> {
         self.playback.read(cx).records()?.transcript.as_ref()
     }
 

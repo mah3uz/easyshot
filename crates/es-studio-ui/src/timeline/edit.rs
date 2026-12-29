@@ -232,10 +232,13 @@ impl Timeline {
     }
 
     pub(crate) fn keep_seen(&mut self, seen: &Seen, cx: &mut Context<Self>) {
+        let to = same_picture(&seen.map, &self.document_map(cx), seen.frame);
+        self.go_after_an_edit(to, cx);
+    }
+
+    pub(crate) fn go_after_an_edit(&mut self, to: i64, cx: &mut Context<Self>) {
         self.refused = None;
-        let after = self.document_map(cx);
-        let to = same_picture(&seen.map, &after, seen.frame);
-        if to != self.playback.read(cx).frame() && after.frames() > 0 {
+        if to != self.playback.read(cx).frame() && self.document_map(cx).frames() > 0 {
             let playback = self.playback.clone();
             // After the player has been told of the edit.
             cx.defer(move |cx| playback.update(cx, |p, cx| p.seek(to, Seek::Exact, cx)));

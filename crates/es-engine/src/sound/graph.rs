@@ -21,14 +21,9 @@ pub(super) struct Track {
 
 impl Track {
     pub fn new(track: &SoundTrack, offsets: Offsets, audio: &Audio) -> Track {
-        let later = match track.role {
-            Some(AudioTrack::Mic) => offsets.mic,
-            Some(AudioTrack::System) => offsets.system,
-            None => Ticks::ZERO,
-        };
         Track {
             index: track.audio_index,
-            later: samples_in(later),
+            later: samples_in(offsets.of(track.role)),
             // It is made for speech, and takes music and app sounds away.
             denoise: audio.denoise && track.role != Some(AudioTrack::System),
             mono: audio.mono,

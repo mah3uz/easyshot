@@ -1,5 +1,6 @@
 use super::super::host::Host;
 use super::super::transcript::LIMIT;
+use super::super::values::{kept, shortest, threshold};
 use super::*;
 use es_model::studio::{
     SourceId, SourceTranscript, Ticks, Transcript, TranscriptSegment, TranscriptWord,
@@ -486,6 +487,24 @@ fn a_video_without_sound_is_an_error_and_limits_are_kept() {
         let parsed = Cli::try_parse_from(line.iter().chain(&bad));
         assert!(parsed.is_err(), "{bad:?}");
     }
+}
+
+#[test]
+fn silence_has_the_same_defaults_here_and_in_the_window() {
+    let mut command = <Cli as clap::CommandFactory>::command();
+    for name in ["agent", "studio", "remove-silence"] {
+        command = command.find_subcommand(name).unwrap().clone();
+    }
+    let usual = |id: &str| {
+        let arg = command.get_arguments().find(|a| a.get_id() == id).unwrap();
+        arg.get_default_values()[0].to_str().unwrap().to_owned()
+    };
+    let here = es_studio::Silence {
+        threshold_db: threshold(&usual("threshold")).unwrap(),
+        min: shortest(&usual("min")).unwrap(),
+        keep: kept(&usual("keep")).unwrap(),
+    };
+    assert_eq!(here, es_studio::Silence::default());
 }
 
 #[test]

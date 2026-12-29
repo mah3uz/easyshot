@@ -393,6 +393,9 @@ impl Inspector {
         } else {
             Tab::Background
         };
+        if tab == Tab::Audio {
+            self.close_review(cx);
+        }
         self.show(tab, cx);
         self.scroll_to_top();
         let document = self.document(cx);

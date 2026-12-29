@@ -1,6 +1,8 @@
 use crate::transcribe::Project;
-use es_project::{Cancel, hear};
+use es_model::studio::Ticks;
+use es_project::{Cancel, Error, HeardTrack, hear, heard_tracks, open, sound_levels};
 use std::fs;
+use std::ops::ControlFlow;
 use std::process::Command;
 
 const RATE: usize = 16_000;
@@ -107,4 +109,48 @@ fn a_gap_in_the_sound_does_not_pull_later_words_forward() {
     let samples = heard(&project);
     assert!(loud(&samples, 0.1, 0.4));
     assert!(!loud(&samples, 0.6, 1.3) && loud(&samples, 1.5, 1.9));
+}
+
+#[test]
+fn levels_are_read_of_the_heard_tracks_and_reading_can_be_stopped() {
+    let project = Project::unsaved(2);
+    two_tracks(&project);
+    let document = open(project.dir()).unwrap().editor.document().clone();
+    let (tracks, without) = heard_tracks(&document);
+    assert_eq!((tracks.len(), without.len()), (2, 0));
+    let mut muted = document;
+    muted.audio.tracks.iter_mut().for_each(|t| t.mute = true);
+    let source = muted.sources[0].id;
+    assert_eq!(heard_tracks(&muted), (vec![], vec![source]));
+
+    let mut asked = 0;
+    let stopped = sound_levels(project.dir(), &tracks, &mut |_| {
+        asked += 1;
+        ControlFlow::Break(())
+    });
+    assert!(matches!(stopped, Err(Error::Cancelled)), "{stopped:?}");
+    assert_eq!(asked, 1);
+
+    let mut done = Vec::new();
+    let levels = sound_levels(project.dir(), &tracks, &mut |part| {
+        done.push(part);
+        ControlFlow::Continue(())
+    });
+    assert!(done.is_sorted() && done[0] == 0. && done.iter().all(|d| *d <= 1.));
+    let levels = levels.unwrap();
+    let loud = |track: usize, second: f64| {
+        let at = second / levels[track].bucket.to_seconds();
+        levels[track].peaks[at as usize] > 1000
+    };
+    let system = tracks.iter().position(|t| t.index == 0).unwrap();
+    assert!(loud(system, 0.5) && !loud(system, 1.5));
+    assert!(!loud(1 - system, 0.5) && loud(1 - system, 1.5));
+
+    let gone = HeardTrack {
+        path: "gone.mkv".into(),
+        length: Ticks::ZERO,
+        ..tracks[0].clone()
+    };
+    let gone = sound_levels(project.dir(), &[gone], &mut |_| ControlFlow::Continue(()));
+    assert!(matches!(gone, Err(Error::MovieMissing(_))), "{gone:?}");
 }

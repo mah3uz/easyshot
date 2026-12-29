@@ -7,7 +7,7 @@ use super::thumbs::Thumb;
 use super::title::{TEXT, title};
 use super::view::Gallery;
 use crate::strings::fl;
-use es_ui::components::{EditorButton, HasMenu, Tip};
+use es_ui::components::{EditorButton, HasMenu, Tip, checkbox};
 use es_ui::{
     a11y::{Accessible, Role, Toggled},
     icons::IconName,
@@ -28,7 +28,6 @@ use uuid::Uuid;
 /// Below this preview size the cloud mark is the glyph alone.
 const MARK_TEXT_MIN: f32 = 96.;
 
-const CHECKBOX: f32 = 18.;
 const TITLE_PAD: f32 = 4.;
 
 pub fn menu_button(
@@ -108,40 +107,6 @@ pub(super) fn draggable(
         })
 }
 
-pub(super) fn checkbox(
-    t: &Tokens,
-    id: String,
-    label: String,
-    state: Toggled,
-    shown_by: Option<SharedString>,
-) -> Stateful<Div> {
-    let on = state != Toggled::False;
-    div()
-        .id(SharedString::from(id))
-        .accessible(Role::CheckBox, label)
-        .aria_toggled(state)
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(px(CHECKBOX))
-        .rounded(px(5.))
-        .border_1()
-        .border_color(if on { t.on_accent } else { t.text_secondary })
-        .bg(if on { t.accent } else { t.window })
-        .text_color(t.on_accent)
-        .when(on, |d| {
-            let icon = match state {
-                Toggled::Mixed => IconName::Minus,
-                _ => IconName::Check,
-            };
-            d.child(Icon::new(icon).size(px(12.)))
-        })
-        .when_some(shown_by, |d, group| {
-            d.invisible().group_hover(group, |s| s.visible())
-        })
-}
-
 pub(super) fn item_checkbox(
     gallery: &Gallery,
     t: &Tokens,
@@ -155,12 +120,14 @@ pub(super) fn item_checkbox(
         false => Toggled::False,
     };
     checkbox(
-        t,
-        format!("check-{id}"),
+        SharedString::from(format!("check-{id}")),
         fl!("gallery-select-a11y", title = item.name.clone()),
         state,
-        gallery.selection.is_empty().then(|| group.clone()),
+        t,
     )
+    .when(gallery.selection.is_empty(), |d| {
+        d.invisible().group_hover(group.clone(), |s| s.visible())
+    })
     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
         cx.stop_propagation();
         this.focus.focus(window, cx);

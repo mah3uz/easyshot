@@ -306,7 +306,7 @@ fn the_audio_tab_adds_music_and_then_selects_it() {
     studio.answer_with(&[song]);
     let press_the_last = |studio: &mut Studio| {
         focus(studio, Knob::Loudness);
-        for key in ["tab", "tab", "enter"] {
+        for key in ["tab", "tab", "tab", "tab", "enter"] {
             studio.key(key);
         }
     };
@@ -344,7 +344,7 @@ fn music_that_cannot_be_a_piece_is_removed_in_the_audio_tab_or_when_missing() {
     let mut studio = tall(&recording);
     studio.inspector(|i, _, cx| i.show(Tab::Audio, cx));
     focus(&mut studio, Knob::Loudness);
-    for key in ["tab", "tab", "enter"] {
+    for key in ["tab", "tab", "tab", "tab", "enter"] {
         studio.key(key);
     }
     assert!(document(&mut studio).audio.music.is_some(), "read only");
@@ -355,7 +355,7 @@ fn music_that_cannot_be_a_piece_is_removed_in_the_audio_tab_or_when_missing() {
     assert_eq!(studio.state(), State::Ready);
     studio.inspector(|i, _, cx| i.show(Tab::Audio, cx));
     focus(&mut studio, Knob::Loudness);
-    for key in ["tab", "tab", "enter"] {
+    for key in ["tab", "tab", "tab", "tab", "enter"] {
         studio.key(key);
     }
     assert_eq!(document(&mut studio).audio.music, None);

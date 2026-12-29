@@ -1,11 +1,13 @@
 use super::edit::{Edit, Result, fail};
 use super::wire::{Given, Moment, OutputSpan, Ref, Secs, Span};
+use super::{Batch, Op};
 use crate::clips::{self, ClipEditError};
 use crate::time_map::TimeMap;
 use es_model::studio::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
+use std::ops::Range;
 
 /// A new start or end for a clip, in the time of its source.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -24,6 +26,25 @@ pub struct Trim {
         with = "Given::<Secs>"
     )]
     pub end: Option<Ticks>,
+}
+
+impl Batch {
+    /// `cuts` are frames of `doc` and run from the last to the first, so that none moves another.
+    pub fn cutting(doc: &EditDocument, cuts: &[Range<i64>]) -> Batch {
+        let ops = cuts.iter().map(|frames| {
+            Op::from(Cut {
+                range: None,
+                output_range: Some(OutputSpan {
+                    start: doc.fps.frame_start(frames.start),
+                    end: doc.fps.frame_start(frames.end),
+                }),
+            })
+        });
+        Batch {
+            base_rev: Some(doc.rev),
+            ..Batch::new(ops)
+        }
+    }
 }
 
 /// Takes out a part of the video, or a part of a source wherever it plays.

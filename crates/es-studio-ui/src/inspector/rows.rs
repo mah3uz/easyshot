@@ -1,5 +1,6 @@
 use super::{Inspector, Knob, Wanted};
 use crate::strings::fl;
+use es_model::studio::{EditDocument, SourceId};
 use es_ui::a11y::{Accessible, Role};
 use es_ui::components::rows;
 pub(super) use es_ui::components::rows::{
@@ -86,6 +87,12 @@ pub(super) fn file_name(
         )
         .child(div().min_w_0().truncate().child(name.into_owned()))
         .into_any_element()
+}
+
+pub(super) fn names_of(document: &EditDocument, sources: &[SourceId]) -> String {
+    let sources = sources.iter().filter_map(|id| document.source(*id));
+    let names = sources.map(|s| s.path.file_name().unwrap_or_default().to_string_lossy());
+    names.collect::<Vec<_>>().join(", ")
 }
 
 impl Inspector {

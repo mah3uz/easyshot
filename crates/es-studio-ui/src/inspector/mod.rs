@@ -7,6 +7,7 @@ mod files;
 mod knobs;
 mod looks;
 mod picked;
+mod review;
 mod rows;
 mod tabs;
 mod thumbs;
@@ -18,6 +19,7 @@ pub use captions::{Asked, Now, Saver, Speech, Subtitles};
 pub use files::{Chooser, Wanted};
 pub use knobs::Knob;
 pub use picked::PickedKnob;
+pub use review::{FoundPlace, LevelReader, SilenceKnob, Sought};
 pub use tabs::Tab;
 
 use crate::keys::CHOICE;
@@ -43,6 +45,7 @@ use gpui::{
 };
 use looks::Looks;
 use picked::Picked;
+use review::Tidy;
 use std::array::from_fn;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
@@ -69,6 +72,7 @@ enum What {
     Fill,
     Ring,
     CaptionInk(CaptionInk),
+    Silence(SilenceKnob),
 }
 
 impl What {
@@ -78,7 +82,8 @@ impl What {
             | What::Picked(_)
             | What::Fill
             | What::Ring
-            | What::CaptionInk(_) => None,
+            | What::CaptionInk(_)
+            | What::Silence(_) => None,
             What::Knob(knob) => Some((knob.step(), knob.op(value))),
             What::Volume(sound) => Some(sound.volume(value)),
             What::Offset(sound) => sound.offset(value),
@@ -113,6 +118,7 @@ pub struct Inspector {
     fills: Fills,
     looks: Looks,
     captions: Captions,
+    tidy: Tidy,
     thumbs: Thumbs,
     chooser: Chooser,
     refused: Option<(Wanted, SharedString)>,
@@ -149,8 +155,11 @@ impl Inspector {
             &session,
             window,
             |this, _, event: &StudioEvent, window, cx| match event {
-                StudioEvent::DocumentChanged(changes) if changes.intersects(SHOWN) => {
-                    this.follow(*changes, window, cx);
+                StudioEvent::DocumentChanged(changes) => {
+                    if changes.intersects(SHOWN) {
+                        this.follow(*changes, window, cx);
+                    }
+                    this.look_again(cx);
                 }
                 StudioEvent::SelectionChanged => this.selection_changed(window, cx),
                 StudioEvent::StateChanged => this.follow(Changes::empty(), window, cx),
@@ -163,6 +172,7 @@ impl Inspector {
             |this, _, event: &PlaybackEvent, window, cx| {
                 if *event == PlaybackEvent::RecordsRead {
                     this.follow(Changes::CAPTIONS, window, cx);
+                    this.look_again(cx);
                 }
             },
         ));
@@ -184,6 +194,7 @@ impl Inspector {
         let mut this = Inspector {
             looks: Looks::new(&paths, cx),
             captions: Captions::new(&paths),
+            tidy: Tidy::new(window, cx),
             session,
             playback,
             timeline,
@@ -356,6 +367,8 @@ impl Inspector {
             self.slide_speed(value, window, cx);
         } else if let What::Picked(knob) = what {
             self.slide_picked(knob, value, cx);
+        } else if let What::Silence(knob) = what {
+            self.slide_silence(knob, value, cx);
         } else if let Some((step, op)) = what.change(value) {
             self.keep_changing(what, step, [op], cx);
         } else {
@@ -458,7 +471,8 @@ impl Render for Inspector {
         self.draws += 1;
         self.keep_focus_in_view(window, cx);
         let t = tokens(cx).clone();
-        let document = self.document(cx);
+        let page = self.review_page(&t, window, cx);
+        let document = self.document(cx).filter(|_| page.is_none());
         let rows: Vec<AnyElement> = document.map_or_else(Vec::new, |document| {
             let why = self.why_not(cx).map(|why| rows::reason(why, &t));
             let style = &document.style;
@@ -494,25 +508,25 @@ impl Render for Inspector {
                 });
             },
         );
+        let body = div()
+            .id("inspector-body")
+            .accessible(Role::TabPanel, self.tab.label())
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap(rows::GAP)
+            .p(t.metrics.inspector_padding)
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .children(rows)
+            .into_any_element();
         div()
             .flex()
             .flex_col()
             .size_full()
             .child(self.tab_row(&t, cx))
-            .child(
-                div()
-                    .id("inspector-body")
-                    .accessible(Role::TabPanel, self.tab.label())
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .gap(rows::GAP)
-                    .p(t.metrics.inspector_padding)
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .children(rows),
-            )
+            .child(page.unwrap_or(body))
             .child(presses.absolute().size_0())
     }
 }

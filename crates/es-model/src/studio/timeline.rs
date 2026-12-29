@@ -2,6 +2,7 @@ use super::ids::{AnnotationId, ClipId, MarkerId, MaskId, SceneId, SourceId, Titl
 use super::look::Layout;
 use super::sound::ClipTrack;
 use super::time::{FrameRate, Ticks};
+use crate::AudioTrack;
 use crate::shape::{AnnoShape, TextProps};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,14 @@ pub struct Offsets {
 
 impl Offsets {
     pub const LIMIT: Ticks = Ticks::from_millis(2000);
+
+    pub fn of(&self, role: Option<AudioTrack>) -> Ticks {
+        match role {
+            Some(AudioTrack::Mic) => self.mic,
+            Some(AudioTrack::System) => self.system,
+            None => Ticks::ZERO,
+        }
+    }
 }
 
 /// Paths are relative to the project folder, or absolute for a linked file.

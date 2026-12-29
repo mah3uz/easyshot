@@ -1,7 +1,7 @@
 use super::{Inspector, Now, words};
 use crate::export::bytes;
 use crate::inspector::rows::{
-    DIMMED, choice_row, column, drop_button, group, note, reason, refused, title,
+    DIMMED, choice_row, column, drop_button, group, names_of, note, reason, refused, title,
 };
 use crate::progress::{Progress, cancel_button};
 use crate::strings::fl;
@@ -223,11 +223,8 @@ impl Inspector {
         if sources.is_empty() {
             return None;
         }
-        let names = sources.iter().filter_map(|id| document.source(*id));
-        let names: Vec<_> = names
-            .map(|s| s.path.file_name().unwrap_or_default().to_string_lossy())
-            .collect();
-        let words = fl!("studio-captions-not-heard", names = names.join(", "));
+        let names = names_of(document, &sources);
+        let words = fl!("studio-captions-not-heard", names = names);
         let label = match self.to_download() {
             Some(size) => fl!("studio-captions-download-and-listen", size = size),
             None => fl!("studio-captions-listen"),

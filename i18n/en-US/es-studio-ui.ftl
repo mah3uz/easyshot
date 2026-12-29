@@ -701,6 +701,50 @@ studio-loudness-target = Loudness in LUFS
 studio-loudness-quiet = Quiet, like television
 studio-loudness-usual = Usual, like a podcast
 studio-loudness-loud = Loud, like music online
+studio-tidy = Tidy Up
+studio-tidy-silences = Find Silences…
+studio-tidy-fillers = Find Filler Words…
+studio-tidy-help = You look over what is found before it is removed.
+studio-tidy-all = Remove all of them
+studio-tidy-tick = Remove
+studio-tidy-place = { $name } at { $at }, { $length } long
+studio-tidy-shorter = { $length } shorter
+studio-tidy-everything = That is the whole video. Untick something to keep it.
+studio-silence = Silence
+studio-silences = Silences
+studio-silence-level = Quieter than
+studio-silence-length = Longer than
+studio-silence-kept = Kept at each end
+studio-silence-reading = Reading the sound…
+studio-silence-cancel = Cancel finding silences
+studio-silence-needs = Finding silences needs { $tool }, which is not installed.
+studio-silence-unread = The sound can't be read.
+studio-silences-no-sound = This video has no sound to find silences in.
+studio-silences-none = No silences like this. Try a louder level or a shorter length.
+studio-silences-left-out = Not looked at, because it has no sound: { $names }
+studio-silences-count = { $ticked } of { $all } silences
+studio-silences-remove = { $places ->
+    [one] Remove { $places } Silence
+   *[other] Remove { $places } Silences
+}
+studio-silences-removed = { $places ->
+    [one] { $places } silence removed. The video is { $length } shorter.
+   *[other] { $places } silences removed. The video is { $length } shorter.
+}
+studio-fillers = Filler Words
+studio-fillers-need-words = Filler words are found in what was said, and this video has no captions yet. Make them first.
+studio-fillers-to-captions = Go to Captions
+studio-fillers-none = No filler words were found.
+studio-fillers-left-out = Not looked at, because only English filler words are known: { $names }
+studio-fillers-count = { $ticked } of { $all } filler words
+studio-fillers-remove = { $places ->
+    [one] Remove { $places } Filler Word
+   *[other] Remove { $places } Filler Words
+}
+studio-fillers-removed = { $places ->
+    [one] { $places } filler word removed. The video is { $length } shorter.
+   *[other] { $places } filler words removed. The video is { $length } shorter.
+}
 studio-music = Music
 studio-music-help = Music repeats to the end of the video and gets quieter when someone speaks.
 studio-music-add = Add Music…
@@ -759,6 +803,8 @@ studio-step-denoise = Change Noise Reduction
 studio-step-mono = Change Same Sound on Both Sides
 studio-step-loudness = Change Even Loudness
 studio-step-loudness-target = Change Loudness Target
+studio-step-silences = Remove Silences
+studio-step-fillers = Remove Filler Words
 studio-step-captions-make = Make Captions
 studio-step-captions-show = Show Captions
 studio-step-captions-hide = Hide Captions

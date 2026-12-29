@@ -1,7 +1,7 @@
 use super::host::Host;
 use super::{Failure, Output, apply, invalid, open, transcript};
 use es_model::studio::{EditDocument, WordId};
-use es_studio::ops::{ApplyError, Batch, Cut, Op, OutputSpan};
+use es_studio::ops::{ApplyError, Batch};
 use es_studio::{TimeMap, plan_cut, spoken};
 use serde_json::json;
 use std::ops::Range;
@@ -51,18 +51,8 @@ pub(super) fn apply_cuts(
             "length_before": length, "length_after": length
         })));
     }
-    let fps = doc.fps;
-    let mut batch = Batch::new(cuts.iter().map(|frames| {
-        Op::from(Cut {
-            range: None,
-            output_range: Some(OutputSpan {
-                start: fps.frame_start(frames.start),
-                end: fps.frame_start(frames.end),
-            }),
-        })
-    }));
-    // The frames were counted in this document.
-    batch.base_rev = base_rev.or(Some(doc.rev));
+    let mut batch = Batch::cutting(doc, cuts);
+    batch.base_rev = base_rev.or(batch.base_rev);
     batch.label = Some(label.to_owned());
     apply::apply(host, dir, &batch, dry_run, || {})
 }

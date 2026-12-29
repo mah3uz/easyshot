@@ -23,6 +23,8 @@ mod inspector_picked_clips_looks;
 mod inspector_picked_images;
 mod inspector_picked_looks;
 mod inspector_picked_sounds;
+mod inspector_review;
+mod inspector_review_looks;
 mod inspector_saved;
 mod inspector_saved_looks;
 mod inspector_sound_looks;

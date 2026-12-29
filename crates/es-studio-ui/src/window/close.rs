@@ -46,8 +46,9 @@ impl StudioWindow {
         self.frames.update(cx, |frames, _| frames.stop());
         self.sources.update(cx, |s, cx| s.cancel_adding(cx));
         let listening = self.inspector_view.update(cx, |i, cx| i.stop_captions(cx));
+        let reading = self.inspector_view.update(cx, |i, cx| i.close_review(cx));
         cx.spawn(async move |this, cx| {
-            if let Some(ended) = listening {
+            for ended in listening.into_iter().chain(reading) {
                 let _ = ended.await;
             }
             let may_close = Self::settle(&this, cx).await.unwrap_or(true);
