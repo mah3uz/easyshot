@@ -90,14 +90,17 @@ endpoint is `runtimeConfig.public.plausible` in `nuxt.config.ts`. Nothing is sen
 localhost. To leave your own visits out, run `localStorage.plausible_ignore = "true"` in the
 browser console on the live site.
 
-## Hero clip
+## Clips
 
-`public/img/hero/` holds the hero's 12-second loop as WebM (AV1) and MP4 (H.264) without sound,
-and its poster. It is a real area capture of the demo shop, recorded with
-`easyshot agent record`, with the pauses cut and a slight zoom on the card. `LoopClip.vue`
-plays it while it is on screen; with `prefers-reduced-motion` the poster stays. The scene is
-`demo/desktop.html` (wallpaper), `demo/index.html#order` and `demo/terminal.sh`, recorded as a
-1600×900 area with Settings › Overlay › Card size on Large.
+`public/img/hero/` and `public/img/editor/` each hold a silent loop as WebM (AV1) and MP4
+(H.264), and its poster. `LoopClip.vue` plays a clip while it is on screen; with
+`prefers-reduced-motion` the poster stays.
+
+Both show the real easyshot in a headless sway session, moved by a scripted pointer and
+keyboard and filmed from that session's screen at 1.5× scale. The hero is an area capture of
+`demo/hero.html`, a page that draws the desktop with the shop's order page and a terminal on
+it, with a slight zoom on the card. The editor clip opens a picture of
+`demo/index.html?width=1200&email#order`.
 
 ## Tour video
 
@@ -123,10 +126,9 @@ with their container (container query units in `ShotWindow.vue`).
 
 ## Media to replace
 
-Apart from the hero and the editor, every picture of the app on the site is an HTML mock-up. Each should become real footage
-recorded with easyshot itself, on a real Hyprland session, at 2× scale. Record with
-easyshot's own recorder, export from its trim viewer, and keep each file small: AV1 or
-H.264 MP4 with a WebM fallback, no audio, muted autoplay loop, `playsinline`, and a poster
+Apart from the hero and the editor, every picture of the app on the site is an HTML mock-up. Each should become
+real footage of easyshot, filmed as in "Clips". Keep each file small: WebM (AV1) with an
+H.264 MP4 fallback, no audio, muted autoplay loop, `playsinline`, and a poster
 frame (AVIF or WebP) for `prefers-reduced-motion` and slow connections.
 
 | Slot | Component | What to record | Format |

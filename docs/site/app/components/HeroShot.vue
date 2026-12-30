@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The hero picture: a real recording of an area capture, made with easyshot, on a silent loop.
+// The hero picture: easyshot capturing an area of a demo desktop, on a silent loop.
 // It is also the tour's poster: nothing is requested from YouTube until it is clicked.
 const { playing, play } = useTour()
 const frame = ref<HTMLIFrameElement | null>(null)
