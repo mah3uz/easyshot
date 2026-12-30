@@ -7,7 +7,10 @@ iframe, pre { position: absolute; margin: 0; border: 0; border-radius: 10px; box
 iframe { left: 70px; top: 70px; width: 940px; height: 529px }
 pre { left: 1080px; top: 132px; box-sizing: border-box; width: 460px; height: 200px; padding: 30px 20px; background: #062a36; color: #a0bec3; font: 14.5px/20px 'JetBrains Mono', 'Noto Sans Mono', monospace }
 b { font-weight: 400; color: #62edd4 } i { font-style: normal; color: #ff7d92 } u { text-decoration: none; color: #e8f7f6 }
+@media (max-width: 1300px) { iframe { left: 40px; top: 90px; transform: scale(.745); transform-origin: 0 0 } pre { display: none } }
+html:has(#bare:target) :is(iframe, pre) { display: none }
 </style>
+<i id="bare"></i>
 <iframe src="index.html?width=940#order"></iframe>
 <pre><b>$</b> <u>npm test order-total</u>
 

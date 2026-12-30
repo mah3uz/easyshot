@@ -10,7 +10,7 @@ const ways = {
   },
   CLI: {
     note: 'Any agent or script can run the commands itself. <code>agent list windows</code> gives each window\'s id, and with <code>--json</code> every command prints exactly one JSON object, errors included.',
-    code: 'easyshot agent capture --window 0x55d1c7a4e2b0 --json',
+    code: 'easyshot agent capture --window 0x55d1c7a4e2b0 --json | jq',
   },
 }
 
@@ -18,8 +18,29 @@ type Way = keyof typeof ways
 const names = Object.keys(ways) as Way[]
 const active = ref<Way>('MCP')
 
-const captureReply =
-  '{"ok": true, "kind": "capture", "path": "/home/you/.local/share/easyshot/library/easyshot_2026-11-11-10-24-07.png", "width": 1920, "height": 1200, "scale": 1.5, "window": {"id": "0x55d1c7a4e2b0", "app_id": "firefox", "title": "Pull requests", "x": 0, "y": 0, "width": 1280, "height": 800, "output": "DP-1", "focused": true}, "redaction": {"applied": true, "regions": 2}}'
+const captureReply = `{
+  "ok": true,
+  "kind": "capture",
+  "path": "/home/you/.local/share/easyshot/library/easyshot_2026-11-11-10-24-07.png",
+  "width": 1920,
+  "height": 1200,
+  "scale": 1.5,
+  "window": {
+    "id": "0x55d1c7a4e2b0",
+    "app_id": "firefox",
+    "title": "Pull requests",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 800,
+    "output": "DP-1",
+    "focused": true
+  },
+  "redaction": {
+    "applied": true,
+    "regions": 2
+  }
+}`
 </script>
 
 <template>
@@ -35,7 +56,7 @@ const captureReply =
             <li v-for="t in mcpTools" :key="t"><code>{{ t }}</code></li>
           </ul>
         </template>
-        <CodeBlock v-else-if="active === 'CLI'" label="Prints" :code="captureReply" class="[&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere]" />
+        <CodeBlock v-else-if="active === 'CLI'" label="Prints" :code="captureReply" />
       </div>
     </SwapPanel>
   </div>

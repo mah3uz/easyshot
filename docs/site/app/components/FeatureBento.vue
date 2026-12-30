@@ -49,9 +49,7 @@ const tiles = [
         </div>
         <!-- scroll -->
         <div v-else-if="t.art === 'scroll'" class="absolute inset-0 overflow-hidden rounded-card-sm border border-line bg-surface-2">
-          <div class="grid gap-1.5 p-3 transition-transform duration-[1.6s] ease-out-soft group-hover:-translate-y-14">
-            <i v-for="n in 9" :key="n" class="h-2 rounded-full bg-line-strong" :style="{ width: `${50 + ((n * 23) % 45)}%` }" />
-          </div>
+          <img :src="shotUrl('orders', 640)" alt="" class="w-full transition-transform duration-[1.6s] ease-out-soft group-hover:-translate-y-[calc(100%-92px)]" loading="lazy" width="640" height="360" />
         </div>
         <!-- pin -->
         <div v-else-if="t.art === 'pin'" class="absolute inset-0 grid place-items-center">

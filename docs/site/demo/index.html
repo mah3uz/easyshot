@@ -154,6 +154,7 @@ const show = () => {
 document.getElementById('email').hidden = !new URLSearchParams(location.search).has('email')
 const fit = () => (document.documentElement.style.zoom = (new URLSearchParams(location.search).get('width') || innerWidth) / 900)
 addEventListener('hashchange', show)
+addEventListener('click', () => (location.hash = { checkout: 'order', order: 'orders' }[location.hash.slice(1)] || 'checkout'))
 addEventListener('resize', fit)
 show()
 fit()

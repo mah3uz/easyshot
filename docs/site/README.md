@@ -92,15 +92,18 @@ browser console on the live site.
 
 ## Clips
 
-`public/img/hero/` and `public/img/editor/` each hold a silent loop as WebM (AV1) and MP4
-(H.264), and its poster. `LoopClip.vue` plays a clip while it is on screen; with
+`public/img/` has a folder for each clip (`hero`, `editor`, `redact`, `record`, `trim`,
+`studio`, `share`): a silent loop as WebM (AV1) and MP4 (H.264), and its poster. `LoopClip.vue` plays a clip while it is on screen; with
 `prefers-reduced-motion` the poster stays.
 
-Both show the real easyshot in a headless sway session, moved by a scripted pointer and
+All show the real easyshot in a headless sway session, moved by a scripted pointer and
 keyboard and filmed from that session's screen at 1.5× scale. The hero is an area capture of
 `demo/hero.html`, a page that draws the desktop with the shop's order page and a terminal on
 it, with a slight zoom on the card. The editor clip opens a picture of
-`demo/index.html?width=1200&email#order`.
+`demo/index.html?width=1200&email#order`, and the Smart Redaction clip one of `demo/note.html`,
+whose values are made up. The recording clip records `demo/index.html#checkout` as a window
+over `demo/hero.html#bare`; the trim and Easy Studio clips open a recording of the same page.
+In the share clip the upload goes to a stand-in service on the same computer.
 
 ## Tour video
 
@@ -121,23 +124,15 @@ poster. The first click sends a "Tour played" event to Plausible.
 ## Responsive
 
 The layout is checked from 320 px to 1920 px wide: no horizontal scrolling, and no text
-pushed off the screen. The navigation folds into a menu below 1024 px. The mock-ups scale
-with their container (container query units in `ShotWindow.vue`).
+pushed off the screen. The navigation folds into a menu below 1024 px.
 
 ## Media to replace
 
-Apart from the hero and the editor, every picture of the app on the site is an HTML mock-up. Each should become
-real footage of easyshot, filmed as in "Clips". Keep each file small: WebM (AV1) with an
-H.264 MP4 fallback, no audio, muted autoplay loop, `playsinline`, and a poster
-frame (AVIF or WebP) for `prefers-reduced-motion` and slow connections.
+These are still drawn, or could be real pictures of easyshot:
 
 | Slot | Component | What to record | Format |
 |---|---|---|---|
 | Feature grid | `FeatureBento.vue` | One 3–5 s loop or still per tile: area, window highlight, OCR copying text, colour picker, scrolling capture growing, a pin over windows, the countdown, recording, the deck. | 16:9 or 2:1, 1200 px wide, under 400 KB each |
-| Smart Redaction | `pages/index.vue` | A screenshot with an e-mail, a token, a card number and an IP address; press the redaction button and watch the pixelate shapes appear. Use made-up values only. | 4:3 loop, 4–6 s |
-| Recording | `RecordMock.vue` | Start an area recording: countdown, the highlighted area, the control bar with the clock running, pause and resume, stop, then the trim viewer opening. | 16:10 loop, 8–10 s |
-| Easy Studio | `StudioMock.vue` | Open a recording in Easy Studio with captions made: play over a zoom, click a word in Words, split a clip and delete a part, then press Export. Keep the interactive mock-up as a fallback, or show the video above it. | 16:10 loop, 12–15 s, 2560×1600 |
-| Share | `ShareMock.vue` | Press Share on a deck card, pick 7 days and press Share; the toast shows Link copied with the upload's progress, then Shared with Open and Copy Link. | 16:10 loop, 6–8 s |
 | Keyboard | `BindSnippet.vue` | Settings › Shortcuts: Copy Snippet for Hyprland, then Check marking a key that is already bound. | still, 2× PNG or WebP |
 | Open Graph | `scripts/og.mjs` | Replace the drawn window with a real editor screenshot once one exists. | 1200×630 PNG, under 300 KB |
 

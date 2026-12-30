@@ -304,15 +304,13 @@ useHead({
     <section class="py-24 sm:py-32">
       <div class="container-x grid items-center gap-12 md:grid-cols-2">
         <div v-reveal class="relative order-2 md:order-1">
-          <div class="card relative overflow-hidden p-6">
-            <div class="grid gap-3 font-mono text-[13px] sm:text-sm">
-              <div v-for="row in [['email', 'jane.cooper@example.com'], ['token', 'sk_live_51HxQ…9fA2'], ['card', '4242 1234 5678 9010'], ['ip', '192.168.1.24']]" :key="row[0]" class="flex items-center gap-3">
-                <span class="w-14 text-fg-3">{{ row[0] }}</span>
-                <span class="rd-cover relative rounded-md px-2 py-1">{{ row[1] }}</span>
-              </div>
-            </div>
-            <p class="mt-6 flex items-center gap-2 text-[13px] text-fg-3"><Icon name="eye-off" :size="15" class="text-accent" /> Added 4 redactions</p>
-          </div>
+          <LoopClip
+            name="redact"
+            class="h-auto w-full rounded-card border border-line-strong shadow-float"
+            :width="1280"
+            :height="930"
+            label="Smart Redaction in the easyshot editor: one click covers an email address, a card number, an IP address and an access token"
+          />
         </div>
         <div v-reveal="0.1" class="order-1 grid gap-4 md:order-2">
           <span class="eyebrow"><Icon name="eye-off" :size="15" />Smart Redaction</span>
@@ -345,29 +343,47 @@ useHead({
             <li class="flex items-center gap-3"><Icon name="film" :size="17" class="text-accent" /> <a href="#trim" class="underline decoration-line-strong underline-offset-4 hover-motion hover:text-accent">Trim viewer with MP4, WebM and GIF export</a></li>
           </ul>
         </div>
-        <div v-reveal="0.1"><RecordMock /></div>
+        <div v-reveal="0.1">
+          <LoopClip
+            name="record"
+            class="h-auto w-full rounded-card border border-line-strong shadow-float"
+            :width="1440"
+            :height="900"
+            label="Recording a window with easyshot: choose the window, a countdown from three, the control bar with its clock, then the recording lands as a card"
+          />
+        </div>
       </div>
     </section>
 
     <!-- Trim viewer -->
     <section id="trim" class="bg-bg-2/60 pb-24 sm:pb-32">
-      <div class="container-x grid items-center gap-12 md:grid-cols-[1.1fr_1fr]">
-        <div v-reveal class="order-2 md:order-1"><TrimMock /></div>
-        <div v-reveal="0.1" class="order-1 grid gap-4 md:order-2 [&_code]:rounded-md [&_code]:border [&_code]:border-line [&_code]:bg-surface-2 [&_code]:px-1.5 [&_code]:py-px [&_code]:text-[0.88em] [&_code]:whitespace-nowrap [&_code]:text-fg">
-          <span class="eyebrow"><Icon name="film" :size="15" />Edit your recording</span>
-          <h2 class="text-[clamp(32px,4.4vw,50px)] leading-[1.05]">Trim it, tune it, export it.</h2>
-          <p class="text-lg text-fg-2">
+      <div class="container-x grid grid-cols-[minmax(0,1fr)] gap-14 [&_code]:rounded-md [&_code]:border [&_code]:border-line [&_code]:bg-surface-2 [&_code]:px-1.5 [&_code]:py-px [&_code]:text-[0.88em] [&_code]:whitespace-nowrap [&_code]:text-fg">
+        <div class="grid items-end gap-8 md:grid-cols-2">
+          <div v-reveal class="grid gap-4">
+            <span class="eyebrow"><Icon name="film" :size="15" />Edit your recording</span>
+            <h2 class="text-[clamp(34px,5vw,56px)] leading-[1.05]">Trim it, tune it,<br />export it.</h2>
+          </div>
+          <p v-reveal="0.1" class="text-lg text-fg-2">
             The trim viewer opens from a recording's card, from the gallery, or with <code>easyshot open video.mp4</code>.
             Cut the ends, set the sound, pick a look, and export. When a trim is not enough,
             <a href="#studio" class="text-accent underline underline-offset-4">Open in Studio</a>.
           </p>
-          <ul class="grid gap-2.5 pt-2">
-            <li v-for="(p, i) in trimPoints" :key="p" v-reveal="i * 0.05" class="flex gap-3 text-[15px] text-fg-2">
-              <span class="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-accent-soft text-accent"><Icon name="check" :size="12" /></span>
-              <span v-html="p" />
-            </li>
-          </ul>
         </div>
+        <div v-reveal="0.1">
+          <LoopClip
+            name="trim"
+            class="h-auto w-full rounded-card border border-line-strong shadow-float"
+            :width="1600"
+            :height="900"
+            label="The trim viewer: both ends are cut, the part that is left plays, a vivid look and 1080p are chosen, and the video is exported"
+          />
+        </div>
+        <ul class="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+          <li v-for="(p, i) in trimPoints" :key="p" v-reveal="i * 0.05" class="flex gap-3 text-[15px] text-fg-2">
+            <span class="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-accent-soft text-accent"><Icon name="check" :size="12" /></span>
+            <span v-html="p" />
+          </li>
+        </ul>
       </div>
     </section>
 
@@ -382,10 +398,18 @@ useHead({
           <p v-reveal="0.1" class="text-lg text-fg-2">
             Easy Studio is the video editor inside easyshot. Cut out the dull parts, zoom in on what matters, add captions
             and sound, and export. Your recording is never changed. Here, the checkout
-            recording becomes a bug report. Drag along the timeline below to see how it works.
+            recording becomes a bug report.
           </p>
         </div>
-        <div v-reveal="0.1"><StudioMock /></div>
+        <div v-reveal="0.1">
+          <LoopClip
+            name="studio"
+            class="h-auto w-full rounded-card border border-line-strong shadow-float"
+            :width="1600"
+            :height="1000"
+            label="Easy Studio: a recording is cut and zoomed, captions sit under the picture, and the video is exported"
+          />
+        </div>
         <ul class="grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
           <li v-for="(p, i) in studioPoints" :key="p.title" v-reveal="(i % 3) * 0.07" class="grid content-start gap-2">
             <h3 class="flex items-center gap-2.5 text-lg"><Icon :name="p.icon" :size="19" class="shrink-0 text-accent" />{{ p.title }}</h3>
@@ -422,7 +446,15 @@ useHead({
               </li>
             </ul>
           </div>
-          <div v-reveal="0.1"><ShareMock /></div>
+          <div v-reveal="0.1">
+            <LoopClip
+              name="share"
+              class="h-auto w-full rounded-card border border-line-strong shadow-float"
+              :width="1440"
+              :height="900"
+              label="Sharing from a capture card: a title, 7 days, then the link is copied while the picture uploads"
+            />
+          </div>
         </div>
         <div class="grid gap-4 md:grid-cols-2">
           <article v-for="(t, i) in shareTargets" :key="t.title" v-reveal="i * 0.07" class="card grid content-start gap-4 p-6 sm:p-8">
@@ -550,34 +582,3 @@ useHead({
     </section>
   </div>
 </template>
-
-<style>
-.rd-cover {
-  color: var(--fg);
-  background: var(--surface-2);
-}
-.rd-cover::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 6px;
-  background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.14) 0 8px, transparent 8px 16px),
-    repeating-linear-gradient(0deg, rgba(4, 48, 64, 0.14) 0 8px, transparent 8px 16px), #7fa9b3;
-  transform-origin: left;
-  transform: scaleX(0);
-  transition: transform 0.8s cubic-bezier(0.65, 0, 0.35, 1);
-}
-.is-in .rd-cover::after {
-  transform: scaleX(1);
-}
-.is-in div:nth-child(2) > .rd-cover::after {
-  transition-delay: 0.15s;
-}
-.is-in div:nth-child(3) > .rd-cover::after {
-  transition-delay: 0.3s;
-}
-.is-in div:nth-child(4) > .rd-cover::after {
-  transition-delay: 0.45s;
-}
-</style>
