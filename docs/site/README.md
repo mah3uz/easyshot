@@ -10,7 +10,7 @@ v4, generated as a static site and served by Cloudflare Workers static assets.
 - `/terms`: the Terms of Service for easyshot Free (`app/pages/terms.vue`)
 - `/sitemap.xml` and `/robots.txt` are made at build time from `server/routes/`
 
-The mock-ups (hero, editor, recording bar, Easy Studio) are HTML in `app/components/`, so they theme
+The mock-ups (editor, recording bar, Easy Studio) are HTML in `app/components/`, so they theme
 themselves. The pages inside them are real captures; the app around them stands in for real footage, see "Media to replace" below.
 
 The logo comes from `branding/`, the editor's background swatches from the app's own
@@ -49,7 +49,7 @@ never black: a gradient of the logo's deep teals (`--page-grad`) under three slo
 glows (`--blob-1` to `--blob-3`, teal, ocean blue and a little indigo), drawn by the fixed
 `.page-bg` layer in `app.vue`. Each glow is a soft radial gradient, not a `filter: blur()`,
 which the compositor would redo every frame. Cards and panels are translucent, so the gradient
-shows through them. Only the header and panels over pictures (the hero's top bar and play
+shows through them. Only the header and panels over pictures (the hero's play
 button, the recording mock's control bar) keep a backdrop blur: over the drifting glows a blur
 changes nothing you can see and is redone every frame.
 Looping animations move only `transform` and `opacity`. The choice is kept in `localStorage` (`es-theme`) and
@@ -90,13 +90,21 @@ endpoint is `runtimeConfig.public.plausible` in `nuxt.config.ts`. Nothing is sen
 localhost. To leave your own visits out, run `localStorage.plausible_ignore = "true"` in the
 browser console on the live site.
 
+## Hero clip
+
+`public/img/hero/` holds the hero's 12-second loop as WebM (AV1) and MP4 (H.264) without sound,
+and its poster. It is a real area capture of the demo shop, recorded with
+`easyshot agent record`, with the pauses cut and a slight zoom on the card. `HeroShot.vue`
+starts it on load; with `prefers-reduced-motion` the poster stays. The scene is
+`demo/desktop.html` (wallpaper), `demo/index.html#order` and `demo/terminal.sh`, recorded as a
+1600×900 area with Settings › Overlay › Card size on Large.
+
 ## Tour video
 
 The home page's tour is the narrated film on YouTube, id `E9iNJuJ-Q7g`. It plays inside the
 hero picture (`app/components/HeroShot.vue`, `#tour`): hovering the picture shows a play
 button over it (on touch screens the button is always shown), and a click on it, or on the
-"Watch the intro" button under the picture, puts a `youtube-nocookie.com` player in its place
-while the box eases to 16:9. Nothing is requested from YouTube until then. The embed sets
+"Watch the intro" button under the picture, puts a `youtube-nocookie.com` player in its place. Nothing is requested from YouTube until then. The embed sets
 `cc_load_policy=0`, so captions start off. The video's ID, title and length live in
 `app/utils/tour.ts`, which also feeds the page's `VideoObject` data; that data's thumbnail,
 the film's end card at 1920 px (`public/img/tour/poster-1920.webp`), is the only use of the
@@ -115,7 +123,7 @@ with their container (container query units in `ShotWindow.vue`).
 
 ## Media to replace
 
-Every picture of the app on the site is an HTML mock-up. Each should become real footage
+Apart from the hero, every picture of the app on the site is an HTML mock-up. Each should become real footage
 recorded with easyshot itself, on a real Hyprland session, at 2× scale. Record with
 easyshot's own recorder, export from its trim viewer, and keep each file small: AV1 or
 H.264 MP4 with a WebM fallback, no audio, muted autoplay loop, `playsinline`, and a poster
@@ -123,7 +131,6 @@ frame (AVIF or WebP) for `prefers-reduced-motion` and slow connections.
 
 | Slot | Component | What to record | Format |
 |---|---|---|---|
-| Hero | `HeroShot.vue` | A full desktop with a browser and a terminal. Press the capture key, drag an area over the browser, adjust a handle, release; the card slides into the deck, hover it to show Copy and Save. | 16:9 loop, 8–12 s, 2560×1440, under 2.5 MB, plus a poster |
 | Feature grid | `FeatureBento.vue` | One 3–5 s loop or still per tile: area, window highlight, OCR copying text, colour picker, scrolling capture growing, a pin over windows, the countdown, recording, the deck. | 16:9 or 2:1, 1200 px wide, under 400 KB each |
 | Editor | `EditorMock.vue` | Open a capture in the editor; draw an arrow and a box, add a step number, run Smart Redaction, then change background, padding, corners and camera 3D in the inspector. Keep the interactive mock-up as a fallback, or show the video above it. | 16:10 loop, 12–15 s, 2560×1600 |
 | Smart Redaction | `pages/index.vue` | A screenshot with an e-mail, a token, a card number and an IP address; press the redaction button and watch the pixelate shapes appear. Use made-up values only. | 4:3 loop, 4–6 s |
@@ -135,5 +142,4 @@ frame (AVIF or WebP) for `prefers-reduced-motion` and slow connections.
 
 Rules for the footage: a clean demo user and made-up data (no real e-mail addresses, tokens
 or hostnames), a wallpaper from `assets/wallpapers/`, the default light and dark themes,
-English locale, and the pointer visible. A dark-mode version of the hero is worth recording
-too, chosen with `<picture>` or a `prefers-color-scheme` media query.
+English locale, and the pointer visible.

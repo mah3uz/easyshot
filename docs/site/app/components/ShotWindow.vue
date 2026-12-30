@@ -1,12 +1,10 @@
 <script setup lang="ts">
 // A captured web page: a real capture of the demo shop, in a browser window drawn in HTML.
-// It scales with its container (container query units), so it works from deck-card size
-// to full width. `redact` covers the e-mail with a pixelate shape, as Smart Redaction does.
+// It scales with its container (container query units), so it works at any
+// width. `redact` covers the e-mail with a pixelate shape, as Smart Redaction does.
 // Its own corner is a fixed length: cqw on the container itself would resolve against an outer container.
-const props = withDefaults(defineProps<{ shot: ShotKey; redact?: boolean; eager?: boolean; chrome?: boolean; radius?: string }>(), {
+const props = withDefaults(defineProps<{ shot: ShotKey; redact?: boolean; radius?: string }>(), {
   redact: false,
-  eager: false,
-  chrome: true,
   radius: 'var(--radius-card-xs)',
 })
 const p = computed(() => shots[props.shot])
@@ -14,7 +12,7 @@ const p = computed(() => shots[props.shot])
 
 <template>
   <div class="@container overflow-hidden bg-white text-[#0a2631]" :style="{ borderRadius: radius }">
-    <div v-if="chrome" class="flex items-center gap-[1.4cqw] bg-[#eef3f5] px-[2cqw]" style="height: 6.4cqw">
+    <div class="flex items-center gap-[1.4cqw] bg-[#eef3f5] px-[2cqw]" style="height: 6.4cqw">
       <span class="flex gap-[0.9cqw]"><i v-for="c in ['#ff5f57', '#febc2e', '#28c840']" :key="c" class="block rounded-full" :style="{ background: c, width: '1.5cqw', height: '1.5cqw' }" /></span>
       <span class="mx-auto truncate rounded-full bg-white px-[2cqw] text-[#5c7680]" style="font-size: 1.8cqw; line-height: 3.6cqw; width: 46%">{{ p.url }}</span>
     </div>
@@ -27,7 +25,7 @@ const p = computed(() => shots[props.shot])
         class="absolute inset-0 size-full object-cover"
         width="1600"
         height="900"
-        :loading="eager ? 'eager' : 'lazy'"
+        loading="lazy"
         decoding="async"
        
         onerror="this.style.display='none'"
