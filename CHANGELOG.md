@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-31T00:11:59+06:00
+
 ### New
 
 - Show or hide the cursor in any recording, from the recording panel, Settings or `agent record start --no-cursor`.
