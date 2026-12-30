@@ -1,4 +1,5 @@
 mod crop_bar;
+mod import_images;
 mod preview;
 pub mod redact;
 mod share;
@@ -111,6 +112,7 @@ pub struct EditorWindow {
     export: Action,
     copy: Action,
     error: Option<SharedString>,
+    copied_shape_clipboard: Option<import_images::ClipboardSnapshot>,
     pub(crate) redact: redact::State,
     redact_toast: Option<redact::Toast>,
     ocr: es_ocr::OcrOptions,
@@ -143,6 +145,7 @@ impl EditorWindow {
             export: Action::default(),
             copy: Action::default(),
             error: None,
+            copied_shape_clipboard: None,
             redact: redact::State::default(),
             redact_toast: None,
             ocr: es_ocr::OcrOptions::default(),
@@ -568,6 +571,9 @@ impl Render for EditorWindow {
                 if !w.run_command(a.0, window, cx) {
                     cx.propagate();
                 }
+            }))
+            .on_drop(cx.listener(|w, paths: &gpui::ExternalPaths, window, cx| {
+                w.drop_images(paths, window, cx);
             }))
             .on_key_down(cx.listener(|w, e, _, cx| w.on_editor_key(e, cx)))
             .on_key_up(cx.listener(|w, _, _, _| w.held = None))

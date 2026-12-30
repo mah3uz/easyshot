@@ -343,6 +343,7 @@ editor-close = Close
 editor-loading-a11y = Loading screenshot
 editor-inspector-a11y = Inspector
 editor-error-copy = Failed to copy annotation: { $error }
+editor-error-import-image = Could not read an image from the clipboard or dropped files.
 editor-error-export = Failed to export image: { $error }
 editor-error-save = Failed to save annotation: { $error }
 editor-save-panel-title = Export Screenshot

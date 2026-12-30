@@ -450,6 +450,7 @@ impl Document {
                     true,
                 ))
             }
+            ShapeKind::Image(p) => filled_rect(p.w, p.h),
             ShapeKind::Redaction(p) => filled_rect(p.w, p.h),
             ShapeKind::Highlight(p) => filled_rect(p.w, p.h),
             ShapeKind::Numbered(p) => Arc::new(Ellipse2d::new(p.diameter, p.diameter, true)),

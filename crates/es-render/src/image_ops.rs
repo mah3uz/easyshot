@@ -85,3 +85,17 @@ pub fn resize_premultiplied(
     }
     Some(())
 }
+
+pub fn opaque_bounds(base: &RgbaImage) -> es_geom::Rect {
+    let (mut left, mut top, mut right, mut bottom) = (base.width(), base.height(), 0, 0);
+    for (y, mut row) in base.rows().enumerate() {
+        if let Some(first) = row.clone().position(|p| p.0[3] != 0) {
+            let last = row.rposition(|p| p.0[3] != 0).unwrap_or(first);
+            left = left.min(first as u32);
+            right = right.max(last as u32 + 1);
+            top = top.min(y as u32);
+            bottom = y as u32 + 1;
+        }
+    }
+    es_geom::Rect::new(left.into(), top.into(), right.into(), bottom.into())
+}

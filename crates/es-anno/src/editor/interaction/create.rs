@@ -68,7 +68,7 @@ impl Editor {
     }
 
     fn page_stroke(&self) -> f64 {
-        self.viewport.page_stroke_width(self.current.stroke_width)
+        self.page_stroke_width(self.current.stroke_width)
     }
 
     fn add_shape(&mut self, shape: AnnoShape, ch: &mut Changes) -> AnnoShapeId {

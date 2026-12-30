@@ -128,7 +128,7 @@ impl Editor {
             None => GestureKey::Style(gesture),
         };
         self.begin_gesture(key, &mut ch);
-        let page_stroke = self.viewport.page_stroke_width(self.current.stroke_width);
+        let page_stroke = self.page_stroke_width(self.current.stroke_width);
         self.edit(&mut ch, |doc| {
             targets
                 .iter()

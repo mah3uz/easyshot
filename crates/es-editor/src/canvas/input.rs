@@ -40,10 +40,13 @@ impl EditorCanvas {
     }
 
     fn gesture_active(&self, cx: &App) -> bool {
-        !self.doc.read(cx).editor().is_idle()
+        self.base_drag.is_some() || !self.doc.read(cx).editor().is_idle()
     }
 
     fn cursor_at(&self, position: Point<Pixels>, cx: &App) -> CursorStyle {
+        if self.base_drag.is_some() {
+            return CursorStyle::ClosedHand;
+        }
         let editor = self.doc.read(cx).editor();
         let at = self.local(position);
         let frame = self.viewport.read(cx).math().canvas_rect();
@@ -65,8 +68,20 @@ impl EditorCanvas {
         if self.is_panning() {
             return;
         }
+        self.wheel_pan = None;
         window.focus(&self.focus, cx);
         let pointer = self.pointer_info(e.position, e.modifiers, e.click_count, button, cx);
+        if button == PointerButton::Primary
+            && !e.modifiers.shift
+            && self.doc.read(cx).editor().cursor_for(pointer.screen) == CursorKind::Arrow
+            && self.begin_base_drag(pointer.page, cx)
+        {
+            return;
+        }
+        self.base_selected = button == PointerButton::Primary
+            && self.doc.read(cx).editor().tool() == es_model::Tool::Select
+            && self.doc.read(cx).editor().hit_shape(pointer.page).is_none()
+            && self.base_contains(pointer.page, cx);
         self.doc
             .update(cx, |d, cx| d.apply(cx, |ed| ed.pointer_down(pointer)));
         self.place_caret(e.position, e.modifiers.shift, cx);
@@ -106,6 +121,9 @@ impl EditorCanvas {
 
     fn pointer_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
         let pointer = self.pointer_info(e.position, e.modifiers, 0, PointerButton::Primary, cx);
+        if self.move_base_drag(pointer.page, cx) {
+            return;
+        }
         self.doc
             .update(cx, |d, cx| d.apply(cx, |ed| ed.pointer_move(pointer)));
         if self.cursor_at(e.position, cx) != self.cursor {
@@ -121,6 +139,9 @@ impl EditorCanvas {
             PointerButton::Primary,
             cx,
         );
+        if self.finish_base_drag(pointer.page, cx) {
+            return;
+        }
         self.doc
             .update(cx, |d, cx| d.apply(cx, |ed| ed.pointer_up(pointer)));
         cx.notify();

@@ -21,6 +21,7 @@ pub(super) enum Built {
 
 pub(super) fn build(doc: &Document, shape: &AnnoShape, cx: &BuildContext) -> Built {
     match &shape.kind {
+        ShapeKind::Image(p) => Built::Local(vec![DrawItem::Image(p.clone())]),
         ShapeKind::Geo(p) => Built::Local(geo(p)),
         ShapeKind::Draw(p) => Built::Local(freehand(p)),
         ShapeKind::Arrow(p) => Built::Local(arrow(doc, shape, p)),

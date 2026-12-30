@@ -153,11 +153,30 @@ impl Element for CanvasElement {
                 });
             }
             let mut shadows = frame.shadows.into_iter().peekable();
+            let mut rasters = frame.rasters.into_iter().peekable();
             for (i, p) in frame.shapes.into_iter().enumerate() {
+                while let Some((_, at, image)) = rasters.next_if(|r| r.0 == i) {
+                    paint_image(
+                        window,
+                        frame.image.intersect(&bounds),
+                        at,
+                        Corners::default(),
+                        image,
+                    );
+                }
                 while let Some((_, at, image)) = shadows.next_if(|s| s.0 == i) {
                     paint_image(window, bounds, at, Corners::default(), image);
                 }
                 window.paint_path(p.path, p.color);
+            }
+            for (_, at, image) in rasters {
+                paint_image(
+                    window,
+                    frame.image.intersect(&bounds),
+                    at,
+                    Corners::default(),
+                    image,
+                );
             }
             if let Some((at, image)) = frame.watermark {
                 paint_image(window, bounds, at, Corners::default(), image);
@@ -166,6 +185,7 @@ impl Element for CanvasElement {
                 window.paint_path(p.path, p.color);
             }
         });
+        super::remove_image::paint(&self.view, hitbox, frame.viewport, window, cx);
         super::text_edit::register_input(&self.view, bounds, window, cx);
         self.register_pan(hitbox, window, cx);
     }

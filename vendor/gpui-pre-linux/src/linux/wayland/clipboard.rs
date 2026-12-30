@@ -200,10 +200,16 @@ impl Clipboard {
             return self.contents.clone();
         }
 
-        let item = offer
+        let entries = offer
             .read_text(&self.connection)
-            .or_else(|| offer.read_image(&self.connection))?;
-
+            .into_iter()
+            .chain(offer.read_image(&self.connection))
+            .flat_map(ClipboardItem::into_entries)
+            .collect::<Vec<_>>();
+        if entries.is_empty() {
+            return None;
+        }
+        let item = ClipboardItem { entries };
         self.cached_read = Some(item.clone());
         Some(item)
     }

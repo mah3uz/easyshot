@@ -32,6 +32,7 @@ pub struct Editor {
     interaction: Interaction,
     history: History,
     viewport: Viewport,
+    collage_stroke_edge: Option<f64>,
     current: CurrentStyle,
     highlighter_straight: bool,
     editing_text_id: Option<AnnoShapeId>,
@@ -63,6 +64,7 @@ impl Editor {
             interaction: Interaction::default(),
             history: History::default(),
             viewport: Viewport::default(),
+            collage_stroke_edge: None,
             current: CurrentStyle::from(preset),
             highlighter_straight: preset.highlighter_straight,
             editing_text_id: None,
@@ -85,6 +87,28 @@ impl Editor {
 
     pub fn viewport(&self) -> &Viewport {
         &self.viewport
+    }
+
+    pub fn set_collage_stroke_edge(&mut self, edge: f64) {
+        if edge.is_finite() && edge > 0.0 {
+            self.collage_stroke_edge.get_or_insert(edge);
+        }
+    }
+
+    fn stroke_edge(&self) -> Option<f64> {
+        self.collage_stroke_edge.filter(|_| {
+            self.doc
+                .shapes()
+                .iter()
+                .any(|shape| matches!(shape.kind, ShapeKind::Image(_)))
+        })
+    }
+
+    fn page_stroke_width(&self, slider: f64) -> f64 {
+        self.stroke_edge().map_or_else(
+            || self.viewport.page_stroke_width(slider),
+            |edge| es_model::style::page_stroke_width(slider, edge, edge),
+        )
     }
 
     pub fn current_style(&self) -> &CurrentStyle {
@@ -237,7 +261,10 @@ impl Editor {
                 ShapeKind::Highlighter(_) => shape.stroke_width() / HIGHLIGHTER_WIDTH_FACTOR,
                 _ => shape.stroke_width(),
             };
-            self.current.stroke_width = self.viewport.slider_stroke_width(width);
+            self.current.stroke_width = self.stroke_edge().map_or_else(
+                || self.viewport.slider_stroke_width(width),
+                |edge| es_model::style::slider_stroke_width(width, edge, edge),
+            );
         }
         match &shape.kind {
             ShapeKind::Redaction(p) => self.current.redaction_density = p.density,

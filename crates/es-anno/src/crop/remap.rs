@@ -70,6 +70,10 @@ impl CropMap {
                 }
                 p.stroke_width *= uniform;
             }
+            ShapeKind::Image(p) => {
+                p.w *= sx;
+                p.h *= sy;
+            }
             ShapeKind::Numbered(p) => p.diameter *= uniform,
         }
     }

@@ -17,6 +17,19 @@ enum Shift {
     },
 }
 
+const WHEEL_PAN: Transition = Transition {
+    duration: std::time::Duration::from_millis(115),
+    easing: es_ui::motion::Easing::EaseOut,
+    fade: false,
+};
+
+pub(super) struct WheelPan {
+    clock: Clocked,
+    from: Point,
+    target: Point,
+    revision: u64,
+}
+
 pub(super) struct CanvasMotion {
     clocked: Clocked,
     shift: Shift,
@@ -43,6 +56,55 @@ pub(super) struct Shown {
 }
 
 impl EditorCanvas {
+    pub(super) fn smooth_wheel_pan(&mut self, dx: f64, dy: f64, cx: &mut Context<Self>) {
+        let viewport = self.viewport.read(cx);
+        let mut target = *viewport.math();
+        let from = target.pan;
+        if let Some(pan) = &self.wheel_pan
+            && pan.revision == viewport.revision()
+        {
+            target.pan = pan.target;
+        }
+        target.pan_by(dx, dy);
+        if from == target.pan {
+            self.wheel_pan = None;
+            return;
+        }
+        if let Some(clock) = Clocked::start(WHEEL_PAN, cx) {
+            self.wheel_pan = Some(WheelPan {
+                clock,
+                from,
+                target: target.pan,
+                revision: viewport.revision(),
+            });
+            cx.notify();
+        } else {
+            self.viewport.update(cx, |v, cx| {
+                v.pan_by(target.pan.x - from.x, target.pan.y - from.y, cx)
+            });
+        }
+    }
+
+    pub(super) fn advance_wheel_pan(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut pan) = self.wheel_pan.take() else {
+            return;
+        };
+        let view = self.viewport.read(cx);
+        if view.revision() != pan.revision {
+            return;
+        }
+        let current = view.math().pan;
+        let amount = f64::from(pan.clock.progress(window, cx));
+        let next = pan.from.lerp(pan.target, amount);
+        self.viewport.update(cx, |v, cx| {
+            v.pan_by(next.x - current.x, next.y - current.y, cx)
+        });
+        if !pan.clock.done(cx) {
+            pan.revision = self.viewport.read(cx).revision();
+            self.wheel_pan = Some(pan);
+        }
+    }
+
     /// `from` is the crop rectangle in the canvas element, before the crop was applied.
     pub(super) fn crop_committed(&mut self, from: Rect, cx: &mut Context<Self>) {
         self.motion = Clocked::start(CROP_COMMIT, cx).map(|clocked| CanvasMotion {

@@ -270,6 +270,42 @@ fn a_wheel_notch_zooms_about_the_pointer_without_a_modifier_and_scroll_pixels_do
     );
     let still = app.cx.update(|cx| session.viewport.read(cx).zoom_percent());
     assert_eq!(still, percent);
+    for (delta, alt, horizontal) in [(point(0., -2.), false, true), (point(-2., 0.), true, false)] {
+        let before = page_at(&mut app);
+        send(
+            &mut app,
+            PlatformInput::Scroll(ScrollEvent {
+                position: pointer,
+                delta: ScrollDelta::Lines(delta),
+                modifiers: gpui::Modifiers {
+                    shift: true,
+                    alt,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
+        );
+        assert_eq!(page_at(&mut app), before);
+        app.cx.advance_clock(std::time::Duration::from_millis(45));
+        redraw(&mut app);
+        let midway = page_at(&mut app);
+        app.cx.advance_clock(std::time::Duration::from_millis(100));
+        redraw(&mut app);
+        let after = page_at(&mut app);
+        if horizontal {
+            assert!(midway.x > before.x && midway.x < after.x);
+            assert!(after.x > before.x);
+            assert_eq!(before.y, after.y);
+        } else {
+            assert!(midway.y > before.y && midway.y < after.y);
+            assert!(after.y > before.y);
+            assert_eq!(before.x, after.x);
+        }
+        assert_eq!(
+            app.cx.update(|cx| session.viewport.read(cx).zoom_percent()),
+            percent
+        );
+    }
 }
 
 #[test]

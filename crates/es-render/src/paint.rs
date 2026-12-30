@@ -37,7 +37,9 @@ pub fn paint_draw_list(
     clip: ClipShape,
     snapshot: &Pixmap,
 ) {
+    let raster_clip = raster_clip(list, target, page_to_pixels, clip);
     let cx = Cx {
+        raster_clip,
         clip,
         snapshot,
         page: page_to_pixels,
@@ -46,9 +48,75 @@ pub fn paint_draw_list(
 }
 
 struct Cx<'a> {
+    raster_clip: Option<tiny_skia::Mask>,
     clip: ClipShape,
     snapshot: &'a Pixmap,
     page: Affine,
+}
+
+fn raster_clip(
+    list: &DrawList,
+    target: &Pixmap,
+    page: Affine,
+    clip: ClipShape,
+) -> Option<tiny_skia::Mask> {
+    fn contains_raster(items: &[DrawItem]) -> bool {
+        items.iter().any(|item| match item {
+            DrawItem::Image(_) => true,
+            DrawItem::Group { items, .. } => contains_raster(items),
+            _ => false,
+        })
+    }
+
+    if !contains_raster(&list.items) {
+        return None;
+    }
+    let bounds = page.transform_rect_bbox(clip.rect);
+    if bounds.x0 <= 0.0
+        && bounds.y0 <= 0.0
+        && bounds.x1 >= f64::from(target.width())
+        && bounds.y1 >= f64::from(target.height())
+        && clip.radii == [0.0; 4]
+    {
+        return None;
+    }
+    let mut mask = tiny_skia::Mask::new(target.width(), target.height())?;
+    mask.fill_path(
+        &clip.path()?,
+        tiny_skia::FillRule::Winding,
+        true,
+        to_transform(page),
+    );
+    Some(mask)
+}
+
+/// Paint an imported raster inside its editable local bounds.
+pub fn paint_raster(
+    target: &mut Pixmap,
+    image: &Pixmap,
+    width: f64,
+    height: f64,
+    transform: Transform,
+    opacity: f64,
+    mask: Option<&tiny_skia::Mask>,
+) {
+    let scale = Transform::from_scale(
+        width as f32 / image.width() as f32,
+        height as f32 / image.height() as f32,
+    );
+    let paint = PixmapPaint {
+        opacity: opacity.clamp(0.0, 1.0) as f32,
+        quality: tiny_skia::FilterQuality::Bilinear,
+        ..PixmapPaint::default()
+    };
+    target.draw_pixmap(
+        0,
+        0,
+        image.as_ref(),
+        &paint,
+        transform.pre_concat(scale),
+        mask,
+    );
 }
 
 fn to_transform(a: Affine) -> Transform {
@@ -75,6 +143,19 @@ fn paint_for(color: Rgba, opacity: f64) -> Paint<'static> {
 fn paint_items(items: &[DrawItem], target: &mut Pixmap, cx: &Cx, ts: Transform, opacity: f64) {
     for item in items {
         match item {
+            DrawItem::Image(p) => {
+                if let Ok(image) = Pixmap::decode_png(&p.png) {
+                    paint_raster(
+                        target,
+                        &image,
+                        p.w,
+                        p.h,
+                        ts,
+                        opacity,
+                        cx.raster_clip.as_ref(),
+                    );
+                }
+            }
             DrawItem::Fill { path, color, rule } => {
                 if let Some(p) = skia_path(path) {
                     target.fill_path(&p, &paint_for(*color, opacity), fill_rule(*rule), ts, None);
