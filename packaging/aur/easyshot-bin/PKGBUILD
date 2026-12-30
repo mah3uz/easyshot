@@ -30,7 +30,7 @@ provides=('easyshot')
 conflicts=('easyshot')
 options=('!strip' '!debug')
 source=("https://github.com/$_repo/releases/download/v$pkgver/$_pkgname-$pkgver-x86_64-unknown-linux-gnu.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('288a915a22c9024a4fc27ac74a718749ee5f9bb864a7c4e99503014be9be4776')
 
 package() {
   cd "$_pkgname-$pkgver-x86_64-unknown-linux-gnu"
