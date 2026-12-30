@@ -23,6 +23,7 @@
 - Accents and vowel signs in text on a picture sit on their letter, in Bengali, Arabic and any text with combining marks.
 - Bengali letters that join, such as গ্র and প্র, are drawn joined in text on a picture.
 - The X in the image editor's title bar asks before closing with unsaved changes.
+- Smart Redaction covers the whole of a value written right after its label, as in `token=…`; part of its first letters could stay visible.
 
 ## 0.4.0 - 2026-12-26T14:20:13+06:00
 

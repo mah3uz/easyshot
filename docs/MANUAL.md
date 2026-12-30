@@ -391,7 +391,8 @@ screenshot it follows your hand a few frames behind.
 Smart Redaction (the eye-off button) reads the image with Tesseract and covers what looks
 sensitive with Pixelate or Blur shapes: e-mail addresses, web links, IPv4 addresses, phone
 numbers, card numbers that pass the Luhn check, JSON web tokens, API keys and tokens, long
-random-looking strings, and values after labels such as `password:` or `token=`. Choose
+random-looking strings, and values after labels such as `password:` or `token=`. When the
+value touches its label, the cover can take in the label's last letter too. Choose
 Pixelate or Blur in the popover. The button's tooltip reads "Hide emails, keys and other
 private text". The footer shows "Scanning screenshot…" while it works (the button is greyed
 meanwhile). The regions found flash briefly, and a message appears: "Hid N items: emails,

@@ -7,6 +7,7 @@ use regex::Regex;
 use crate::Word;
 
 mod name;
+mod span;
 
 /// What a hidden region held, so a summary can say what was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -238,14 +239,13 @@ fn range_rect(
         .zip(spans)
         .filter(|(_, span)| span.start < hit.end && hit.start < span.end)
         .map(|(word, span)| {
-            let total = text[span.clone()].chars().count().max(1) as f64;
-            let from = text[span.start..hit.start.max(span.start)].chars().count() as f64;
-            let to = total - text[hit.end.min(span.end)..span.end].chars().count() as f64;
+            let within = hit.start.max(span.start) - span.start..hit.end.min(span.end) - span.start;
+            let (from, to) = span::across(&text[span.clone()], &within);
             let w = word.rect.width();
             Rect::new(
-                word.rect.x0 + w * from / total,
+                word.rect.x0 + w * from,
                 word.rect.y0,
-                word.rect.x0 + w * to / total,
+                word.rect.x0 + w * to,
                 word.rect.y1,
             )
         })
@@ -535,7 +535,7 @@ mod tests {
         let w = words(0, &[("password:hunter2rocks", 0.0, 210.0)]);
         let r = find(&w, Size::new(1000.0, 1000.0));
         assert_eq!(r.len(), 1);
-        assert!((r[0].x0 - (90.0 - 6.0)).abs() < 1e-9, "{:?}", r[0]);
+        assert!((60.0..90.0 - 6.0).contains(&r[0].x0), "{:?}", r[0]);
     }
 
     #[test]
