@@ -95,7 +95,7 @@ td:last-child, th:last-child { text-align: right; font-variant-numeric: tabular-
         <div class="row total"><span>Total</span><span>$64.00</span></div>
       </div></div>
     </div>
-    <div class="card row"><div><h2>Ships to Jane Cooper</h2><small>14 Alder Lane, Portland</small></div><span class="btn">Mark as packed</span></div>
+    <div class="card row"><div><h2>Ships to Jane Cooper</h2><small>14 Alder Lane, Portland<span id="email" hidden> · jane.cooper@example.com</span></small></div><span class="btn">Mark as packed</span></div>
   </main>
 </section>
 
@@ -151,6 +151,7 @@ const show = () => {
   for (const s of document.querySelectorAll('section')) s.classList.toggle('on', s.id === id)
   document.title = `Kettle and Fern · ${id}`
 }
+document.getElementById('email').hidden = !new URLSearchParams(location.search).has('email')
 const fit = () => (document.documentElement.style.zoom = (new URLSearchParams(location.search).get('width') || innerWidth) / 900)
 addEventListener('hashchange', show)
 addEventListener('resize', fit)

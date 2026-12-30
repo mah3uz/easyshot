@@ -10,7 +10,7 @@ v4, generated as a static site and served by Cloudflare Workers static assets.
 - `/terms`: the Terms of Service for easyshot Free (`app/pages/terms.vue`)
 - `/sitemap.xml` and `/robots.txt` are made at build time from `server/routes/`
 
-The mock-ups (editor, recording bar, Easy Studio) are HTML in `app/components/`, so they theme
+The mock-ups (recording bar, Easy Studio) are HTML in `app/components/`, so they theme
 themselves. The pages inside them are real captures; the app around them stands in for real footage, see "Media to replace" below.
 
 The logo comes from `branding/`, the editor's background swatches from the app's own
@@ -94,8 +94,8 @@ browser console on the live site.
 
 `public/img/hero/` holds the hero's 12-second loop as WebM (AV1) and MP4 (H.264) without sound,
 and its poster. It is a real area capture of the demo shop, recorded with
-`easyshot agent record`, with the pauses cut and a slight zoom on the card. `HeroShot.vue`
-starts it on load; with `prefers-reduced-motion` the poster stays. The scene is
+`easyshot agent record`, with the pauses cut and a slight zoom on the card. `LoopClip.vue`
+plays it while it is on screen; with `prefers-reduced-motion` the poster stays. The scene is
 `demo/desktop.html` (wallpaper), `demo/index.html#order` and `demo/terminal.sh`, recorded as a
 1600×900 area with Settings › Overlay › Card size on Large.
 
@@ -123,7 +123,7 @@ with their container (container query units in `ShotWindow.vue`).
 
 ## Media to replace
 
-Apart from the hero, every picture of the app on the site is an HTML mock-up. Each should become real footage
+Apart from the hero and the editor, every picture of the app on the site is an HTML mock-up. Each should become real footage
 recorded with easyshot itself, on a real Hyprland session, at 2× scale. Record with
 easyshot's own recorder, export from its trim viewer, and keep each file small: AV1 or
 H.264 MP4 with a WebM fallback, no audio, muted autoplay loop, `playsinline`, and a poster
@@ -132,7 +132,6 @@ frame (AVIF or WebP) for `prefers-reduced-motion` and slow connections.
 | Slot | Component | What to record | Format |
 |---|---|---|---|
 | Feature grid | `FeatureBento.vue` | One 3–5 s loop or still per tile: area, window highlight, OCR copying text, colour picker, scrolling capture growing, a pin over windows, the countdown, recording, the deck. | 16:9 or 2:1, 1200 px wide, under 400 KB each |
-| Editor | `EditorMock.vue` | Open a capture in the editor; draw an arrow and a box, add a step number, run Smart Redaction, then change background, padding, corners and camera 3D in the inspector. Keep the interactive mock-up as a fallback, or show the video above it. | 16:10 loop, 12–15 s, 2560×1600 |
 | Smart Redaction | `pages/index.vue` | A screenshot with an e-mail, a token, a card number and an IP address; press the redaction button and watch the pixelate shapes appear. Use made-up values only. | 4:3 loop, 4–6 s |
 | Recording | `RecordMock.vue` | Start an area recording: countdown, the highlighted area, the control bar with the clock running, pause and resume, stop, then the trim viewer opening. | 16:10 loop, 8–10 s |
 | Easy Studio | `StudioMock.vue` | Open a recording in Easy Studio with captions made: play over a zoom, click a word in Words, split a clip and delete a part, then press Export. Keep the interactive mock-up as a fallback, or show the video above it. | 16:10 loop, 12–15 s, 2560×1600 |

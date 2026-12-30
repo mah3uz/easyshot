@@ -3,15 +3,6 @@
 // It is also the tour's poster: nothing is requested from YouTube until it is clicked.
 const { playing, play } = useTour()
 const frame = ref<HTMLIFrameElement | null>(null)
-const clip = ref<HTMLVideoElement | null>(null)
-
-onMounted(() => {
-  const el = clip.value
-  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  // The server leaves out the muted attribute, and an unmuted video may not start by itself.
-  el.muted = true
-  el.play().catch(() => {})
-})
 
 watch(playing, async () => {
   await nextTick()
@@ -33,22 +24,13 @@ watch(playing, async () => {
         class="absolute inset-0 size-full border-0"
       />
       <template v-else>
-        <video
-          ref="clip"
+        <LoopClip
+          name="hero"
           class="absolute inset-0 size-full object-cover"
-          width="1600"
-          height="900"
-          poster="/img/hero/poster.webp"
-          preload="none"
-          muted
-          loop
-          playsinline
-          disablepictureinpicture
-          aria-label="Capturing an area with easyshot: the screen freezes, a selection is drawn over an order page and adjusted, and the capture lands as a card with Copy"
-        >
-          <source src="/img/hero/hero.webm" type="video/webm" />
-          <source src="/img/hero/hero.mp4" type="video/mp4" />
-        </video>
+          :width="1600"
+          :height="900"
+          label="Capturing an area with easyshot: the screen freezes, a selection is drawn over an order page and adjusted, and the capture lands as a card with Copy"
+        />
 
         <button type="button" class="group absolute inset-0 grid cursor-pointer place-items-center hover-motion hover:bg-black/10 focus-visible:bg-black/10 focus-visible:outline-none" aria-label="Play the easyshot tour" @click="play">
           <span class="grid size-14 scale-90 place-items-center rounded-full border border-line-strong bg-surface/70 text-fg opacity-0 shadow-card backdrop-blur-xl hover-motion group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 sm:size-20 [@media(hover:none)]:scale-100 [@media(hover:none)]:opacity-100">

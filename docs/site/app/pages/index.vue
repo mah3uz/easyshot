@@ -279,11 +279,17 @@ useHead({
           </div>
           <p v-reveal="0.1" class="text-lg text-fg-2">
             A full editor with 13 tools opens right after the capture. Point things out, hide what is private, then put it
-            on a background that is ready to share. Below, an order page forgot a discount. Try the controls.
+            on a background that is ready to share. Below, an order page forgot a discount.
           </p>
         </div>
         <div v-reveal="0.1">
-          <EditorMock />
+          <LoopClip
+            name="editor"
+            class="h-auto w-full rounded-card border border-line-strong shadow-float"
+            :width="1600"
+            :height="1000"
+            label="The easyshot editor: a box, an arrow and a label mark a wrong total, Smart Redaction covers an email address, and a wallpaper goes behind the picture"
+          />
         </div>
         <ul class="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
           <li v-for="(p, i) in editorPoints" :key="p" v-reveal="i * 0.05" class="flex gap-3 text-[15px] text-fg-2">
