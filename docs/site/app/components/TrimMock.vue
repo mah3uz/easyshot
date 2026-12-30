@@ -32,8 +32,8 @@ onBeforeUnmount(() => clearInterval(timer))
     <div class="grid gap-3">
       <div class="relative aspect-video overflow-hidden rounded-card-sm bg-teal-ink bg-[url(/img/landscape.svg)] bg-cover">
         <img
-          :src="photoUrl('desk', 1080)"
-          :srcset="photoSrcset('desk')"
+          :src="shotUrl('checkout', 1080)"
+          :srcset="shotSrcset('checkout')"
           sizes="(min-width: 1180px) 560px, (min-width: 768px) 50vw, 100vw"
           alt=""
           class="trim-look absolute inset-0 size-full object-cover"
@@ -58,7 +58,7 @@ onBeforeUnmount(() => clearInterval(timer))
           v-for="i in frames"
           :key="i"
           class="min-w-0 flex-1 rounded-[3px] bg-cover"
-          :style="{ backgroundImage: `url(${photoUrl('desk', 400)}), url(/img/landscape.svg)`, backgroundPosition: `${(i - 1) * 12}% 50%` }"
+          :style="{ backgroundImage: `url(${shotUrl(i < 7 ? 'checkout' : 'order', 400)}), url(/img/landscape.svg)`, backgroundPosition: `${(i - 1) * 12}% 50%` }"
         />
       </div>
       <div class="pointer-events-none absolute inset-y-0 left-0 w-[14%] rounded-l-card-sm bg-teal-ink/70" />
@@ -116,7 +116,7 @@ onBeforeUnmount(() => clearInterval(timer))
   animation: trim-play 7s linear infinite;
 }
 .trim-look {
-  filter: contrast(1.1) saturate(1.4);
+  filter: saturate(1.25);
 }
 .trim-progress {
   transform: scaleX(var(--trim-from));

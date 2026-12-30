@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // A working model of the editor's Beautify inspector: the controls change the canvas.
 const backgrounds = [
+  { id: 'w2', label: 'Mint and blue wallpaper', css: 'url(/img/wall-2.webp) center/cover' },
+  { id: 'w5', label: 'Deep teal wallpaper', css: 'url(/img/wall-5.webp) center/cover' },
   { id: 'w3', label: 'Dusk wallpaper', css: 'url(/img/wall-3.webp) center/cover' },
-  { id: 'w1', label: 'Mist wallpaper', css: 'url(/img/wall-1.webp) center/cover' },
-  { id: 'w5', label: 'Ember wallpaper', css: 'url(/img/wall-5.webp) center/cover' },
   { id: 'g1', label: 'Teal gradient', css: 'linear-gradient(135deg,#62edd4,#1388a6)' },
   { id: 'g2', label: 'Sunset gradient', css: 'linear-gradient(135deg,#ffb36b,#ff5e8a 55%,#7a5cff)' },
   { id: 's1', label: 'Plain', css: '#e7eef0' },
@@ -99,18 +99,18 @@ const inspector = ref(true)
               transform: tilt ? 'rotateX(14deg) rotateY(-16deg) rotateZ(3deg)' : 'none',
             }"
           >
-            <ShotWindow photo="forest" redact radius="inherit">
+            <ShotWindow shot="order" redact radius="inherit">
               <svg class="absolute inset-0 size-full" viewBox="0 0 1600 900" aria-hidden="true">
                 <defs>
                   <marker id="ah" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
                     <path d="M0 0 10 5 0 10z" fill="#ff4f6d" />
                   </marker>
                 </defs>
-                <path class="em-draw" pathLength="100" d="M380 720 C 520 760, 700 700, 820 560" fill="none" stroke="#ff4f6d" stroke-width="16" stroke-linecap="round" marker-end="url(#ah)" />
-                <rect class="em-draw" pathLength="100" x="900" y="240" width="460" height="300" rx="40" fill="none" stroke="#ff4f6d" stroke-width="12" />
+                <path class="em-draw" pathLength="100" d="M960 800 C 1080 800, 1190 690, 1210 530" fill="none" stroke="#ff4f6d" stroke-width="13" stroke-linecap="round" marker-end="url(#ah)" />
+                <rect class="em-draw" pathLength="100" x="1080" y="398" width="474" height="92" rx="22" fill="none" stroke="#ff4f6d" stroke-width="9" />
               </svg>
-              <span class="absolute top-[72%] left-[8%] rounded-md bg-[#ff4f6d] px-2 py-0.5 text-[clamp(9px,1.6vw,14px)] font-semibold text-white shadow">Look here!</span>
-              <span class="absolute top-[10%] left-[5%] grid size-[clamp(18px,3vw,28px)] place-items-center rounded-full bg-[#ff4f6d] text-[clamp(9px,1.4vw,13px)] font-bold text-white shadow">1</span>
+              <span class="absolute top-[85%] left-[27%] rounded-md bg-[#ff4f6d] px-2 py-0.5 text-[clamp(9px,1.6vw,14px)] font-semibold text-white shadow">The discount is missing</span>
+              <span class="absolute top-[84%] left-[19%] grid size-[clamp(18px,3vw,28px)] place-items-center rounded-full bg-[#ff4f6d] text-[clamp(9px,1.4vw,13px)] font-bold text-white shadow">1</span>
             </ShotWindow>
           </div>
         </div>

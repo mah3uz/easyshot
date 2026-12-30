@@ -24,10 +24,9 @@ const clock = computed(() => `${String(Math.floor(seconds.value / 60)).padStart(
 <template>
   <div class="relative overflow-hidden rounded-card border border-line-strong shadow-float">
     <div class="absolute inset-0 bg-[url(/img/wall-5.webp)] bg-cover bg-center" />
-    <img :src="photoUrl('stars', 1600)" :srcset="photoSrcset('stars')" sizes="(min-width: 1024px) 640px, 100vw" alt="" class="absolute inset-0 size-full object-cover" width="1600" height="900" loading="lazy" onerror="this.style.display='none'" />
     <div class="relative aspect-[16/10]">
       <div class="absolute top-[6%] left-1/2 w-[50%] -translate-x-1/2 sm:w-[56%] rounded-card-sm shadow-[0_0_0_9999px_rgba(3,30,40,.5)]">
-        <ShotWindow photo="desk" />
+        <ShotWindow shot="checkout" />
         <div class="rec-ring absolute -inset-[3px] rounded-card border-2 border-[#ff4f6d]" />
       </div>
 

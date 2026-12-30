@@ -46,41 +46,29 @@ watch(playing, async () => {
         class="absolute inset-0 size-full border-0"
       />
       <template v-else>
-        <div class="absolute inset-0 bg-[url(/img/wall-3.webp)] bg-cover bg-center" />
-        <img
-          :src="photoUrl('valley', 1600)"
-          :srcset="photoSrcset('valley')"
-          sizes="(min-width: 1180px) 1080px, 100vw"
-          alt=""
-          class="absolute inset-0 size-full object-cover"
-          width="1600"
-          height="900"
-          fetchpriority="high"
-         
-          onerror="this.style.display='none'"
-        />
+        <div class="absolute inset-0 bg-[url(/img/landscape.svg)] bg-cover bg-center" />
 
         <!-- Top bar, like a tiling compositor's panel -->
-        <div class="relative flex h-7 items-center justify-between bg-black/25 px-4 text-[11px] font-medium text-white/80 backdrop-blur-md">
+        <div class="relative flex h-7 items-center justify-between bg-teal-ink/60 px-4 text-[11px] font-medium text-white/90 backdrop-blur-md">
           <div class="flex items-center gap-3"><span class="rounded bg-white/25 px-1.5">1</span><span>2</span><span>3</span></div>
-          <span class="hidden sm:block">Mon 2 Nov · 10:42</span>
+          <span class="hidden sm:block">Tue 3 Nov · 10:50</span>
           <div class="flex items-center gap-2"><img src="/logo.svg" alt="" class="size-3.5" /><span>100%</span></div>
         </div>
 
         <div class="relative aspect-[4/3] w-full sm:aspect-[16/9.4]">
           <!-- A window on the desktop -->
-          <div class="absolute top-[10%] left-[8%] w-[80%] shadow-2xl sm:top-[8%] sm:left-[14%] sm:w-[58%]" style="border-radius: 1.6%">
-            <ShotWindow photo="lake" eager />
+          <div class="absolute top-[10%] left-[8%] w-[80%] shadow-2xl sm:top-[8%] sm:left-[6%] sm:w-[58%]" style="border-radius: 1.6%">
+            <ShotWindow shot="order" eager />
           </div>
           <!-- Second window, a terminal -->
           <div class="absolute top-[22%] right-[5%] hidden w-[26%] overflow-hidden rounded-xl bg-[#062a36]/95 font-mono text-[10px] leading-relaxed text-teal-hi shadow-2xl sm:block">
             <div class="flex gap-1.5 px-3 py-2"><i class="size-2 rounded-full bg-white/20" /><i class="size-2 rounded-full bg-white/20" /><i class="size-2 rounded-full bg-white/20" /></div>
             <div class="px-3 pb-3 text-[#cdeeea]">
-              <p><span class="text-teal-hi">$</span> easyshot doctor</p>
-              <p class="text-white/50">selection overlay ··· ok</p>
-              <p class="text-white/50">window capture ····· ok</p>
-              <p class="text-white/50">recording ·········· ok</p>
-              <p class="text-white/50">text (OCR) ········· ok</p>
+              <p><span class="text-teal-hi">$</span> npm test order-total</p>
+              <p class="text-white/60"><span class="text-teal-hi">✓</span> adds up the items</p>
+              <p class="text-white/60"><span class="text-teal-hi">✓</span> adds the shipping</p>
+              <p><span class="text-[#ff7d92]">✗</span> takes off the discount</p>
+              <p class="pl-[2ch] text-[#ff7d92]">expected 58.00, got 64.00</p>
             </div>
           </div>
 
@@ -100,7 +88,7 @@ watch(playing, async () => {
           <div class="absolute right-[3%] bottom-[5%] w-[24%] min-w-[128px]">
             <div v-for="d in [2, 1]" :key="d" class="deck-peek absolute inset-0 rounded-card-sm border border-white/20 bg-[#0d1b20] shadow-xl" :style="{ '--d': d }" />
             <div class="deck-card relative overflow-hidden rounded-card-sm border border-white/20 bg-black/90 shadow-xl">
-              <ShotWindow photo="lake" :chrome="false" class="pointer-events-none" />
+              <ShotWindow shot="order" :chrome="false" class="pointer-events-none" />
               <div class="deck-actions absolute inset-0 bg-black/30 opacity-0">
                 <span v-for="c in corners" :key="c.icon" class="absolute grid size-[18px] place-items-center rounded-full border border-white/20 bg-black/45 text-white sm:size-[22px]" :class="c.at">
                   <Icon :name="c.icon" :size="10" />
@@ -136,16 +124,18 @@ watch(playing, async () => {
   }
 }
 .sel {
-  top: 16%;
-  left: 12%;
-  width: 50%;
-  height: 58%;
+  top: 17%;
+  left: 23.5%;
+  width: 64%;
+  height: 59%;
   container-type: size;
 }
 @media (min-width: 640px) {
   .sel {
-    top: 14%;
-    left: 20%;
+    top: 14.4%;
+    left: 17.3%;
+    width: 46.5%;
+    height: 55%;
   }
 }
 /* The selection grows by transform alone: width, height or a box-shadow would repaint the hero every frame. */

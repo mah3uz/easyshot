@@ -2,17 +2,17 @@
 // A working model of the Easy Studio window: the picture, the words and the timeline follow one playhead.
 const length = 20
 const clips = [
-  { photo: 'lake', from: 0, to: 9.6 },
-  { photo: 'forest', from: 9.6, to: 16.6 },
-  { photo: 'fog', from: 16.6, to: 20 },
+  { shot: 'checkout', from: 0, to: 9.6 },
+  { shot: 'order', from: 9.6, to: 16.6 },
+  { shot: 'delivery', from: 16.6, to: 20 },
 ] as const
 const captions = [
-  { from: 0.5, to: 3.4, text: 'This is the new photo page.' },
-  { from: 3.7, to: 6.6, text: 'To keep a photo, press Download.' },
-  { from: 6.8, to: 9.2, text: 'It is saved at full size.' },
-  { from: 10, to: 12.8, text: 'Every photo has its own page,' },
-  { from: 13, to: 16.2, text: 'and I keep my email out of the video.' },
-  { from: 17, to: 19.4, text: 'That is the whole tour.' },
+  { from: 0.5, to: 3.4, text: 'This is order 1042, at checkout.' },
+  { from: 3.7, to: 6.6, text: 'With the discount, it is $58.' },
+  { from: 6.8, to: 9.2, text: 'So that is what Jane pays.' },
+  { from: 10, to: 12.8, text: 'But our order page says $64,' },
+  { from: 13, to: 16.2, text: 'and I keep her email out of the video.' },
+  { from: 17, to: 19.4, text: 'The coffee still arrives on Friday.' },
 ]
 const arrow = { from: 5.2, to: 8.4, text: 'Arrow' }
 const zoom = { from: 4.2, to: 9.2, text: '1.8×' }
@@ -61,7 +61,7 @@ const clock = (s: number) => `00:${s.toFixed(2).padStart(5, '0')}`
 const time = ref(6)
 const playing = ref(false)
 const within = (i: { from: number; to: number }) => time.value >= i.from && time.value < i.to
-const clip = computed(() => clips.find(within)?.photo)
+const clip = computed(() => clips.find(within)?.shot)
 const caption = computed(() => captions.find(within)?.text)
 const zoomed = computed(() => within(zoom))
 
@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
       <span class="grid size-7 shrink-0 place-items-center rounded-[6px] max-sm:hidden"><Icon name="crop" :size="16" /></span>
       <span class="grid size-7 shrink-0 place-items-center rounded-[6px] max-sm:hidden"><Icon name="pencil-line" :size="16" /></span>
       <span class="flex min-w-0 flex-1 items-center justify-center gap-3 px-2 text-[13px]">
-        <b class="truncate font-semibold text-fg">Photo page tour</b>
+        <b class="truncate font-semibold text-fg">Wrong total on order #1042</b>
         <span class="flex items-center gap-1.5 text-fg-3 max-sm:hidden"><Icon name="check" :size="14" />Saved</span>
       </span>
       <span class="flex shrink-0 items-center gap-1.5 rounded-card-sm bg-accent px-3 py-1.5 text-xs font-semibold text-[#032830]"><Icon name="circle-arrow-down" :size="14" />Export</span>
@@ -158,11 +158,11 @@ onBeforeUnmount(() => {
         <div class="@container relative w-full max-w-[600px] overflow-hidden bg-[url(/img/wall-5.webp)] bg-cover p-[6%]">
           <div class="relative overflow-hidden rounded-[6px] shadow-[0_30px_60px_-20px_rgba(3,30,40,.55),0_8px_20px_-8px_rgba(3,30,40,.35)]">
             <div class="relative origin-bottom-right transition-transform duration-700 ease-[cubic-bezier(0.65,0,0.35,1)]" :class="zoomed && 'scale-[1.8]'">
-              <ShotWindow v-for="(c, i) in clips" :key="c.photo" :photo="c.photo" :redact="within(pixelate)" radius="0" :class="[i && 'absolute inset-0', clip !== c.photo && 'invisible']" />
+              <ShotWindow v-for="(c, i) in clips" :key="c.shot" :shot="c.shot" :redact="within(pixelate)" radius="0" :class="[i && 'absolute inset-0', clip !== c.shot && 'invisible']" />
               <svg v-show="within(arrow)" class="absolute inset-0 size-full" viewBox="0 0 1000 716" fill="none" stroke="#ff4f6d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M690 520 838 640M838 640l-10-40M838 640l-42-4" />
+                <path d="M720 600 872 498M872 498l-42 6M872 498l-20 38" />
               </svg>
-              <span class="absolute transition-[left,top] duration-1000 ease-out-soft" :style="time < 3 || time > 9.6 ? { left: '46%', top: '58%' } : { left: '94%', top: '94.5%' }">
+              <span class="absolute transition-[left,top] duration-1000 ease-out-soft" :style="time < 3 || time > 9.6 ? { left: '46%', top: '58%' } : { left: '96%', top: '69%' }">
                 <svg viewBox="0 0 24 24" class="w-[2.6cqw]" fill="#0a2631" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"><path d="M4 2v17l4.6-4.2 2.9 6.6 3-1.3-2.9-6.5H18z" /></svg>
               </span>
             </div>
@@ -223,7 +223,7 @@ onBeforeUnmount(() => {
             <span v-for="i in t.items" :key="i.from" class="absolute inset-y-0 flex items-center overflow-hidden rounded-[6px]" :class="t.selected ? 'studio-selected text-fg' : 'bg-line-strong text-fg'" :style="span(i)"><span class="truncate px-2">{{ i.text }}</span></span>
           </div>
           <div class="relative h-14">
-            <span v-for="c in clips" :key="c.photo" class="absolute inset-y-0 rounded-[6px] border-r-2 border-transparent bg-[length:auto_100%] bg-clip-padding" :style="{ ...span(c), backgroundImage: `url(${photoUrl(c.photo, 400)}), url(/img/landscape.svg)` }" />
+            <span v-for="c in clips" :key="c.shot" class="absolute inset-y-0 rounded-[6px] border-r-2 border-transparent bg-[length:auto_100%] bg-clip-padding" :style="{ ...span(c), backgroundImage: `url(${shotUrl(c.shot, 400)}), url(/img/landscape.svg)` }" />
           </div>
           <div v-for="s in sounds" :key="s.label" class="h-9 rounded-[6px] bg-surface-2 text-fg-3 ring-1 ring-line ring-inset">
             <svg viewBox="0 0 250 100" preserveAspectRatio="none" class="size-full"><path :d="s.path" stroke="currentColor" stroke-width="0.55" /></svg>

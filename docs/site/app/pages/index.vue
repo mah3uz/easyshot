@@ -279,7 +279,7 @@ useHead({
           </div>
           <p v-reveal="0.1" class="text-lg text-fg-2">
             A full editor with 13 tools opens right after the capture. Point things out, hide what is private, then put it
-            on a background that is ready to share. Try the controls below.
+            on a background that is ready to share. Below, an order page forgot a discount. Try the controls.
           </p>
         </div>
         <div v-reveal="0.1">
@@ -300,7 +300,7 @@ useHead({
         <div v-reveal class="relative order-2 md:order-1">
           <div class="card relative overflow-hidden p-6">
             <div class="grid gap-3 font-mono text-[13px] sm:text-sm">
-              <div v-for="row in [['email', 'jane@example.com'], ['token', 'sk_live_51HxQ…9fA2'], ['card', '4242 1234 5678 9010'], ['ip', '192.168.1.24']]" :key="row[0]" class="flex items-center gap-3">
+              <div v-for="row in [['email', 'jane.cooper@example.com'], ['token', 'sk_live_51HxQ…9fA2'], ['card', '4242 1234 5678 9010'], ['ip', '192.168.1.24']]" :key="row[0]" class="flex items-center gap-3">
                 <span class="w-14 text-fg-3">{{ row[0] }}</span>
                 <span class="rd-cover relative rounded-md px-2 py-1">{{ row[1] }}</span>
               </div>
@@ -329,7 +329,8 @@ useHead({
           <h2 class="text-[clamp(32px,4.4vw,50px)] leading-[1.05]">Record your screen, with sound.</h2>
           <p class="text-lg text-fg-2">
             Record an area, a display or a window, with system sound and your microphone as two separate tracks. Mute
-            either sound, pause, start over or discard from a small control bar, then trim the clip in the viewer.
+            either sound, pause, start over or discard from a small control bar, then trim the clip in the viewer. Here, it shows what
+            the customer saw at checkout.
           </p>
           <ul class="grid gap-2.5 pt-2 text-[15px] text-fg-2">
             <li class="flex items-center gap-3"><Icon name="zap" :size="17" class="text-accent" /> Uses gpu-screen-recorder, or wf-recorder</li>
@@ -374,7 +375,8 @@ useHead({
           </div>
           <p v-reveal="0.1" class="text-lg text-fg-2">
             Easy Studio is the video editor inside easyshot. Cut out the dull parts, zoom in on what matters, add captions
-            and sound, and export. Your recording is never changed. Drag along the timeline below to see how it works.
+            and sound, and export. Your recording is never changed. Here, the checkout
+            recording becomes a bug report. Drag along the timeline below to see how it works.
           </p>
         </div>
         <div v-reveal="0.1"><StudioMock /></div>
@@ -405,7 +407,7 @@ useHead({
             <h2 class="text-[clamp(32px,4.4vw,50px)] leading-[1.05]">Send it as a link.</h2>
             <p class="text-lg text-fg-2">
               Press Share on a capture card, in the editor, in the trim viewer or after an export in Easy Studio, and pick 1, 3 or 7 days for easyshot Free. The link
-              is on your clipboard at once, so you can paste it while the file uploads.
+              is on your clipboard at once, so you can paste it into the bug report while the file uploads.
             </p>
             <ul class="grid gap-2.5 pt-2">
               <li v-for="(p, i) in sharePoints" :key="p" v-reveal="i * 0.05" class="flex gap-3 text-[15px] text-fg-2">

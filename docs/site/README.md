@@ -11,23 +11,34 @@ v4, generated as a static site and served by Cloudflare Workers static assets.
 - `/sitemap.xml` and `/robots.txt` are made at build time from `server/routes/`
 
 The mock-ups (hero, editor, recording bar, Easy Studio) are HTML in `app/components/`, so they theme
-themselves. They stand in for real footage of the app; see "Media to replace" below.
+themselves. The pages inside them are real captures; the app around them stands in for real footage, see "Media to replace" below.
 
 The logo comes from `branding/`, the editor's background swatches from the app's own
 wallpapers (`assets/wallpapers/`), and icons from its Lucide set (`assets/icons/lucide/`).
 
-## Photos
+## Captures
 
-The pictures inside the mock-ups are six Unsplash photos, used under the
-[Unsplash licence](https://unsplash.com/license). They are listed with their Unsplash IDs in
-`app/utils/photos.ts` and served from `public/img/photos/` as WebP at 400, 640, 1080, 1600
-and 2200 px wide (`<name>-<width>.webp`), picked with `srcset`. Each sits on a drawn
-landscape, `public/img/landscape.svg`, shown if a file fails to load.
+The home page follows one story: an order in a small coffee shop lists a discount but forgets
+to take it off the total. It is captured, marked, recorded, edited and shared as "Wrong total
+on order #1042". Copy, captions and titles in the mock-ups keep to it.
 
-To add or swap one, download it from
-`https://images.unsplash.com/photo-<id>?fm=jpg&fit=crop&w=2200&h=1238&q=82`, write the five
-WebP sizes with the same names, and add it to `photos.ts`. The licence does not require
-credit; photographer names can be added from each photo's Unsplash page.
+The pictures in the mock-ups are real easyshot captures of the shop's pages, which are made up
+and live in `demo/index.html` (`#orders`, `#order`, `#checkout`, `#delivery`; not deployed).
+They are listed in `app/utils/shots.ts` and served from `public/img/shots/` as WebP at 400,
+640, 1080, 1600 and 2200 px wide (`<name>-<width>.webp`), picked with `srcset`. Each sits on a
+drawn landscape, `public/img/landscape.svg`, shown if a file fails to load.
+
+To retake one, open the page in a 2200×1238 window, capture the window, and write the five
+sizes:
+
+```bash
+chromium --window-size=2200,1238 --app="file://$PWD/demo/index.html?width=2200#order"
+easyshot agent list windows --json
+easyshot agent capture --window ID --json
+magick CAPTURE.png -gravity north -crop 2200x1237+0+0 +repage -resize 1080x -quality 86 public/img/shots/order-1080.webp
+```
+
+Then run `npm run og`, whose picture uses the `order` capture.
 
 ## Theme
 

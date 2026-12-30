@@ -22,14 +22,14 @@ onBeforeUnmount(() => clearInterval(timer))
 
 <template>
   <div class="relative overflow-hidden rounded-card border border-line-strong shadow-float">
-    <div class="absolute inset-0 bg-[url(/img/wall-3.webp)] bg-cover bg-center" />
+    <div class="absolute inset-0 bg-[url(/img/wall-5.webp)] bg-cover bg-center" />
     <div class="relative grid justify-items-center gap-4 px-4 py-10 sm:px-10 sm:py-14">
       <div class="w-full max-w-[360px] rounded-card border border-line bg-surface p-4 text-fg shadow-2xl backdrop-blur-xl" role="group" aria-label="Share">
         <div class="flex items-center gap-3">
-          <img :src="photoUrl('lake', 400)" alt="" width="64" height="40" loading="lazy" class="h-10 w-16 shrink-0 rounded-card-xs bg-[url(/img/landscape.svg)] bg-cover object-cover" />
+          <img :src="shotUrl('order', 400)" alt="" width="64" height="40" loading="lazy" class="h-10 w-16 shrink-0 rounded-card-xs bg-[url(/img/landscape.svg)] bg-cover object-cover" />
           <span class="grid min-w-0 gap-0.5">
             <span class="text-[11.5px] font-medium text-fg-3">Title</span>
-            <span class="truncate text-[14px] font-medium">Mountain lake</span>
+            <span class="truncate text-[14px] font-medium">Wrong total on order #1042</span>
           </span>
         </div>
         <p class="mt-4 text-[12px] font-medium text-fg-3">Link lasts</p>
@@ -50,7 +50,7 @@ onBeforeUnmount(() => clearInterval(timer))
       </div>
 
       <div class="flex w-full max-w-[400px] items-center gap-3 rounded-card border border-line bg-surface p-2.5 pr-3.5 text-fg shadow-2xl backdrop-blur-xl" aria-hidden="true">
-        <img :src="photoUrl('lake', 400)" alt="" width="56" height="40" loading="lazy" class="h-10 w-14 shrink-0 rounded-card-xs bg-[url(/img/landscape.svg)] bg-cover object-cover" />
+        <img :src="shotUrl('order', 400)" alt="" width="56" height="40" loading="lazy" class="h-10 w-14 shrink-0 rounded-card-xs bg-[url(/img/landscape.svg)] bg-cover object-cover" />
         <span class="grid min-w-0 flex-1 gap-1.5">
           <b class="text-[13px] font-semibold text-balance">{{ done ? 'Shared' : `Link copied · Uploading ${pct} %` }}</b>
           <span v-if="done" class="truncate text-[12px] text-fg-3">Expires in {{ days }} {{ days === 1 ? 'day' : 'days' }}</span>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kettle and Fern</title>
+<style>
+* { box-sizing: border-box; margin: 0 }
+body { width: 900px; height: 506.25px; overflow: hidden; font: 13px/1.4 Inter, sans-serif; color: #26322b; background: #f6f3ec }
+section { display: none; width: 900px; height: 506.25px }
+section.on { display: grid }
+h1 { font-size: 23px; letter-spacing: -.02em; line-height: 1.2 }
+h2 { font-size: 14px }
+small { color: #7a837b; font-size: 12px }
+.admin { grid-template-columns: 172px 1fr }
+nav { background: #1f3d2f; color: #cfdccf; padding: 20px 12px; display: grid; gap: 3px; align-content: start }
+nav b { display: flex; align-items: center; gap: 8px; color: #fff; font-size: 14.5px; padding: 0 8px 16px }
+nav span { padding: 8px 10px; border-radius: 7px; display: flex; justify-content: space-between }
+nav .on { background: #335845; color: #fff; font-weight: 600 }
+main { padding: 22px 24px; display: grid; gap: 16px; align-content: start }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.card { background: #fff; border: 1px solid #e4dfd3; border-radius: 11px; padding: 15px 17px }
+.btn { background: #c4562f; color: #fff; font-weight: 600; border-radius: 8px; padding: 8px 14px }
+.tag { font-size: 11.5px; font-weight: 600; border-radius: 99px; padding: 3px 10px; background: #dcecdf; color: #23603c }
+.tag.wait { background: #fbe8c8; color: #855300 } .tag.sent { background: #dce7f2; color: #28527c }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px }
+.stats strong { display: block; font-size: 23px; letter-spacing: -.02em; margin: 2px 0 }
+.up { color: #23603c; font-weight: 600 }
+table { width: 100%; border-collapse: collapse }
+th { text-align: left; font-size: 11.5px; font-weight: 500; color: #7a837b; padding: 9px 17px }
+td { padding: 10.5px 17px; border-top: 1px solid #eee9de }
+td:last-child, th:last-child { text-align: right; font-variant-numeric: tabular-nums }
+.pick { background: #fbf4e9 }
+.cols { display: grid; grid-template-columns: 1fr 272px; gap: 16px; align-items: start }
+.item { display: grid; grid-template-columns: 46px 1fr auto; gap: 13px; align-items: center; padding: 12px 0; border-top: 1px solid #eee9de }
+.item svg { width: 46px; height: 54px }
+.sum { display: grid; gap: 11px; padding-top: 13px }
+.total { border-top: 1px solid #e4dfd3; padding-top: 12px; font-size: 18px; font-weight: 700 }
+.shop { grid-template-columns: 1fr 350px }
+.shop main { padding: 26px 40px; gap: 15px }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; color: #1f3d2f }
+.field { border: 1px solid #d8d2c4; background: #fff; border-radius: 8px; padding: 7px 12px } .field small { display: block; font-size: 11px }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.pay { text-align: center; padding: 13px; font-size: 15px }
+.side { background: #ece6d8; padding: 30px 34px; align-content: start; display: grid; gap: 6px }
+.side .item, .side .total { border-color: #d9d1bf }
+.steps { display: grid; gap: 0 }
+.steps div { position: relative; padding: 0 0 17px 25px }
+.steps div::before { content: ''; position: absolute; left: 0; top: 4px; width: 11px; height: 11px; border-radius: 50%; background: #2f7d50 }
+.steps div:not(:last-child)::after { content: ''; position: absolute; left: 5px; top: 17px; bottom: -3px; width: 1.5px; background: #b9d3c1 }
+.steps .next::before { background: #fff; border: 2px solid #b8b3a6 }
+.steps b { display: block }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="leaf" viewBox="0 0 24 24"><path d="M4 20C4 9 10 4 21 3c0 11-5 16-13 16M4 20 14 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="bag" viewBox="0 0 46 54"><path d="M7 7h32l3 43a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z" fill="currentColor"/><path d="M7 1h32v8H7z" fill="currentColor"/><path d="M7 7h32v2.5H7z" fill="#0003"/><rect x="11" y="20" width="24" height="22" rx="2" fill="#fbf7ee"/><path d="M17 36c0-7 4-11 12-12 0 8-4 12-10 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+</defs></svg>
+
+<section id="orders" class="admin">
+  <nav><b><svg width="18" height="18"><use href="#leaf"/></svg>Kettle and Fern</b><span>Home</span><span class="on">Orders <i style="font-style:normal">12</i></span><span>Products</span><span>Customers</span><span>Discounts</span><span>Reports</span></nav>
+  <main>
+    <div class="row"><h1>Orders</h1><span class="btn">New order</span></div>
+    <div class="stats">
+      <div class="card"><small>Sales today</small><strong>$1,284</strong><span class="up">+12% on last Tuesday</span></div>
+      <div class="card"><small>Orders today</small><strong>27</strong><span class="up">+4</span></div>
+      <div class="card"><small>Sales this week</small><svg viewBox="0 0 210 52" style="display:block;width:100%;margin-top:7px"><g fill="#a9c9b3"><rect y="26" width="22" height="26" rx="3"/><rect x="31" y="18" width="22" height="34" rx="3"/><rect x="62" y="30" width="22" height="22" rx="3"/><rect x="93" y="13" width="22" height="39" rx="3"/><rect x="124" y="20" width="22" height="32" rx="3"/><rect x="155" y="8" width="22" height="44" rx="3"/></g><rect x="186" y="2" width="22" height="50" rx="3" fill="#2f7d50"/></svg></div>
+    </div>
+    <div class="card" style="padding:3px 0 0;overflow:hidden"><table>
+      <tr><th>Order</th><th>Customer</th><th>Placed</th><th>Status</th><th>Total</th></tr>
+      <tr class="pick"><td><b>#1042</b></td><td>Jane Cooper</td><td>8 min ago</td><td><span class="tag wait">To pack</span></td><td>$64.00</td></tr>
+      <tr><td><b>#1041</b></td><td>Tomas Lind</td><td>25 min ago</td><td><span class="tag wait">To pack</span></td><td>$36.00</td></tr>
+      <tr><td><b>#1040</b></td><td>Amara Osei</td><td>1 hour ago</td><td><span class="tag">Packed</span></td><td>$82.00</td></tr>
+      <tr><td><b>#1039</b></td><td>Lucia Ferro</td><td>2 hours ago</td><td><span class="tag sent">Shipped</span></td><td>$24.00</td></tr>
+      <tr><td><b>#1038</b></td><td>Ben Whitlock</td><td>3 hours ago</td><td><span class="tag sent">Shipped</span></td><td>$58.00</td></tr>
+      <tr><td><b>#1037</b></td><td>Noor Haddad</td><td>3 hours ago</td><td><span class="tag sent">Shipped</span></td><td>$42.00</td></tr>
+    </table></div>
+  </main>
+</section>
+
+<section id="order" class="admin">
+  <nav><b><svg width="18" height="18"><use href="#leaf"/></svg>Kettle and Fern</b><span>Home</span><span class="on">Orders <i style="font-style:normal">12</i></span><span>Products</span><span>Customers</span><span>Discounts</span><span>Reports</span></nav>
+  <main>
+    <div><small>Orders</small><div class="row" style="justify-content:start"><h1>Order #1042</h1><span class="tag">Paid</span><span class="tag wait">To pack</span></div></div>
+    <div class="cols">
+      <div class="card"><h2 style="padding-bottom:12px">3 items</h2>
+        <div class="item"><svg style="color:#c4562f"><use href="#bag"/></svg><div><b>Morning Fern</b><br><small>Whole bean, 340 g × 2</small></div><b>$36.00</b></div>
+        <div class="item"><svg style="color:#2f5f7a"><use href="#bag"/></svg><div><b>Low Tide Decaf</b><br><small>Ground for filter, 500 g × 1</small></div><b>$24.00</b></div>
+        <div class="item" style="grid-template-columns:1fr auto;padding-bottom:0"><small>Gift note: Happy birthday, Dad!</small><span class="tag sent">Gift</span></div>
+      </div>
+      <div class="card"><h2>Payment</h2><div class="sum">
+        <div class="row"><span>Subtotal</span><span>$60.00</span></div>
+        <div class="row"><span>Discount, WELCOME10</span><span class="up">-$6.00</span></div>
+        <div class="row"><span>Shipping</span><span>$4.00</span></div>
+        <div class="row total"><span>Total</span><span>$64.00</span></div>
+      </div></div>
+    </div>
+    <div class="card row"><div><h2>Ships to Jane Cooper</h2><small>14 Alder Lane, Portland</small></div><span class="btn">Mark as packed</span></div>
+  </main>
+</section>
+
+<section id="checkout" class="shop">
+  <main>
+    <div class="brand"><svg width="21" height="21"><use href="#leaf"/></svg>Kettle and Fern</div>
+    <h1>Checkout</h1>
+    <h2>Delivery</h2>
+    <div class="field"><small>Name</small>Jane Cooper</div>
+    <div class="two"><div class="field"><small>Street</small>14 Alder Lane</div><div class="field"><small>City</small>Portland</div></div>
+    <h2>Payment</h2>
+    <div class="field row"><span><small>Card</small>Visa ending in 42</span><span class="tag">Saved</span></div>
+    <div class="btn pay">Pay $58.00</div>
+    <small style="text-align:center">Roasted on Wednesday, at your door by Friday.</small>
+  </main>
+  <div class="side"><h2 style="padding-bottom:8px">Your order</h2>
+    <div class="item"><svg style="color:#c4562f"><use href="#bag"/></svg><div><b>Morning Fern</b><br><small>Whole bean, 340 g × 2</small></div><b>$36.00</b></div>
+    <div class="item"><svg style="color:#2f5f7a"><use href="#bag"/></svg><div><b>Low Tide Decaf</b><br><small>Ground for filter, 500 g × 1</small></div><b>$24.00</b></div>
+    <div class="sum" style="border-top:1px solid #d9d1bf">
+      <div class="row"><span>Subtotal</span><span>$60.00</span></div>
+      <div class="row"><span>Discount, WELCOME10</span><span class="up">-$6.00</span></div>
+      <div class="row"><span>Shipping</span><span>$4.00</span></div>
+      <div class="row total"><span>Total</span><span>$58.00</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="delivery" class="shop" style="grid-template-columns:380px 1fr">
+  <main style="padding:26px 34px">
+    <div class="brand"><svg width="21" height="21"><use href="#leaf"/></svg>Kettle and Fern</div>
+    <div><small>Order #1042</small><h1>Arriving Friday</h1></div>
+    <div class="card steps">
+      <div><b>Order placed</b><small>Tuesday, 10:42</small></div>
+      <div><b>Roasted</b><small>Wednesday, 07:15</small></div>
+      <div><b>On its way</b><small>Thursday, 16:30</small></div>
+      <div class="next" style="padding-bottom:0"><b>Delivered</b><small>Friday, before noon</small></div>
+    </div>
+    <div class="card row"><svg width="34" height="40" style="color:#c4562f"><use href="#bag"/></svg><div style="flex:1"><b>3 bags of coffee</b><br><small>14 Alder Lane, Portland</small></div></div>
+  </main>
+  <svg viewBox="0 0 600 562" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%;background:#e3e8d8">
+    <path d="M-20 420C120 360 200 470 330 400S520 250 640 290V600H-20z" fill="#b9d6de"/>
+    <path d="M60 60h150v110H60zM430 40h130v120H430zM250 210h90v80h-90z" fill="#c8d8b4"/>
+    <g stroke="#fff" stroke-width="13" fill="none"><path d="M-10 200H610M230-10V600M400-10V600M-10 330 610 180M80-10 130 600M520-10 560 600"/></g>
+    <path d="M108 370 104 302 230 272V200H400V120H526" fill="none" stroke="#c4562f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="108" cy="370" r="11" fill="#fff" stroke="#c4562f" stroke-width="6"/>
+    <g transform="translate(230 200)"><circle r="21" fill="#1f3d2f"/><path d="M-11-6H3V6h-14zM3-2h5l4 4v4H3z" fill="#fff"/></g>
+    <path d="M526 124c-20-24-20-46 0-46s20 22 0 46z" fill="#c4562f"/><circle cx="526" cy="97" r="6" fill="#fff"/>
+  </svg>
+</section>
+<script>
+const show = () => {
+  const id = location.hash.slice(1) || 'orders'
+  for (const s of document.querySelectorAll('section')) s.classList.toggle('on', s.id === id)
+  document.title = `Kettle and Fern · ${id}`
+}
+const fit = () => (document.documentElement.style.zoom = (new URLSearchParams(location.search).get('width') || innerWidth) / 900)
+addEventListener('hashchange', show)
+addEventListener('resize', fit)
+show()
+fit()
+</script>
+</body>
+</html>
