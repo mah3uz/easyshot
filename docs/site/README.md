@@ -10,8 +10,7 @@ v4, generated as a static site and served by Cloudflare Workers static assets.
 - `/terms`: the Terms of Service for easyshot Free (`app/pages/terms.vue`)
 - `/sitemap.xml` and `/robots.txt` are made at build time from `server/routes/`
 
-The mock-ups (recording bar, Easy Studio) are HTML in `app/components/`, so they theme
-themselves. The pages inside them are real captures; the app around them stands in for real footage, see "Media to replace" below.
+Every picture and clip of the app is real easyshot, see "Captures" and "Clips" below.
 
 The logo comes from `branding/`, the editor's background swatches from the app's own
 wallpapers (`assets/wallpapers/`), and icons from its Lucide set (`assets/icons/lucide/`).
@@ -20,25 +19,10 @@ wallpapers (`assets/wallpapers/`), and icons from its Lucide set (`assets/icons/
 
 The home page follows one story: an order in a small coffee shop lists a discount but forgets
 to take it off the total. It is captured, marked, recorded, edited and shared as "Wrong total
-on order #1042". Copy, captions and titles in the mock-ups keep to it.
+on order #1042". Copy, captions and titles in the pictures keep to it.
 
-The pictures in the mock-ups are real easyshot captures of the shop's pages, which are made up
-and live in `demo/index.html` (`#orders`, `#order`, `#checkout`, `#delivery`; not deployed).
-They are listed in `app/utils/shots.ts` and served from `public/img/shots/` as WebP at 400,
-640, 1080, 1600 and 2200 px wide (`<name>-<width>.webp`), picked with `srcset`. Each sits on a
-drawn landscape, `public/img/landscape.svg`, shown if a file fails to load.
-
-To retake one, open the page in a 2200×1238 window, capture the window, and write the five
-sizes:
-
-```bash
-chromium --window-size=2200,1238 --app="file://$PWD/demo/index.html?width=2200#order"
-easyshot agent list windows --json
-easyshot agent capture --window ID --json
-magick CAPTURE.png -gravity north -crop 2200x1237+0+0 +repage -resize 1080x -quality 86 public/img/shots/order-1080.webp
-```
-
-Then run `npm run og`, whose picture uses the `order` capture.
+The shop's pages are made up and live in `demo/index.html` (`#orders`, `#order`, `#checkout`,
+`#delivery`; not deployed).
 
 ## Theme
 
@@ -50,7 +34,7 @@ glows (`--blob-1` to `--blob-3`, teal, ocean blue and a little indigo), drawn by
 `.page-bg` layer in `app.vue`. Each glow is a soft radial gradient, not a `filter: blur()`,
 which the compositor would redo every frame. Cards and panels are translucent, so the gradient
 shows through them. Only the header and panels over pictures (the hero's play
-button, the recording mock's control bar) keep a backdrop blur: over the drifting glows a blur
+button) keep a backdrop blur: over the drifting glows a blur
 changes nothing you can see and is redone every frame.
 Looping animations move only `transform` and `opacity`. The choice is kept in `localStorage` (`es-theme`) and
 applied by a small script in `<head>` before the first paint.
@@ -105,6 +89,9 @@ whose values are made up. The recording clip records `demo/index.html#checkout` 
 over `demo/hero.html#bare`; the trim and Easy Studio clips open a recording of the same page.
 In the share clip the upload goes to a stand-in service on the same computer.
 
+`public/img/tiles/` holds the feature grid's pictures and `public/img/shortcuts.webp` the
+Settings › Shortcuts page, both from the same kind of session at 2× scale.
+
 ## Tour video
 
 The home page's tour is the narrated film on YouTube, id `E9iNJuJ-Q7g`. It plays inside the
@@ -119,22 +106,14 @@ poster. The first click sends a "Tour played" event to Plausible.
 ## Open Graph image
 
 `public/og.png` (1200×630) is rendered from HTML by `scripts/og.mjs` with Playwright. Run
-`npm run og` after changing the logo or the headline.
+`npm run og` after changing the logo, the headline or the editor clip's poster, which it shows.
 
 ## Responsive
 
 The layout is checked from 320 px to 1920 px wide: no horizontal scrolling, and no text
 pushed off the screen. The navigation folds into a menu below 1024 px.
 
-## Media to replace
-
-These are still drawn, or could be real pictures of easyshot:
-
-| Slot | Component | What to record | Format |
-|---|---|---|---|
-| Feature grid | `FeatureBento.vue` | One 3–5 s loop or still per tile: area, window highlight, OCR copying text, colour picker, scrolling capture growing, a pin over windows, the countdown, recording, the deck. | 16:9 or 2:1, 1200 px wide, under 400 KB each |
-| Keyboard | `BindSnippet.vue` | Settings › Shortcuts: Copy Snippet for Hyprland, then Check marking a key that is already bound. | still, 2× PNG or WebP |
-| Open Graph | `scripts/og.mjs` | Replace the drawn window with a real editor screenshot once one exists. | 1200×630 PNG, under 300 KB |
+## Footage
 
 Rules for the footage: a clean demo user and made-up data (no real e-mail addresses, tokens
 or hostnames), a wallpaper from `assets/wallpapers/`, the default light and dark themes,

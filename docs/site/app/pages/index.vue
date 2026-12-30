@@ -489,7 +489,17 @@ useHead({
             <span class="flex items-center gap-1.5 whitespace-nowrap"><kbd>Super</kbd><kbd>Shift</kbd><kbd>5</kbd><span class="ml-1">record</span></span>
           </div>
         </div>
-        <div v-reveal="0.1"><BindSnippet /></div>
+        <div v-reveal="0.1" class="grid grid-cols-[minmax(0,1fr)] gap-6">
+          <img
+            src="/img/shortcuts.webp"
+            alt="Settings › Shortcuts in easyshot: the line to add to the sway config, marked as included, and a key for each action"
+            class="h-auto w-full rounded-card border border-line-strong shadow-float"
+            width="1440"
+            height="987"
+            loading="lazy"
+          />
+          <BindSnippet />
+        </div>
       </div>
     </section>
 
