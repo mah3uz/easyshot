@@ -18,13 +18,20 @@ struct Desk {
 }
 
 impl Desk {
-    /// Agent access is off: a project's folder is enough here, as it is without a daemon.
     fn new(cx: &mut TestAppContext) -> Desk {
+        let on = AgentCfg {
+            enabled: true,
+            ..AgentCfg::default()
+        };
+        Desk::with(on, cx)
+    }
+
+    fn with(access: AgentCfg, cx: &mut TestAppContext) -> Desk {
         let rig = start(cx);
         let view = studio(&video(&rig, "clip.mp4"), &rig, cx);
         Desk {
             project: project_of(&view, &rig, cx),
-            gate: GateRig::new(AgentCfg::default(), cx),
+            gate: GateRig::new(access, cx),
             rig,
             view,
         }
@@ -203,6 +210,18 @@ fn another_user_and_another_folder_change_nothing(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn an_open_video_is_neither_read_nor_edited_while_agent_access_is_off(cx: &mut TestAppContext) {
+    let desk = Desk::with(AgentCfg::default(), cx);
+    let before = desk.rev(cx);
+    let batch = json!({"ops": [marker("a")]}).to_string();
+    for ask in [StudioAsk::Read, StudioAsk::Apply(batch)] {
+        let (_, reply) = desk.ask_as(ME, &desk.project, ask, cx);
+        assert_eq!(reply["error"]["code"], json!("access_off"), "{reply}");
+    }
+    assert_eq!(desk.rev(cx), before);
+}
+
+#[gpui::test]
 fn the_command_line_reads_and_edits_what_the_window_shows(cx: &mut TestAppContext) {
     let desk = Desk::new(cx);
     edit(&desk.view, cx);
@@ -245,6 +264,9 @@ fn the_command_line_reads_and_edits_what_the_window_shows(cx: &mut TestAppContex
         }
         command.join().unwrap()
     };
+    let config = desk.rig.paths.config_file();
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(config, "[agent]\nenabled = true\n").unwrap();
     let ops = desk.rig.dir.path().join("ops.json");
     std::fs::write(&ops, json!({"ops": [marker("a")]}).to_string()).unwrap();
     let project = desk.project.clone();

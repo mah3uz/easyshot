@@ -386,6 +386,7 @@ fn run_on(host: &Host, call: &StudioCall, out: &mut dyn Write, err: &mut dyn Wri
 }
 
 fn perform(host: &Host, call: &StudioCall, err: &mut dyn Write) -> Result<Output, Failure> {
+    host.allow()?;
     match &call.verb {
         StudioVerb::Frame {
             project,

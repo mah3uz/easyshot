@@ -50,7 +50,11 @@ impl Fixture {
             ..RecordingCapture::default()
         };
         es_store::recording::write(&dir, &capture).unwrap();
-        Fixture { root, dir }
+        let fixture = Fixture { root, dir };
+        let config = fixture.paths().config_file();
+        fs::create_dir_all(config.parent().unwrap()).unwrap();
+        fs::write(config, "[agent]\nenabled = true\n").unwrap();
+        fixture
     }
 
     fn paths(&self) -> es_store::Paths {
@@ -484,12 +488,20 @@ fn schema_is_printed_for_the_two_names_only() {
 }
 
 #[test]
-fn help_does_not_name_the_command() {
-    let mut cli = Cli::command();
-    let agent = cli.find_subcommand_mut("agent").unwrap();
-    let help = agent.render_long_help().to_string();
-    assert!(help.contains("annotate"), "{help}");
-    assert!(!help.contains("studio"), "{help}");
+fn a_closed_recording_is_neither_read_nor_edited_while_agent_access_is_off() {
+    let f = Fixture::new();
+    let config = f.paths().config_file();
+    for text in ["", "[agent]\nenabled = false\n", "not a config"] {
+        fs::write(&config, text).unwrap();
+        for (code, reply) in [f.open(), f.apply(json!([marker("a")]), false, None)] {
+            assert_eq!((code, &reply["error"]["code"]), (7, &json!("access_off")));
+            let hint = reply["error"]["hint"].as_str().unwrap();
+            assert!(hint.contains("Settings › Agents"), "{hint}");
+        }
+        assert!(!f.saved());
+    }
+    fs::remove_file(&config).unwrap();
+    assert_eq!(f.open().0, 7);
 }
 
 #[test]

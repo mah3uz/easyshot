@@ -16,6 +16,7 @@
 - Make captions on your computer, edit the video by its words and save SRT or VTT.
 - Remove silences and English filler words.
 - Export MP4, WebM or GIF, up to 4K, then share it.
+- AI agents can edit a recording with `easyshot agent studio` once agent access is on, and the skill teaches them how.
 - Edits are saved beside the recording, which never changes, with undo and redo.
 
 ### Bug fixes

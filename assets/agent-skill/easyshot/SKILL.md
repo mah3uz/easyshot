@@ -1,6 +1,6 @@
 ---
 name: easyshot
-description: Look at or check the user's screen, a window or a UI you built (screenshot); read on-screen text, errors or QR codes (OCR); point something out to the user (annotated screenshot); record a demo or GIF of an app (screen recording, export). Linux desktop, easyshot command line. Needs the easyshot daemon running and the user to have turned agent access on.
+description: Look at or check the user's screen, a window or a UI you built (screenshot); read on-screen text, errors or QR codes (OCR); point something out to the user (annotated screenshot); record a demo or GIF of an app (screen recording, export); edit a screen recording (cut, zoom, captions, blur). Linux desktop, easyshot command line. Needs the easyshot daemon running and the user to have turned agent access on.
 ---
 
 # easyshot
@@ -25,6 +25,7 @@ code.
 | How it looks: layout, a visual bug | `capture` the _smallest target_ | Pixels answer what text cannot |
 | Show the user where | `capture`, then `annotate` | Arrows and numbers; show the user `path` |
 | Motion, animation, a flow | `record`, then `export` | `--format gif` for a README |
+| Edit a recording: cut, zoom, captions, blur | `studio` | Edits are kept beside the video; read `references/studio.md` first |
 | Many checks while iterating on a UI | `capture --temp` | Keeps the gallery clean |
 
 ## Choose the target
@@ -128,4 +129,5 @@ decisions are the user's: enabling access, consent, `allowed_outputs`, `allowed_
 | 7 | `access_off` | Ask the user to turn access on. |
 | 8 | `access_denied` | Ask the user; no retry loop. |
 
-Every flag, export option, annotate op and JSON shape: open `references/commands.md`.
+Every flag, export option, annotate op and JSON shape: open `references/commands.md`. Editing a
+recording: open `references/studio.md`.

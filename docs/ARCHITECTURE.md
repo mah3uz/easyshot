@@ -167,7 +167,8 @@ Layer 3  GPUI
 ```
 
 The app uses es-studio-ui only when built with its `studio` feature, which releases have on.
-The hidden `easyshot agent studio` command is in every build. It needs no daemon, except while
+The `easyshot agent studio` command is in every build. It reads `[agent] enabled` itself and
+refuses while it is off, as the daemon's gate does. It needs no daemon, except while
 a window has the project open: then the window's document is read and edited over D-Bus
 (`agent/studio-*`), since the window holds the project's lock. The command uses es-project,
 es-studio, es-media, es-engine, es-compose and es-whisper. es-project makes a project's

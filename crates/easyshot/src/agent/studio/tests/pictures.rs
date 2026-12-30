@@ -72,7 +72,11 @@ impl Fixture {
 
     pub(super) fn host(&self, read: Read, redact: bool) -> Host {
         let config = self.root.path().join("config.toml");
-        fs::write(&config, format!("[agent]\nredact_secrets = {redact}\n")).unwrap();
+        fs::write(
+            &config,
+            format!("[agent]\nenabled = true\nredact_secrets = {redact}\n"),
+        )
+        .unwrap();
         Host {
             bus: None,
             config: Some(config),

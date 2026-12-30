@@ -81,6 +81,7 @@ const agentPrompts = [
   'Take a screenshot of my editor window and tell me what the error says.',
   'Read the QR code on my screen.',
   'Record a 20-second demo of the app in Firefox and export it as a GIF.',
+  'Cut the silences out of my last recording and add captions.',
 ]
 
 const agentCli = `easyshot agent list windows --json
@@ -272,7 +273,7 @@ easyshot record stop     # stop; the recording lands as a deck card" />
 
       <!-- 11 -->
       <HowStep :n="11" id="agents" title="Use it from an AI agent">
-        <p><code>easyshot agent</code> (or <code>easyshot ai</code>) lets an AI agent or a script list your outputs and windows, take screenshots, read text and QR codes, annotate an image, and record a short demo and export it. With <code class="whitespace-nowrap">--json</code> each command prints exactly one JSON object, errors included, and each kind of error has its own exit code.</p>
+        <p><code>easyshot agent</code> (or <code>easyshot ai</code>) lets an AI agent or a script list your outputs and windows, take screenshots, read text and QR codes, annotate an image, and record a short demo, edit it and export it. With <code class="whitespace-nowrap">--json</code> each command prints exactly one JSON object, errors included, and each kind of error has its own exit code.</p>
 
         <h3 class="text-xl text-fg">Turn agent access on</h3>
         <p>Agent access is off until you turn it on, in <strong>Settings › Agents</strong> or with the command below. easyshot asks you first in a “Turn on agent access?” dialog. <code>easyshot agent status</code> shows whether it is on and what is allowed.</p>

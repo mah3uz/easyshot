@@ -77,9 +77,12 @@ pub enum AgentCommand {
     /// Serve the agent commands as a Model Context Protocol server on standard input and output
     Mcp,
     /// Open, read and edit a video project
-    #[command(subcommand, hide = true)]
+    #[command(subcommand)]
     Studio(StudioVerb),
 }
+
+pub(crate) const ACCESS_OFF: &str =
+    "agent access is off. Turn it on with `easyshot agent enable` or in Settings › Agents.";
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListWhat {

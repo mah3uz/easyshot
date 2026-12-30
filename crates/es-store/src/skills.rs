@@ -65,7 +65,8 @@ fn through_link(dir: &Path, path: &Path) -> bool {
     path.ancestors().take_while(|a| *a != dir).any(is_link)
 }
 
-/// None when a file is missing or sits behind a link, so a copy that is not plainly ours never matches.
+/// None when a file sits behind a link, so a copy that is not plainly ours never matches. A missing
+/// file is left out: a copy from before easyshot had that file still matches its recorded hash.
 fn disk_hash(dir: &Path, files: Files) -> Option<String> {
     let mut read = Vec::with_capacity(files.len());
     for (name, _) in files {
@@ -73,7 +74,11 @@ fn disk_hash(dir: &Path, files: Files) -> Option<String> {
         if through_link(dir, &path) {
             return None;
         }
-        read.push((*name, fs::read(&path).ok()?));
+        match fs::read(&path) {
+            Ok(bytes) => read.push((*name, bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
     }
     Some(hash_parts(read.iter().map(|(n, b)| (*n, b.as_slice()))))
 }
@@ -281,6 +286,38 @@ mod tests {
         assert_eq!(read(&f.dir, "references/commands.md"), "new refs");
         assert_eq!(assess(&f.file, NEW).unwrap()[0].1, State::Current);
         assert!(!open(&f.file).unwrap().value.installs[0].stale);
+    }
+
+    const MORE: Files = &[
+        ("SKILL.md", "new skill"),
+        ("references/commands.md", "new refs"),
+        ("references/studio.md", "studio"),
+    ];
+
+    #[test]
+    fn a_copy_from_before_a_file_was_added_gets_it() {
+        let f = fixture();
+        installed(&f, OLD);
+        assert_eq!(assess(&f.file, MORE).unwrap()[0].1, State::Outdated);
+        let report = refresh(&f.file, MORE).unwrap();
+        assert_eq!(report, vec![(f.dir.clone(), Refresh::Replaced)]);
+        assert_eq!(read(&f.dir, "references/studio.md"), "studio");
+    }
+
+    #[test]
+    fn a_file_the_user_removed_or_put_in_a_new_ones_place_is_an_edit() {
+        let f = fixture();
+        installed(&f, MORE);
+        fs::remove_file(f.dir.join("references/studio.md")).unwrap();
+        assert_eq!(assess(&f.file, MORE).unwrap()[0].1, State::Edited);
+        let f = fixture();
+        installed(&f, OLD);
+        fs::write(f.dir.join("references/studio.md"), "mine").unwrap();
+        assert_eq!(
+            refresh(&f.file, MORE).unwrap(),
+            vec![(f.dir.clone(), Refresh::Edited)]
+        );
+        assert_eq!(read(&f.dir, "references/studio.md"), "mine");
     }
 
     #[test]

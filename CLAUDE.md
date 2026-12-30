@@ -4,7 +4,7 @@ Screenshot, annotation and screen-recording app for Linux/Wayland: built with
 Rust. Rust · GPUI · Hyprland, sway and niri first.
 
 Status: the app runs end to end. The daemon (`easyshot daemon`) connects the capture
-overlays, deck, editor, settings, gallery, tray, recording and CLI. v0.3.1 is the latest
+overlays, deck, editor, settings, gallery, tray, recording and CLI. v0.4.0 is the latest
 release; link sharing goes to easyshot Free or your own bucket. It has had five live rounds
 on the maintainer's Hyprland desktop, from 2026-11-02 to 2026-11-11, and a live check of
 sharing on 2026-11-12; `docs/ARCHITECTURE.md` "What has been run where" lists what each

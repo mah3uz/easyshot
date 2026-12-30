@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
-        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
       - run: rustup show
       - run: rustup component add rustfmt clippy
       - uses: taiki-e/install-action@v2
@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
-        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev mesa-vulkan-drivers vulkan-tools
+        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev mesa-vulkan-drivers vulkan-tools
       - run: rustup show
       - uses: taiki-e/install-action@v2
         with:
@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
-        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev mesa-vulkan-drivers
+        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev mesa-vulkan-drivers
       - run: rustup show
       - run: cargo bench --workspace
 
@@ -65,7 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
-        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
       - run: rustup show
       - run: cargo build -p easyshot ${{ matrix.features }}
 
@@ -74,7 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
-        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev sway dbus libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev mesa-vulkan-drivers
+        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev sway dbus libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev mesa-vulkan-drivers
       - run: rustup show
       - uses: taiki-e/install-action@v2
         with:
@@ -86,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
-        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y jq cmake clang libclang-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig-dev libdbus-1-dev libvulkan-dev libasound2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
       - run: rustup show
       - uses: taiki-e/install-action@v2
         with:

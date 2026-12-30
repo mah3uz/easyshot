@@ -256,7 +256,7 @@ file-size:
 
 # Regenerate LICENSES/THIRD-PARTY.md from the release dependency graph
 third-party:
-    cargo about generate --offline --locked -m crates/easyshot/Cargo.toml about.hbs -o LICENSES/THIRD-PARTY.md
+    cargo about generate --offline --locked --features {{ replace(shipped_features, 'easyshot/', '') }} -m crates/easyshot/Cargo.toml about.hbs -o LICENSES/THIRD-PARTY.md
 
 # Fail on init/install/register/bind functions nothing calls and events nothing subscribes to
 wiring-check:

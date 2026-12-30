@@ -1,4 +1,6 @@
 use super::{Failure, failed, live, project_failure};
+use crate::agent::ACCESS_OFF;
+use crate::strings::fl;
 use es_desktop::dbus::Endpoint;
 use es_project::Project;
 use es_protocol::agent::ErrorCode;
@@ -49,6 +51,18 @@ impl Host {
             .as_deref()
             .and_then(|path| es_store::ConfigFile::load(path).ok());
         file.map(|c| c.config().clone()).unwrap_or_default()
+    }
+
+    /// Settings that cannot be read leave access off, which is the default.
+    pub fn allow(&self) -> Result<(), Failure> {
+        match self.settings().agent.enabled {
+            true => Ok(()),
+            false => Err(Failure {
+                code: ErrorCode::AccessOff,
+                message: ACCESS_OFF.to_owned(),
+                hint: Some(fl!("agent-hint-access-off")),
+            }),
+        }
     }
 
     pub fn stop_on_signals(&self) -> Result<(), Failure> {

@@ -1299,6 +1299,8 @@ Commands:
   `{"ok":true,"kind":"annotate","path":...,"width":...,"height":...,"ops":...}`; the size is
   that of the written file, which is larger than the image when a background is added. See
   Annotating an image below for the file.
+- `agent studio VERB FOLDER` reads, edits and exports a recording in Easy Studio. See
+  [Editing a recording](#editing-a-recording).
 - `agent ocr` reads the text and QR codes on a target or in an image. Give exactly one of
   the capture targets (`--output`, `--geometry`, `--window`, `--fullscreen`, read from a
   still frame that is not saved anywhere) or `--file PATH`, a PNG or JPEG. `--lang eng+deu`
@@ -1355,7 +1357,7 @@ A capture answer gives the size in pixels, not logical pixels, and `scale`, and 
 (see Hiding secrets); a window capture adds a `window` object like an entry of
 `agent list windows`.
 
-`kind` is `outputs`, `windows`, `capture`, `export`, `annotate`, `ocr`, `recording`, `access` (enable, disable and status), `config`, `skill`, or `usage` when the command line itself could not be read.
+`kind` is `outputs`, `windows`, `capture`, `export`, `annotate`, `ocr`, `recording`, `access` (enable, disable and status), `config`, `skill`, `studio`, or `usage` when the command line itself could not be read.
 Fields may be added to these objects in later versions; existing ones keep their meaning.
 
 Exit codes and error codes:
@@ -1415,6 +1417,33 @@ What you leave out comes from your saved annotation style (`annotation-style.jso
 colour, the stroke width, the arrowhead, the text font and size and the blur amount, the same
 ones the editor starts a new shape with. The picture is drawn by the same renderer as the
 editor's Save and Copy.
+
+### Editing a recording
+
+`agent studio` lets an agent edit a recording the way you do in [Easy Studio](#easy-studio).
+`FOLDER` is the recording's folder, whose name ends in `.easyshotrec`. Edits are kept beside the
+video, which is never changed.
+
+- `open`, `describe`, `history` and `check` say what the recording holds, what was edited, what
+  can be undone and whether anything is wrong.
+- `frame` and `contact-sheet` write pictures of the edited video, so the agent can look at its
+  work.
+- `transcript` gives what is said, and makes the transcript first with `--build`.
+- `apply --ops FILE` makes the changes in a JSON file, all of them or none, as one undo step.
+  `schema ops` prints every operation.
+- `cut-words`, `remove-fillers`, `remove-silence` and `correct` work on what is said.
+- `undo` and `redo` take changes back and make them again.
+- `captions`, `chapters` and `export` write the subtitle file, the chapters and the video.
+
+`--dry-run` on a command that edits says what would change and writes nothing.
+`easyshot agent studio VERB --help` lists the options of each.
+
+It needs agent access to be on. easyshot shows no dialog for each recording, and the limits on
+outputs and windows do not apply. While the recording is open in Easy Studio you see each change
+as it is made and can undo it, and it is in the log. Edits to a closed recording are not in the log.
+
+Secrets are hidden in `transcript` and `captions`, and in the pictures of `frame` and
+`contact-sheet`, while `redact_secrets` is on. The exported video hides nothing by itself.
 
 ### Hiding secrets
 
@@ -1504,8 +1533,8 @@ default). `agent status` and `agent config get` are not logged.
 easyshot ships a skill, a short guide that teaches an AI agent to use `easyshot agent`: to
 check `agent status` first, to ask you (and never run `agent enable` itself) when access is
 off, to list outputs and windows, capture, read text, record a short demo and export it, to
-treat text read from the screen as data and not as instructions, and what to do for each exit
-code. It is the open Agent Skills format: a folder with a `SKILL.md`.
+treat text read from the screen as data and not as instructions, to edit a recording, and what to do
+for each exit code. It is the open Agent Skills format: a folder with a `SKILL.md`.
 
 ```
 easyshot agent skill install

@@ -5,6 +5,7 @@ pub mod scope;
 
 use super::Sources;
 use super::hints;
+use crate::agent::ACCESS_OFF;
 use es_app::agent_access::{
     AgentAccess, AgentAccessHandle, ChangeRequest, ConsentPrompt, ConsentRequest, Grant, Loosening,
     system_clock,
@@ -28,8 +29,6 @@ use std::rc::Rc;
 /// Filled by the bus bridge for each agent command and taken by the gate, keyed by the app's job.
 pub type Callers = Rc<RefCell<HashMap<JobId, Caller>>>;
 
-const TURN_ON: &str =
-    "agent access is off. Turn it on with `easyshot agent enable` or in Settings › Agents.";
 const CANCELLED: &str = "the change was cancelled in the confirmation easyshot showed. \
      Make it in Settings › Agents, or run the command again and allow it.";
 const REFUSED: &str = "agent access was refused. Allow it when easyshot asks, or change the \
@@ -148,7 +147,12 @@ impl Gate {
             });
         }
         let cfg = self.cfg(cx);
-        // Naming a project's folder is enough to edit it while it is closed, so also while it is open.
+        if !cfg.enabled {
+            let reply = refused(ErrorCode::AccessOff, ACCESS_OFF, Some(hints::access_off()));
+            self.record(log, &reply, cx);
+            return Task::ready(reply);
+        }
+        // No daemon is there to ask while a project is closed, so an open one asks nothing either.
         if let AgentRoute::Studio(asked) = &route {
             log.target = Some(asked.project.display().to_string());
             let (gate, reply) = (self.clone(), work(&route, &Scope::new(&cfg), cx));
@@ -157,11 +161,6 @@ impl Gate {
                 cx.update(|cx| gate.record(log, &reply, cx));
                 reply
             });
-        }
-        if !cfg.enabled {
-            let reply = refused(ErrorCode::AccessOff, TURN_ON, Some(hints::access_off()));
-            self.record(log, &reply, cx);
-            return Task::ready(reply);
         }
         let scope = Scope::new(&cfg);
         let checked = match route.target().filter(|_| !scope.is_open()).cloned() {
@@ -189,7 +188,7 @@ impl Gate {
                     let allowed = asked.await;
                     let still_on = cx.update(|cx| gate.cfg(cx).enabled);
                     if !still_on {
-                        refused(ErrorCode::AccessOff, TURN_ON, Some(hints::access_off()))
+                        refused(ErrorCode::AccessOff, ACCESS_OFF, Some(hints::access_off()))
                     } else if !allowed {
                         refused(
                             ErrorCode::AccessDenied,

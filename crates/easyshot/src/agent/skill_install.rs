@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-pub const FILES: [(&str, &str); 2] = [
+pub const FILES: [(&str, &str); 3] = [
     (
         "SKILL.md",
         include_str!("../../../../assets/agent-skill/easyshot/SKILL.md"),
@@ -13,6 +13,10 @@ pub const FILES: [(&str, &str); 2] = [
     (
         "references/commands.md",
         include_str!("../../../../assets/agent-skill/easyshot/references/commands.md"),
+    ),
+    (
+        "references/studio.md",
+        include_str!("../../../../assets/agent-skill/easyshot/references/studio.md"),
     ),
 ];
 

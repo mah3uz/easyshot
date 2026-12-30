@@ -1,6 +1,5 @@
 use super::*;
 use crate::agent::skill::tests::words;
-use crate::agent::skill_install::FILES;
 use es_studio::ops::Op;
 
 const DOC: &str =
@@ -92,14 +91,5 @@ fn every_verb_and_op_the_studio_reference_names_exists() {
         if name.chars().all(is_word) && (hyphened || ends.iter().any(|e| name.ends_with(e))) {
             assert!(is_known(name), "{name}");
         }
-    }
-}
-
-#[test]
-fn the_skill_neither_installs_nor_links_the_studio_reference() {
-    let installed: Vec<&str> = FILES.iter().map(|(name, _)| *name).collect();
-    assert_eq!(installed, ["SKILL.md", "references/commands.md"]);
-    for (name, text) in FILES {
-        assert!(!text.contains("studio"), "{name}");
     }
 }

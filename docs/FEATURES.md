@@ -387,6 +387,7 @@ More in the manual: [Command line](MANUAL.md#command-line).
 - Refuses to replace an existing file unless you add `--force`.
 - Draws arrows, boxes, ellipses, text, numbered badges, highlights, blur and pixelation on an image from a JSON file, with an optional background.
 - Does the drawing without the daemon and without agent access, and checks the file strictly.
+- Edits a recording in Easy Studio with `agent studio`: cuts, zooms, captions, blur, text and sound, with undo, and exports it.
 - Reads text and QR codes from a target or a PNG or JPEG file, in the languages you name.
 - Starts, stops, checks and discards a recording, with audio, frame rate, cursor, keystrokes and a time limit (120 seconds by default, 600 at most).
 - Stops an agent's recording, and keeps it, when its access ends.
@@ -409,7 +410,7 @@ More in the manual: [Command line](MANUAL.md#command-line).
 - Runs a Model Context Protocol server with `easyshot agent mcp`, with tools to list, capture, read text, record, export and annotate.
 - Returns MCP screenshots scaled to 1280 pixels on the long edge, with secrets covered.
 
-More in the manual: [Agent use](MANUAL.md#agent-use), [Annotating an image](MANUAL.md#annotating-an-image), [Hiding secrets](MANUAL.md#hiding-secrets), [Turning agent access on](MANUAL.md#turning-agent-access-on), [Consent](MANUAL.md#consent), [Scope](MANUAL.md#scope), [The log](MANUAL.md#the-log), [The skill for your agent](MANUAL.md#the-skill-for-your-agent) and [The MCP server for your agent](MANUAL.md#the-mcp-server-for-your-agent).
+More in the manual: [Agent use](MANUAL.md#agent-use), [Annotating an image](MANUAL.md#annotating-an-image), [Editing a recording](MANUAL.md#editing-a-recording), [Hiding secrets](MANUAL.md#hiding-secrets), [Turning agent access on](MANUAL.md#turning-agent-access-on), [Consent](MANUAL.md#consent), [Scope](MANUAL.md#scope), [The log](MANUAL.md#the-log), [The skill for your agent](MANUAL.md#the-skill-for-your-agent) and [The MCP server for your agent](MANUAL.md#the-mcp-server-for-your-agent).
 
 ## Files and notifications
 

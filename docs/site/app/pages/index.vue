@@ -511,7 +511,7 @@ useHead({
           <h2 class="text-[clamp(32px,4.4vw,50px)] leading-[1.05]">Let your agent<br />see your screen.</h2>
           <p class="text-lg text-fg-2">
             <code>easyshot agent</code> (or <code>easyshot ai</code>) lets AI agents and scripts list your windows, take
-            screenshots with secrets covered, read text and QR codes, annotate, and record and export short demos. They
+            screenshots with secrets covered, read text and QR codes, annotate, and record, edit and export short demos. They
             capture any window, even a covered one or one on another workspace, without moving your focus or showing a
             card. Every
             command can answer in JSON, with a clear exit code for each kind of error.

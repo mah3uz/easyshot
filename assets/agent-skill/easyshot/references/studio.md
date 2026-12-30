@@ -3,8 +3,8 @@
 `easyshot agent studio <verb> FOLDER` cuts, zooms, captions and exports a screen recording.
 Edits are kept beside the video, which is never changed. Add `--json` for one JSON object with
 the same exit codes as the other agent commands. No daemon is needed, except while the video is
-open in a window. It also works while agent access is off: naming the folder is enough, so
-edit only the recording the user means.
+open in a window. Agent access must be on (exit 7 `access_off` when it is not: ask the user), but
+no dialog asks the user about each recording, so edit only the one they mean.
 
 Below, `$REC` is the recording's folder.
 
