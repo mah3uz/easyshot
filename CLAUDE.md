@@ -38,7 +38,8 @@ and nowhere else.
   user had the earlier behaviour.
 - `README.md` — the front page: a summary with links. Change it only when a headline
   feature changes.
-- `docs/site/` — the website and how-to guide (`docs/site/README.md` says how it is built).
+- `docs/site/` — the website (`docs/site/README.md` says how it is built). Its manual pages
+  are made from `docs/MANUAL.md` when it builds.
   It describes what `docs/MANUAL.md` and `docs/FEATURES.md` say: a change a user would notice
   updates all three.
 - `crates/<name>/README.md` — one crate's responsibility and what it may and must not

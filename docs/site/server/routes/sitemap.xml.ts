@@ -1,9 +1,11 @@
-export default defineEventHandler((event) => {
+export default defineEventHandler(async (event) => {
   const { siteUrl } = useRuntimeConfig().public
   const today = new Date().toISOString().slice(0, 10)
+  const { sections } = await readManual()
   const pages = [
     { path: '/', priority: '1.0' },
-    { path: '/how-to', priority: '0.8' },
+    { path: '/manual', priority: '0.8' },
+    ...sections.map((s) => ({ path: `/manual/${s.slug}`, priority: s.slug === 'get-started' ? '0.8' : '0.6' })),
     { path: '/terms', priority: '0.3' },
   ]
   const urls = pages

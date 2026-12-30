@@ -1,12 +1,18 @@
 # easyshot website
 
-The marketing site and how-to guide for easyshot, in `docs/site/`. Nuxt 4 with Tailwind CSS
+The marketing site and manual for easyshot, in `docs/site/`. Nuxt 4 with Tailwind CSS
 v4, generated as a static site and served by Cloudflare Workers static assets.
 
 ## Pages
 
 - `/`: the home page (`app/pages/index.vue`)
-- `/how-to`: the step-by-step guide (`app/pages/how-to.vue`)
+- `/manual`: the manual's contents (`app/pages/manual/index.vue`)
+- `/manual/get-started`: the step-by-step guide (`app/pages/manual/get-started.vue`; its
+  steps are listed in `shared/manual.ts`)
+- `/manual/<section>`: one page for each `##` section of `docs/MANUAL.md`, made while the site
+  builds (`server/utils/manual.ts`), so the text is only ever changed there. A section's first
+  sentence is its card on the contents page and its search description. A link to a heading
+  that does not exist fails the build.
 - `/terms`: the Terms of Service for easyshot Free (`app/pages/terms.vue`)
 - `/sitemap.xml` and `/robots.txt` are made at build time from `server/routes/`
 

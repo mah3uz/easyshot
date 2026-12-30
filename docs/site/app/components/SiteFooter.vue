@@ -16,16 +16,16 @@ const cols = [
   {
     title: 'Learn',
     links: [
-      { label: 'How-to guide', to: '/how-to' },
-      { label: 'Keyboard shortcuts', to: '/how-to#shortcuts' },
-      { label: 'Troubleshooting', to: '/how-to#troubleshooting' },
+      { label: 'Get started', to: '/manual/get-started' },
+      { label: 'Manual', to: '/manual' },
+      { label: 'Keyboard shortcuts', to: '/manual/get-started#shortcuts' },
+      { label: 'Troubleshooting', to: '/manual/troubleshooting' },
     ],
   },
   {
     title: 'Project',
     links: [
       { label: 'Source code', href: repo },
-      { label: 'Manual', href: `${repo}/blob/main/docs/MANUAL.md` },
       { label: 'Changelog', href: `${repo}/blob/main/CHANGELOG.md` },
       { label: 'Report an issue', href: `${repo}/issues` },
       { label: 'Terms of Service', to: '/terms' },

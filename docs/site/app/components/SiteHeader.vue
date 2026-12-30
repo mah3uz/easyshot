@@ -11,7 +11,7 @@ const links = [
   { to: '/#studio', label: 'Studio' },
   { to: '/#agents', label: 'Agents' },
   { to: '/#install', label: 'Install' },
-  { to: '/how-to', label: 'How-to' },
+  { to: '/manual', label: 'Manual' },
 ]
 
 const onScroll = () => (scrolled.value = window.scrollY > 8)

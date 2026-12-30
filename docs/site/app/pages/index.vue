@@ -226,7 +226,7 @@ useHead({
           </li>
         </ul>
         <div class="rise mt-2 flex flex-wrap justify-center gap-3 max-sm:w-full max-sm:max-w-[340px]" style="--d: 0.4s">
-          <NuxtLink to="/how-to" class="btn btn-primary max-sm:w-full">
+          <NuxtLink to="/manual/get-started" class="btn btn-primary max-sm:w-full">
             <Icon name="download" :size="18" /> Get started
           </NuxtLink>
           <a :href="repo" rel="noopener" class="btn btn-ghost max-sm:w-full">
@@ -421,7 +421,7 @@ useHead({
             Exports MP4, WebM or GIF, up to 4K and 60 frames a second, with chapters from your markers. A blur stays in one
             place on the video and does not follow what moves, so check the export before you share it.
           </p>
-          <NuxtLink to="/how-to#studio" class="group inline-flex w-fit items-center gap-1.5 font-semibold whitespace-nowrap text-accent">
+          <NuxtLink to="/manual/get-started#studio" class="group inline-flex w-fit items-center gap-1.5 font-semibold whitespace-nowrap text-accent">
             Edit your first video <Icon name="arrow-up-right" :size="16" class="hover-motion group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </NuxtLink>
         </div>
@@ -554,7 +554,7 @@ useHead({
             easyshot comes as two Arch (AUR) packages, as a prebuilt tarball with an install script for other distributions, or you can build it from source. The package starts the background service
             for you. Then choose your keys and press one.
           </p>
-          <NuxtLink to="/how-to" class="group mt-2 inline-flex w-fit items-center gap-1.5 font-semibold text-accent">
+          <NuxtLink to="/manual/get-started" class="group mt-2 inline-flex w-fit items-center gap-1.5 font-semibold text-accent">
             Full setup guide <Icon name="arrow-up-right" :size="16" class="hover-motion group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </NuxtLink>
         </div>
@@ -583,7 +583,7 @@ useHead({
             <h2 class="max-w-[640px] text-[clamp(32px,4.6vw,52px)] leading-[1.05]">Take better screenshots on Linux.</h2>
             <p class="max-w-[520px] text-lg text-[#a3c3c8]">Free, open source and private. Build it in a few minutes.</p>
             <div class="flex flex-wrap justify-center gap-3">
-              <NuxtLink to="/how-to" class="btn btn-primary">Read the how-to</NuxtLink>
+              <NuxtLink to="/manual/get-started" class="btn btn-primary">Read the guide</NuxtLink>
               <a :href="repo" rel="noopener" class="btn border-white/20 bg-white/10 text-white hover:border-white/40">Star on GitHub</a>
             </div>
           </div>

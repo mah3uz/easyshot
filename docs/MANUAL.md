@@ -9,6 +9,8 @@ and keeps a history.
 
 ## What it needs
 
+easyshot needs a Wayland compositor and a few common tools, some of them only for one feature.
+
 - A Wayland compositor. easyshot targets Hyprland 0.57+, sway 1.12 and niri 26.04. Any
   compositor with layer-shell and a capture protocol should work for basic capture.
   river, labwc and COSMIC have not been tried; KDE and GNOME are not supported.
@@ -150,6 +152,8 @@ first time easyshot starts. The binds file always comes first where it can be wr
 
 ## Capturing
 
+Take an area, a window, the whole screen or a scrolling page, at once or after a countdown.
+
 - **Region.** The screen freezes, you drag a selection, and you can adjust it. The previous
   area is preselected. Space switches to window mode.
 - **Previous.** Captures the last target again: the same area, the same display, or the
@@ -207,6 +211,9 @@ the command line, the tray, the capture bar and `easyshot://` links all follow t
 The screen always freezes during a capture. There is no option to turn that off.
 
 ## After a capture
+
+Each capture lands as a card in a corner of the screen, where you can copy, save, edit, pin or
+share it.
 
 Depending on your settings, easyshot plays a shutter sound (Settings, General, "Play a
 shutter sound"; only builds with the `sound` feature make it), saves the file, copies it, and
@@ -267,7 +274,7 @@ The tray icon holds the same actions as the keys, so everything is one click awa
   An empty list reads "No screenshots yet" or "No recordings yet".
 - Media Gallery.
 - Unpin All Windows, which is there only while a screenshot is pinned.
-- While an agent has access, a row such as "Agent access until 14:05 — Revoke" (see Consent).
+- While an agent has access, a row such as "Agent access until 14:05 — Revoke" (see [Consent](#consent)).
 - Settings, Quit, and the version, greyed.
 
 A capture started from the menu begins about a third of a second after your click, once your
@@ -792,7 +799,7 @@ Add, then Zoom. Drag it to move it and drag its ends to change its length, at le
 
 In the Zoom tab, Zoom at Clicks makes zooms where you clicked, at a Strength of Gentle, Balanced
 or Intense. It needs a recording made with Keystrokes on, where easyshot could tell where you
-clicked (see Recording). Show zooms turns them all off and on, Speed and Amount apply to every
+clicked (see [Recording](#recording)). Show zooms turns them all off and on, Speed and Amount apply to every
 zoom (up to 4×, with Apply to All for the amount), and Remove All Zooms deletes them.
 
 For the selected zooms, Follow is Smart (stays still while the pointer works in one area), Pointer
@@ -903,7 +910,7 @@ Export (Ctrl+E) opens the panel, and Enter starts. Choose:
 MP4 needs an ffmpeg with x264, and WebM one with SVT-AV1 or VP9; a graphics card encodes MP4 where
 it can. You can Cancel Export. When it is done, Show in Folder, Share and Export Again are
 offered, and Copy Chapters when your markers make chapters that YouTube takes. Share uploads the
-exported video (see Sharing).
+exported video (see [Sharing](#sharing)).
 
 ### Saving, undo and closing
 
@@ -1052,18 +1059,18 @@ An expired link offers only **Remove Expired Link**, which drops it from the lis
 ### From the command line
 
 `easyshot share FILE [--days 1|3|7] [--title TEXT]` shares a PNG, JPEG, video or recording folder
-the same way and prints the link; see Command line. It needs no setup: it uses easyshot Free, or
+the same way and prints the link; see [Command line](#command-line). It needs no setup: it uses easyshot Free, or
 your bucket once it is filled in.
 
 ## Settings
 
-Pages: Home, General, Capture, Overlay, Recording, Shortcuts, Agents, Sharing, About. Agents is
-described under Agent use.
+Settings is a tab of the Home window. Its pages: Home, General, Capture, Overlay, Recording, Shortcuts, Agents, Sharing, About. Agents is
+described under [Agent use](#agent-use).
 
 Sharing opens with a line saying where shares go (**Shares use easyshot Free** or **Shares use
 your bucket**), shows Keep shares for, 1, 3 or 7 days, only while easyshot Free is in use, and
 always has the bucket section. Everything on that page, and the Terms link, is described under
-Sharing.
+[Sharing](#sharing).
 
 General, Appearance, Theme is System, Light or Dark. System follows your desktop's light or dark
 choice, as the settings portal reports it, and changes when you change it. A desktop that reports
@@ -1100,7 +1107,7 @@ Interface changes ease into place; with Reduce Motion they happen at once:
   back only after you move off the control and rest on it again. Moving off, clicking or
   pressing a key hides it at once. Reduce Motion does not change these times.
 
-Settings are stored in `config.toml`; see Files. You can edit it by hand. While easyshot
+Settings are stored in `config.toml`; see [Files](#files). You can edit it by hand. While easyshot
 runs it watches the file and applies your edits at once, without a restart, and a later change
 in Settings keeps them. If the file has a syntax error, easyshot keeps running on the last
 good settings and tells you the line and column. It does not write to the file while the
@@ -1581,6 +1588,8 @@ The server runs for as long as the agent session does.
 
 ## Files
 
+Where easyshot keeps your captures, recordings, settings and logs.
+
 | What | Where |
 |---|---|
 | Settings | `$XDG_CONFIG_HOME/easyshot/config.toml` |
@@ -1612,6 +1621,8 @@ show the file (or opens its folder), and a capture's notice offers Edit, which o
 the editor. Whether the buttons show depends on your notification server.
 
 ## When your compositor lacks something
+
+easyshot uses what your compositor offers. When something is missing, you get this instead.
 
 | Missing | What you get |
 |---|---|
@@ -1663,6 +1674,33 @@ If the pointer disappears when you press Space in the editor and comes back when
 the mouse, your compositor is hiding it because you pressed a key. On Hyprland that is
 `cursor:hide_on_key_press`; on sway it is `seat * hide_cursor when-typing enable`. Turn it
 off to see the hand while you pan.
+
+### A key does nothing
+
+Run the command in a terminal, for example `easyshot capture region`. If it says the daemon is
+not running, start it with `systemctl --user start easyshot.service`. Then check that the include
+line is in your compositor config, and reload the config.
+
+### Recording is greyed out, or OCR needs Tesseract
+
+A tool is missing. Install gpu-screen-recorder or wf-recorder for recording, or Tesseract for
+text; QR codes are read without it. `easyshot doctor` lists what is missing.
+
+### Window mode shows a list
+
+Your compositor does not report where windows are. Pick the window from the list; the capture is
+the same.
+
+### Your settings file has an error
+
+easyshot keeps running on the last good settings, never overwrites your file, and tells you the
+line and column. Fix it and save; changes apply at once.
+
+### easyshot crashed
+
+The next start offers "Open crash report". `easyshot doctor --bundle` makes a report with your
+logs and no images. Look it over, and attach it to an
+[issue](https://github.com/mah3uz/easyshot/issues).
 
 ### Videos do not play
 

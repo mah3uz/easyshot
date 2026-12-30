@@ -61,9 +61,11 @@ export default defineNuxtConfig({
   nitro: {
     // The one-line installer is served at /install.sh straight from its only copy.
     publicAssets: [{ dir: fileURLToPath(new URL('../../packaging/web', import.meta.url)) }],
+    // The manual's pages are made from docs/MANUAL.md, its only copy.
+    serverAssets: [{ baseName: 'docs', dir: fileURLToPath(new URL('..', import.meta.url)), pattern: 'MANUAL.md' }],
     prerender: {
       crawlLinks: true,
-      routes: ['/', '/how-to', '/sitemap.xml', '/robots.txt'],
+      routes: ['/', '/manual', '/sitemap.xml', '/robots.txt'],
     },
   },
 })

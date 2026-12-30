@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.3",
+    "marked": "18.4.5",
     "tailwindcss": "4.3.3",
     "wrangler": "4.153.0"
   },
